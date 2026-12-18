@@ -17,7 +17,7 @@ import (
 	"unicode/utf8"
 )
 
-const appVersion = "alpha 0.8"
+const appVersion = "alpha 0.9"
 const maxFiles = 100000
 const maxTotal = uint64(20) << 30
 const maxSingle = uint64(8) << 30
@@ -180,6 +180,7 @@ func (c *copying) Write(p []byte) (int, error) {
 		if n > 99 {
 			n = 99
 		}
+		emitWorkProgress(c.ctx, progressPhase(c.label), c.done, c.total)
 		c.report(n, c.label)
 		c.last = time.Now()
 	}
@@ -234,6 +235,7 @@ func packLegacy(ctx context.Context, inputs []string, output, format string, lev
 	zw := zip.NewWriter(tmp)
 	zw.RegisterCompressor(zip.Deflate, func(w io.Writer) (io.WriteCloser, error) { return flate.NewWriter(w, level) })
 	counter := &copying{ctx: ctx, total: total, report: progress}
+	emitWorkProgress(ctx, "pack", 0, total)
 	buffer := make([]byte, 128*1024)
 	for _, it := range entries {
 		if e = check(ctx); e != nil {
@@ -321,9 +323,11 @@ func packLegacy(ctx context.Context, inputs []string, output, format string, lev
 	if e = tmp.Close(); e != nil {
 		return e
 	}
+	emitWorkProgress(ctx, "save", 0, 0)
 	if e = beforeArchivePublish(ctx, tmpName); e != nil {
 		return e
 	}
+	emitWorkProgress(ctx, "save", 0, 0)
 	if e = publishFile(tmpName, output); e != nil {
 		return e
 	}
@@ -487,7 +491,7 @@ func walkLegacy(ctx context.Context, path, dest string, progress report, visit e
 		progress = func(int, string) {}
 	}
 	if strings.EqualFold(filepath.Ext(path), ".rar") {
-		return errors.New(tr("RAR в alpha 0.8 не поддерживается. Для тестирования используйте ZIP или FAW"))
+		return errors.New(tr("RAR в alpha 0.9 не поддерживается. Для тестирования используйте ZIP или FAW"))
 	}
 	f, zr, e := archive(ctx, path, progress)
 	if e != nil {
@@ -529,6 +533,7 @@ func walkLegacy(ctx context.Context, path, dest string, progress report, visit e
 	sink.selected = selectedName(ctx)
 	defer sink.cleanup()
 	counter := &copying{ctx: ctx, total: int64(total), report: progress}
+	emitWorkProgress(ctx, "read", 0, int64(total))
 	buffer := make([]byte, 128*1024)
 	for _, record := range records {
 		z := record.file

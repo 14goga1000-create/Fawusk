@@ -20,7 +20,7 @@ func TestWindowsCustomAVStatuses(t *testing.T) {
 		content []byte
 		label   string
 		allowed bool
-	}{{"clear", []byte("ordinary document"), "Угрозы не обнаружены", true}, {"suspicious", []byte("powershell encodedcommand"), "Есть подозрительные файлы", false}, {"test", avEICAR(t), "Обнаружена тестовая сигнатура", false}} {
+	}{{"clear", []byte("ordinary document"), "Угрозы не обнаружены", true}, {"suspicious", []byte("powershell encodedcommand"), "Обнаружены подозрительные признаки", false}, {"test", avEICAR(t), "Обнаружена тестовая сигнатура", false}} {
 		t.Run(row.name, func(t *testing.T) {
 			root := t.TempDir()
 			src := filepath.Join(root, "notes.txt")

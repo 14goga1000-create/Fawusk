@@ -11,6 +11,9 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "--scan-customav" {
 		os.Exit(runAVCLI(os.Args[1:]))
 	}
-	fmt.Fprintln(os.Stderr, "Fawusk GUI is for Windows. Use --scan-customav archive [--report report.json] for the native validation tool.")
+	if len(os.Args) > 1 && os.Args[1] == "--decrypt-report" {
+		os.Exit(runDecryptReportCLI(os.Args[1:]))
+	}
+	fmt.Fprintln(os.Stderr, "Fawusk GUI is for Windows. Use --scan-customav archive [--report report.json [--report-encrypted]] or --decrypt-report report.fawsec for the native validation tool.")
 	os.Exit(64)
 }

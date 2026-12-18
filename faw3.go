@@ -84,6 +84,7 @@ func packFAW3Legacy(ctx context.Context, inputs []string, output string, level i
 	defer enc.Close()
 	raw := make([]byte, 128*1024)
 	counter := &copying{ctx: ctx, total: total, report: progress}
+	emitWorkProgress(ctx, "pack", 0, total)
 	for _, it := range entries {
 		if e = check(ctx); e != nil {
 			return e
@@ -174,9 +175,11 @@ func packFAW3Legacy(ctx context.Context, inputs []string, output string, level i
 	if e = check(ctx); e != nil {
 		return e
 	}
+	emitWorkProgress(ctx, "save", 0, 0)
 	if e = beforeArchivePublish(ctx, temp); e != nil {
 		return e
 	}
+	emitWorkProgress(ctx, "save", 0, 0)
 	if e = publishFile(temp, output); e != nil {
 		return e
 	}
@@ -237,6 +240,7 @@ func walkFAW3(ctx context.Context, p, dest string, progress report, visit entryV
 	count := uint32(0)
 	buffer := make([]byte, 128*1024)
 	counter := &copying{ctx: ctx, total: int64(totalExpected), report: progress}
+	emitWorkProgress(ctx, "read", 0, int64(totalExpected))
 	progress(0, tr("Чтение FAW 3…"))
 	for {
 		if e = check(ctx); e != nil {

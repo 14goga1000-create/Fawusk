@@ -24,7 +24,7 @@ func TestWindowsRiskConsent071(t *testing.T) {
 	item := func(id uintptr) uintptr { h, _, _ := proc(user, "GetDlgItem").Call(hwnd, id); return h }
 	enabled := func(h uintptr) bool { n, _, _ := proc(user, "IsWindowEnabled").Call(h); return n != 0 }
 	deadline := time.Now().Add(12 * time.Second)
-	for time.Now().Before(deadline) && (!strings.Contains(remoteText(item(idSecurity)), "Есть подозрительные") || !enabled(item(idRisk))) {
+	for time.Now().Before(deadline) && (!strings.Contains(remoteText(item(idSecurity)), "Обнаружены подозрительные") || !enabled(item(idRisk))) {
 		time.Sleep(40 * time.Millisecond)
 	}
 	if enabled(item(idUnpack)) || !enabled(item(idRisk)) {

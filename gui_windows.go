@@ -48,16 +48,17 @@ var statusUpdates []uiUpdate
 var pendingProgress *uiUpdate
 
 type uiUpdate struct {
-	percent int
-	text    string
-	done    bool
-	err     error
-	path    string
-	scan    bool
-	folder  bool
-	preview bool
-	entries []archiveEntry
-	av      *avResult
+	percent      int
+	text         string
+	done         bool
+	err          error
+	path         string
+	scan         bool
+	folder       bool
+	preview      bool
+	entries      []archiveEntry
+	av           *avResult
+	packPrepared *packReview
 }
 type point struct{ X, Y int32 }
 type msg struct {
@@ -372,6 +373,7 @@ func openPath(p string) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancelWork = cancel
 		taskKind = "folder"
+		ctx = startUIWork(ctx, "prepare")
 		setBusy(true)
 		status(tr("Чтение папки…"))
 		go func() {
@@ -386,6 +388,10 @@ func openPath(p string) {
 	version, e := archiveVersion(absolute)
 	if e != nil {
 		currentKind = "archive"
+		failed := newRuntimeAV(context.Background(), nil)
+		failed.incomplete("ARCHIVE_READ_ERROR", "[archive]", e.Error())
+		r := failed.finish()
+		currentAV = &r
 		refresh()
 		message(tr("Чтение архива"), e.Error(), 0x10)
 		return
@@ -396,6 +402,7 @@ func openPath(p string) {
 		refresh()
 		taskKind = "scan"
 		ctx, cancel := context.WithCancel(context.Background())
+		ctx = startUIWork(ctx, "prepare")
 		cancelWork = cancel
 		setBusy(true)
 		status(tr("Чтение и проверка архива…"))
@@ -502,23 +509,20 @@ func openResult() {
 	}
 	openExternal(p)
 }
-func defaultOutput() string {
-	base := filepath.Base(currentPath)
-	if currentKind != "dir" {
-		base = strings.TrimSuffix(base, filepath.Ext(base))
-	}
-	if base == "." || base == string(filepath.Separator) || strings.Contains(base, ":") {
-		base = "Fawusk-archive"
-	}
-	return filepath.Join(filepath.Dir(currentPath), base+"."+outputExt())
+func defaultOutputFor(inputs []string) string {
+	return packOutputName(inputs, currentPath, outputExt())
 }
 func doPack() {
 	if busy || (currentKind != "dir" && currentKind != "file") {
 		return
 	}
-	format := chooseFormat()
-	ext := outputExt()
-	p := fileDialog(true, false, tr("Архив ")+strings.ToUpper(ext)+"|*."+ext+"||", tr("Создать архив"), defaultOutput(), ext)
+	selected := selectedTableRows()
+	inputs := packInputs(currentPath, currentKind, rows, selected)
+	if len(inputs) == 0 {
+		return
+	}
+	format, ext := chooseFormat(), outputExt()
+	p := fileDialog(true, false, tr("Архив ")+strings.ToUpper(ext)+"|*."+ext+"||", tr("Создать архив"), defaultOutputFor(inputs), ext)
 	if len(p) == 0 {
 		return
 	}
@@ -527,31 +531,66 @@ func doPack() {
 		message(tr("Путь"), e.Error(), 0x10)
 		return
 	}
-	inputs := []string{currentPath}
-	r, _, _ := send.Call(controls[idLevel], 0x147, 0, 0)
-	level := []int{1, 6, 9}[min(r, 2)]
+	n, _, _ := send.Call(controls[idLevel], 0x147, 0, 0)
+	level := []int{1, 6, 9}[min(n, 2)]
 	ctx, cancel := context.WithCancel(context.Background())
 	cancelWork = cancel
-	taskKind = "pack"
+	taskKind = "preparepack"
 	setBusy(true)
-	send.Call(controls[idProgress], 0x402, 0, 0)
-	status(tr("Подготовка…"))
+	ctx = startUIWork(ctx, "prepare")
+	status(tr("Подготовка сводки упаковки…"))
+	selectedInput := len(selected) > 0 && currentKind == "dir"
 	go func() {
-		r, e := securePack(ctx, inputs, out, format, level, notify)
+		r, e := preparePackReview(ctx, inputs, out, format, level, selectedInput)
 		mu.Lock()
-		statusUpdates = append(statusUpdates, uiUpdate{done: true, err: e, path: out, av: &r})
+		statusUpdates = append(statusUpdates, uiUpdate{done: true, err: e, packPrepared: r})
 		mu.Unlock()
 		post.Call(mainWindow, wmUpdate, 0, 0)
 	}()
 }
-func doUnpack() {
+func launchReviewedPack(r *packReview) {
+	accepted, scan := confirmPackReview(r)
+	if !accepted {
+		status(tr("Упаковка отменена"))
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancelWork = cancel
+	taskKind = "pack"
+	setBusy(true)
+	ctx = startUIWork(ctx, "prepare")
+	send.Call(controls[idProgress], 0x402, 0, 0)
+	status(tr("Подготовка…"))
+	go func() {
+		av, e := packWithScanChoice(ctx, r.Inputs, r.Output, r.Format, r.Level, scan, notify)
+		mu.Lock()
+		statusUpdates = append(statusUpdates, uiUpdate{done: true, err: e, path: r.Output, av: av})
+		mu.Unlock()
+		post.Call(mainWindow, wmUpdate, 0, 0)
+	}()
+}
+func doUnpack() { doUnpackChoice(false) }
+func doUnpackChoice(onlySelected bool) {
 	if busy || currentKind != "archive" {
 		return
 	}
 	if !securityActionAllowed(tr("Распаковка")) {
 		return
 	}
-	parent := folderDialog(tr("Где создать новую папку с результатом распаковки?"))
+	var choices []extractionChoice
+	if onlySelected {
+		for _, i := range selectedTableRows() {
+			if i >= 0 && i < len(rows) {
+				a := rows[i]
+				choices = append(choices, extractionChoice{a.Name, a.Directory})
+			}
+		}
+		if len(choices) == 0 {
+			message(tr("Распаковка"), tr("Выберите файлы или папки для распаковки"), 0x40)
+			return
+		}
+	}
+	parent := folderDialogAt(tr("Где создать новую папку с результатом распаковки?"), filepath.Dir(currentPath))
 	if parent == "" {
 		return
 	}
@@ -573,11 +612,14 @@ func doUnpack() {
 	cancelWork = cancel
 	taskKind = "unpack"
 	setBusy(true)
+	ctx = startUIWork(ctx, "prepare")
 	status(tr("Распаковка…"))
 	go func() {
 		var r avResult
 		var e error
-		if consent != nil {
+		if onlySelected {
+			r, e = secureUnpackSelected(ctx, input, dest, choices, consent, notify)
+		} else if consent != nil {
 			r, e = secureUnpackWithConsent(ctx, input, dest, *consent, notify)
 		} else {
 			r, e = secureUnpack(ctx, input, dest, notify)
@@ -612,6 +654,8 @@ func popup(id int, opening bool) {
 		}
 		addItem(menu, flags, 1012, tr("Отчёт CustomAV…"))
 		addItem(menu, flags, 1013, tr("Сохранить отчёт CustomAV (JSON)…"))
+		addItem(menu, flags, 1015, tr("Сохранить зашифрованный отчёт CustomAV…"))
+		addItem(menu, 0, 1016, tr("Открыть зашифрованный отчёт…"))
 		addItem(menu, 0, 1014, tr("Настройки…"))
 		addItem(menu, 0, 1009, tr("О Fawusk"))
 	}
@@ -642,6 +686,10 @@ func popup(id int, opening bool) {
 		showAVReport()
 	case 1013:
 		saveAVReport()
+	case 1015:
+		saveEncryptedAVReport()
+	case 1016:
+		openEncryptedAVReport()
 	case 1014:
 		showSettings()
 	case 1009:
@@ -733,6 +781,16 @@ func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 		minimum := point{scaled(700), scaled(670)}
 		kernel.NewProc("RtlMoveMemory").Call(lparam+24, uintptr(unsafe.Pointer(&minimum)), unsafe.Sizeof(minimum))
 		return 0
+	case 0x113:
+		if wparam == workTimer {
+			displayUIWork()
+			return 0
+		}
+	case 0x7b:
+		if !busy && wparam == controls[idFiles] {
+			fileContextMenu(lparam)
+			return 0
+		}
 	case 0x111:
 		id := int(wparam & 0xffff)
 		code := int((wparam >> 16) & 0xffff)
@@ -740,6 +798,8 @@ func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 			return 0
 		}
 		switch id {
+		case ctxPack, ctxExtract, ctxOpen, ctxProperties, ctxCopy:
+			fileContextAction(id)
 		case idLanguage:
 			if code == 9 {
 				post.Call(hwnd, wmLanguage, 0, 0)
@@ -810,7 +870,10 @@ func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 			if taskKind == "scan" {
 				s = strings.Replace(s, tr("Распаковка:"), tr("Чтение:"), 1)
 			}
-			status(s)
+			mu.Lock()
+			activeWorkText = s
+			mu.Unlock()
+			displayUIWork()
 		}
 		for _, v := range updates {
 			if cancelWork != nil {
@@ -830,13 +893,20 @@ func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 				avPhase = ""
 			}
 			setBusy(false)
+			proc(user, "KillTimer").Call(mainWindow, workTimer)
 			if v.err != nil {
 				if errors.Is(v.err, context.Canceled) {
 					status(tr("Отменено"))
 				} else {
 					status(tr("Операция не завершена"))
-					message(tr("Fawusk — ошибка"), v.err.Error(), 0x10)
+					body := v.err.Error()
+					if taskKind == "pack" && v.av != nil {
+						body += "\n\n" + v.av.summary()
+					}
+					message(tr("Fawusk — ошибка"), body, 0x10)
 				}
+			} else if v.packPrepared != nil {
+				launchReviewedPack(v.packPrepared)
 			} else if v.folder {
 				rows = v.entries
 				if sortColumn != 0 || sortDescending {
@@ -862,7 +932,11 @@ func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 				status(tr("Открыт только выбранный файл · приложение Windows"))
 			} else {
 				resultPath = v.path
-				status(tr("Готово · папка результата доступна в меню «…»"))
+				if taskKind == "pack" && v.av == nil {
+					status(tr("Архив создан без CustomAV · проверка при открытии остаётся включённой") + " · " + tr("Время: ") + durationText(time.Since(workTotalStarted)))
+					continue
+				}
+				status(tr("Готово · папка результата доступна в меню «…»") + " · " + tr("Время: ") + durationText(time.Since(workTotalStarted)))
 			}
 		}
 		return 0
@@ -904,6 +978,9 @@ func main() {
 	settingsError := startSettings()
 	if len(os.Args) > 1 && os.Args[1] == "--scan-customav" {
 		os.Exit(runAVCLI(os.Args[1:]))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "--decrypt-report" {
+		os.Exit(runDecryptReportCLI(os.Args[1:]))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "--cleanup-preview" {
 		retryPreviewCleanup(os.Args[2:], 2*time.Minute)
@@ -961,6 +1038,14 @@ func main() {
 		if int32(r) <= 0 {
 			break
 		}
+		if m.Message == 0x100 && m.Wparam == 0x41 && m.Hwnd == controls[idFiles] && !busy {
+			ctrl, _, _ := proc(user, "GetKeyState").Call(0x11)
+			if int16(ctrl) < 0 {
+				v := lvItem{State: 2, StateMask: 2}
+				send.Call(controls[idFiles], 0x102b, ^uintptr(0), uintptr(unsafe.Pointer(&v)))
+				continue
+			}
+		}
 		if m.Message == 0x100 && m.Wparam == 0x0d && m.Hwnd == controls[idFiles] && !busy {
 			activateRow()
 			continue
@@ -1004,6 +1089,7 @@ func doPreview(name string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancelWork = cancel
 	taskKind = "preview"
+	ctx = startUIWork(ctx, "prepare")
 	setBusy(true)
 	status(tr("Извлечение выбранного файла…"))
 	go func() {

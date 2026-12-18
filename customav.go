@@ -102,22 +102,29 @@ func (r avResult) label() string {
 	if r.UserOverride {
 		return tr("Риск разрешён пользователем · предупреждения CustomAV сохранены")
 	}
+	if !r.IntegrityOK {
+		for _, f := range r.Findings {
+			if strings.Contains(f.Rule, "INTEGRITY") || strings.Contains(f.Rule, "READ_ERROR") || strings.Contains(f.Rule, "CATALOGUE_ERROR") || strings.Contains(f.Rule, "ARCHIVE_CHANGED") {
+				return tr("Архив повреждён или недоступен · операции заблокированы")
+			}
+		}
+	}
 	switch r.state() {
 	case "blocked":
-		return tr("Есть подозрительные файлы · распаковка заблокирована")
+		return tr("Обнаружены подозрительные признаки · операции заблокированы")
 	case "test":
 		return tr("Обнаружена тестовая сигнатура · EICAR / проверка правил")
 	case "incomplete":
-		return tr("Проверка неполная · открытие файлов и распаковка недоступны")
+		return tr("Проверка неполная · требуется решение пользователя")
 	case "review":
-		return tr("Нужна ручная проверка · обнаружены особенности файлов")
+		return tr("Требуется ручная проверка · есть предупреждения")
 	default:
 		return tr("Угрозы не обнаружены · статический анализ CustomAV")
 	}
 }
 func (r avResult) summary() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, tr("%s\n\nCustomAV Faw Edition · alpha 0.8\nSHA-256 архива: %s\nРазмер архива: %d байт\nПроверено записей файлов: %d\n\n"), r.label(), r.ArchiveSHA256, r.ArchiveSize, len(r.Files))
+	fmt.Fprintf(&b, tr("%s\n\nCustomAV Faw Edition · alpha 0.9\nSHA-256 архива: %s\nРазмер архива: %d байт\nПроверено записей файлов: %d\n\n"), r.label(), r.ArchiveSHA256, r.ArchiveSize, len(r.Files))
 	for i, f := range r.Findings {
 		if i >= 8 {
 			b.WriteString(tr("Остальные записи — в полном JSON-отчёте.\n"))
@@ -151,7 +158,7 @@ type avContextKey struct{}
 func avFromContext(ctx context.Context) *avRun { r, _ := ctx.Value(avContextKey{}).(*avRun); return r }
 func newAVRun(ctx context.Context, db []byte, progress report) *avRun {
 	a := &avRun{ctx: ctx, seen: map[string]bool{}, progress: progress}
-	a.result = avResult{Engine: "CustomAV", Version: "Faw Edition / native integration alpha 0.8", Complete: true, ScanScope: "all_entries", CheckedAt: time.Now().UTC().Format(time.RFC3339), Findings: []avFinding{}, Files: []avFile{}, Limitations: []string{"Static rules only; targets are never executed. Unknown threats can evade detection; heuristic false positives are possible.", "Native adapted port, not the Python reference runtime. PE/JAR/PDF/script/name rules and signature layer are bounded.", "16 MiB analysis sample per file; larger files are hashed fully but marked incomplete. Nested FAW/ZIP up to depth 3 and 1 GiB decoded total; nested RAR/7z/other containers not decoded.", "No cloud, sandbox, commercial reputation or signature update service. Default database contains EICAR only.", "Entropy/packer scoring and Minecraft manifest/allowlist reputation from the reference are not ported."}}
+	a.result = avResult{Engine: "CustomAV", Version: "Faw Edition / native integration alpha 0.9", Complete: true, ScanScope: "all_entries", CheckedAt: time.Now().UTC().Format(time.RFC3339), Findings: []avFinding{}, Files: []avFile{}, Limitations: []string{"Static rules only; targets are never executed. Unknown threats can evade detection; heuristic false positives are possible.", "Native adapted port, not the Python reference runtime. PE/JAR/PDF/script/name rules and signature layer are bounded.", "16 MiB analysis sample per file; larger files are hashed fully but marked incomplete. Nested FAW/ZIP up to depth 3 and 1 GiB decoded total; nested RAR/7z/other containers not decoded.", "No cloud, sandbox, commercial reputation or signature update service. Default database contains EICAR only.", "Entropy/packer scoring and Minecraft manifest/allowlist reputation from the reference are not ported."}}
 	if e := a.loadSignatures(avBuiltinDB); e != nil {
 		a.incomplete("BUILTIN_SIGNATURE_ERROR", "[signature-db]", e.Error())
 	}
@@ -687,9 +694,10 @@ func beforeArchivePublish(ctx context.Context, p string) error {
 func securePack(ctx context.Context, inputs []string, out, format string, level int, progress report) (avResult, error) {
 	var r avResult
 	gate := avPublishGate(func(p string) error {
-		r = scanSecurity(ctx, p, progress)
+		emitWorkProgress(ctx, "scan", 0, 0)
+		r = scanSecurity(context.WithValue(ctx, workReadPhaseKey{}, "scan"), p, progress)
 		if !r.permitted() {
-			return fmt.Errorf("CustomAV: %s", r.label())
+			return fmt.Errorf(tr("CustomAV: создание архива остановлено. %s\nПовторите упаковку и включите «Пропустить проверку CustomAV при создании», чтобы продолжить на свой риск."), r.Verdict)
 		}
 		return nil
 	})

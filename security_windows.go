@@ -66,6 +66,11 @@ func securityColors() (uint32, uint32) {
 	}
 }
 func refreshSecurity() {
+	if currentKind != "archive" || currentAV == nil {
+		cachedAV = nil
+		cachedEntryStates = nil
+		cachedAVCount = 0
+	}
 	layout()
 	show(idRisk, currentKind == "archive" && currentAV != nil && currentAV.overridePossible() && (!currentAV.permitted() || currentAV.ReviewSignal > 0))
 	enable.Call(controls[idRisk], boolParam(!busy))
@@ -123,23 +128,24 @@ func saveAVReport() {
 		status(tr("Полный JSON-отчёт сохранён"))
 	}
 }
+
+var cachedAV *avResult
+var cachedAVComplete bool
+var cachedAVCount int
+var cachedEntryStates map[string]string
+
 func avEntryColor(name string) (uint32, bool) {
 	if currentKind != "archive" || currentAV == nil {
 		return 0, false
 	}
-	state := ""
-	priority := map[string]int{"clear": 1, "review": 2, "incomplete": 3, "test": 4, "blocked": 5}
-	for _, f := range currentAV.Files {
-		if f.Path == name || strings.HasPrefix(f.Path, name+"/") || strings.HasPrefix(f.Path, name+"!/") {
-			if priority[f.State] > priority[state] {
-				state = f.State
-			}
-		}
+	if cachedAV != currentAV || cachedAVComplete != currentAV.Complete || cachedAVCount != len(currentAV.Files) {
+		cachedEntryStates = buildEntryStates(currentAV.Files, currentAV.Complete)
+		cachedAV = currentAV
+		cachedAVComplete = currentAV.Complete
+		cachedAVCount = len(currentAV.Files)
 	}
+	state := cachedEntryStates[name]
 	colors := map[string]uint32{"clear": 0x00446824, "review": 0x001F5278, "test": 0x001F5278, "incomplete": 0x00665E55, "blocked": 0x0025259C}
-	if !currentAV.Complete && (state == "clear" || state == "review") {
-		state = "incomplete"
-	}
 	c, ok := colors[state]
 	return c, ok
 }

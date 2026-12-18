@@ -82,6 +82,7 @@ func packFAW2(ctx context.Context, inputs []string, output string, level int, pr
 	raw := make([]byte, fawBlockSize)
 	encoded := make([]byte, 0, fawBlockSize+65536)
 	counter := &copying{ctx: ctx, total: total, report: progress}
+	emitWorkProgress(ctx, "pack", 0, total)
 	for _, it := range entries {
 		if e = check(ctx); e != nil {
 			return e
@@ -195,9 +196,11 @@ func packFAW2(ctx context.Context, inputs []string, output string, level int, pr
 	if e = check(ctx); e != nil {
 		return e
 	}
+	emitWorkProgress(ctx, "save", 0, 0)
 	if e = beforeArchivePublish(ctx, tempName); e != nil {
 		return e
 	}
+	emitWorkProgress(ctx, "save", 0, 0)
 	if e = publishFile(tempName, output); e != nil {
 		return e
 	}
@@ -260,6 +263,7 @@ func walkFAW2(ctx context.Context, archivePath, dest string, progress report, vi
 	count := uint32(0)
 	names := uint64(0)
 	counter := &copying{ctx: ctx, total: int64(expectedTotal), report: progress}
+	emitWorkProgress(ctx, "read", 0, int64(expectedTotal))
 	progress(0, tr("Распаковка FAW 2…"))
 	for {
 		if e = check(ctx); e != nil {

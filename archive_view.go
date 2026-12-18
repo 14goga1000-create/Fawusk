@@ -46,11 +46,13 @@ type extractionSink struct {
 	directoryTimes        map[string]time.Time
 	security              *avRun
 	ctx                   context.Context
+	filter                *extractionFilter
 }
 
 func newExtractionSink(ctx context.Context, dest string) (*extractionSink, error) {
-	s := &extractionSink{dest: dest, ctx: ctx, security: avFromContext(ctx)}
+	s := &extractionSink{dest: dest, ctx: ctx, security: avFromContext(ctx), filter: makeExtractionFilter(ctx)}
 	if dest == "" {
+		s.filter = nil // Read-only/nested scans do not inherit output selection.
 		return s, nil
 	}
 	if _, e := os.Lstat(dest); e == nil {
@@ -78,7 +80,7 @@ func (s *extractionSink) directory(name string) error {
 	if s.security != nil {
 		s.security.nameSignals(name)
 	}
-	if s.stage == "" || s.selected != "" {
+	if !s.filter.matches(name, true) || s.stage == "" || s.selected != "" {
 		return nil
 	}
 	return os.MkdirAll(filepath.Join(s.stage, filepath.FromSlash(name)), 0700)
@@ -106,7 +108,7 @@ func (s *extractionSink) file(name string) (io.WriteCloser, error) {
 		return &avTeeWriter{target: target, scan: scan}, nil
 	}
 
-	if s.stage == "" || s.selected != "" && s.selected != name {
+	if !s.filter.matches(name, true) || s.stage == "" || s.selected != "" && s.selected != name {
 		return discardCloser{io.Discard}, nil
 	}
 	target := filepath.Join(s.stage, filepath.FromSlash(name))
@@ -120,12 +122,12 @@ func (s *extractionSink) file(name string) (io.WriteCloser, error) {
 	return f, e
 }
 func (s *extractionSink) timestamp(name string, t time.Time) {
-	if s.stage != "" && (s.selected == "" || s.selected == name) {
+	if s.stage != "" && s.filter.matches(name, false) && (s.selected == "" || s.selected == name) {
 		os.Chtimes(filepath.Join(s.stage, filepath.FromSlash(name)), t, t)
 	}
 }
 func (s *extractionSink) directoryTimestamp(name string, t time.Time) {
-	if s.stage != "" && s.selected == "" {
+	if s.stage != "" && s.filter.matches(name, false) && s.selected == "" {
 		if s.directoryTimes == nil {
 			s.directoryTimes = map[string]time.Time{}
 		}
@@ -135,6 +137,13 @@ func (s *extractionSink) directoryTimestamp(name string, t time.Time) {
 func (s *extractionSink) publish(ctx context.Context) error {
 	if e := check(ctx); e != nil {
 		return e
+	}
+	if s.filter != nil {
+		for _, seen := range s.filter.seen {
+			if !seen {
+				return errors.New(tr("Выбранный элемент отсутствует в архиве"))
+			}
+		}
 	}
 	if s.security != nil {
 		s.security.result.IntegrityOK = true

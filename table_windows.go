@@ -53,6 +53,7 @@ type headerItem struct {
 var tableImages uintptr
 var sortColumn int
 var sortDescending bool
+var tablePreviousNames []string
 
 func tableName(a archiveEntry) string {
 	if currentKind == "dir" {
@@ -70,7 +71,7 @@ func tableCell(a archiveEntry, col int) string {
 	return tableName(a)
 }
 func initTable() {
-	control(idFiles, "SysListView32", "", 0x00800000|0x10000|0x1|0x4|0x8|0x400|0x1000)
+	control(idFiles, "SysListView32", "", 0x00800000|0x10000|0x1|0x8|0x400|0x1000)
 	send.Call(controls[idFiles], 0x1036, 0, 0x10020)
 	for i, title := range []string{tr("Имя"), tr("Размер"), tr("Дата изменения")} {
 		col := lvColumn{Mask: 0xf, Width: scaled([]int{350, 110, 170}[i]), SubItem: int32(i), Text: ptr(u(title))}
@@ -108,14 +109,51 @@ func resizeTable(width int) {
 func refreshTable() {
 	updateSortHeader()
 	send.Call(controls[idFiles], 0xb, 0, 0)
-	state := lvItem{StateMask: 3}
-	send.Call(controls[idFiles], 0x102b, ^uintptr(0), uintptr(unsafe.Pointer(&state)))
+	same := len(tablePreviousNames) == len(rows)
+	if same {
+		for i, a := range rows {
+			if tablePreviousNames[i] != a.Name {
+				same = false
+				break
+			}
+		}
+	}
+	if !same {
+		state := lvItem{StateMask: 3}
+		send.Call(controls[idFiles], 0x102b, ^uintptr(0), uintptr(unsafe.Pointer(&state)))
+	}
+	tablePreviousNames = make([]string, len(rows))
+	for i, a := range rows {
+		tablePreviousNames[i] = a.Name
+	}
 	send.Call(controls[idFiles], 0x102f, uintptr(len(rows)), 0)
 	send.Call(controls[idFiles], 0xb, 1, 0)
 	proc(user, "InvalidateRect").Call(controls[idFiles], 0, 1)
 }
+
+// Enumerate the native selection, including Ctrl/Shift multi-select.
+func selectedTableRows() []int {
+	var out []int
+	previous := ^uintptr(0)
+	for {
+		r, _, _ := send.Call(controls[idFiles], 0x100c, previous, 2)
+		i := int(int32(r))
+		if i < 0 {
+			break
+		}
+		if i >= len(rows) {
+			break
+		}
+		out = append(out, i)
+		previous = uintptr(i)
+	}
+	return out
+}
 func selectedTableRow() int {
-	r, _, _ := send.Call(controls[idFiles], 0x100c, ^uintptr(0), 2)
+	r, _, _ := send.Call(controls[idFiles], 0x100c, ^uintptr(0), 1)
+	if int32(r) < 0 {
+		r, _, _ = send.Call(controls[idFiles], 0x100c, ^uintptr(0), 2)
+	}
 	return int(int32(r))
 }
 func tableNotification(lp uintptr) uintptr {
@@ -154,8 +192,18 @@ func tableNotification(lp uintptr) uintptr {
 				sortColumn = int(e.SubItem)
 				sortDescending = false
 			}
+			chosen := map[string]bool{}
+			for _, i := range selectedTableRows() {
+				chosen[rows[i].Name] = true
+			}
 			orderRows(rows, sortColumn, sortDescending)
 			refreshTable()
+			for i, a := range rows {
+				if chosen[a.Name] {
+					v := lvItem{State: 2, StateMask: 2}
+					send.Call(controls[idFiles], 0x102b, uintptr(i), uintptr(unsafe.Pointer(&v)))
+				}
+			}
 			status(tr("Сортировка: ") + []string{tr("имя"), tr("размер"), tr("дата изменения")}[sortColumn])
 		}
 		return 0

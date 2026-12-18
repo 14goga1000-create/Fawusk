@@ -135,6 +135,8 @@ func TestWindowsGUI(t *testing.T) {
 	}
 	setText.Call(edit, ptr(u(out)))
 	post.Call(dialog, 0x111, 1, 0)
+	review := waitWindow(t, tr("Упаковка — Fawusk"), cmd.Process.Pid)
+	post.Call(review, 0x111, packReviewSave, 0)
 	deadline = time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		if _, e := os.Stat(out); e == nil {

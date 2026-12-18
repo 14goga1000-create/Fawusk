@@ -137,7 +137,8 @@ func drawFileRow(lp uintptr) uintptr {
 	}
 	bgColor := uint32(0x00FFFFFF)
 	textColor := uint32(0x002B2C2C)
-	if a.State&1 != 0 {
+	selectedState, _, _ := send.Call(controls[idFiles], 0x102c, uintptr(a.Item), 2)
+	if selectedState&2 != 0 {
 		bgColor = 0x00FCEBDD
 	}
 	paintBox(a.DC, a.Bounds.Left, a.Bounds.Top, a.Bounds.Right-a.Bounds.Left, a.Bounds.Bottom-a.Bounds.Top, bgColor)

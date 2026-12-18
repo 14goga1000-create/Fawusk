@@ -163,6 +163,7 @@ func packFAW3(ctx context.Context, inputs []string, output string, level int, pr
 		return nil
 	}
 	counter := &copying{ctx: ctx, total: total, report: progress}
+	emitWorkProgress(ctx, "pack", 0, total)
 	for _, it := range items {
 		if e = check(ctx); e != nil {
 			return e
@@ -301,9 +302,11 @@ func packFAW3(ctx context.Context, inputs []string, output string, level int, pr
 	if e = check(ctx); e != nil {
 		return e
 	}
+	emitWorkProgress(ctx, "save", 0, 0)
 	if e = beforeArchivePublish(ctx, f.Name()); e != nil {
 		return e
 	}
+	emitWorkProgress(ctx, "save", 0, 0)
 	if e = publishFile(f.Name(), output); e != nil {
 		return e
 	}
@@ -512,11 +515,13 @@ func walkIndexed(ctx context.Context, p, dest string, progress report, visit ent
 			}
 		}
 	}
+	emitWorkProgress(ctx, "read", 0, int64(cat.Total))
 	reader := newGroupReader(ctx, f, cat.Groups, first, last)
 	defer reader.close()
 	cached := -1
 	var raw []byte
 	var done uint64
+	var lastProgress time.Time
 	found := sink.selected == ""
 	for _, a := range cat.Entries {
 		if e = check(ctx); e != nil {
@@ -568,7 +573,11 @@ func walkIndexed(ctx context.Context, p, dest string, progress report, visit ent
 				cursor += n
 				left -= n
 				done += n
-				progress(int(done*99/max(1, cat.Total)), tr("Распаковка: ")+a.Name)
+				if time.Since(lastProgress) >= 120*time.Millisecond || done == cat.Total {
+					emitWorkProgress(ctx, "read", int64(done), int64(cat.Total))
+					progress(int(done*99/max(1, cat.Total)), tr("Распаковка: ")+a.Name)
+					lastProgress = time.Now()
+				}
 			}
 			if !equalBytes(hash.Sum(nil), a.Hash[:]) {
 				return errors.New(tr("SHA-256 файла не совпадает"))

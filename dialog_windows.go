@@ -129,8 +129,9 @@ func fileDialog(save, multi bool, filter, title, initial, ext string) []string {
 	}
 	return []string{p}
 }
-func folderDialog(title string) string {
-	p, e := modernDialog(false, true, "", title, "", "")
+func folderDialog(title string) string { return folderDialogAt(title, "") }
+func folderDialogAt(title, initial string) string {
+	p, e := modernDialog(false, true, "", title, initial, "")
 	if e != nil {
 		message(tr("Выбор папки"), e.Error(), 0x10)
 	}
