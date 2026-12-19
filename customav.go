@@ -36,12 +36,15 @@ const avNestedLimit = 1 << 30
 const avDepthLimit = 3
 
 type avFinding struct {
-	Severity string `json:"severity"`
-	Rule     string `json:"rule"`
-	Path     string `json:"path"`
-	Detail   string `json:"detail"`
-	Category string `json:"category"`
-	Points   int    `json:"points"`
+	Severity   string   `json:"severity"`
+	Rule       string   `json:"rule"`
+	Path       string   `json:"path"`
+	Detail     string   `json:"detail"`
+	Category   string   `json:"category"`
+	Points     int      `json:"points"`
+	Confidence string   `json:"confidence,omitempty"`
+	Stage      string   `json:"stage,omitempty"`
+	Tags       []string `json:"tags,omitempty"`
 }
 
 // avCoverage is additive report metadata: it separates the full SHA-256
@@ -66,21 +69,25 @@ type avResultCoverage struct {
 	SkippedTypes  map[string]int `json:"skipped_types,omitempty"`
 }
 type avFile struct {
-	Path            string     `json:"path"`
-	Size            uint64     `json:"size"`
-	SHA256          string     `json:"sha256"`
-	Format          string     `json:"format"`
-	State           string     `json:"state"`
-	Entry           string     `json:"entry"`
-	ContainerFormat string     `json:"container_format"`
-	ScanComplete    bool       `json:"scan_complete"`
-	Verdict         string     `json:"verdict"`
-	Complete        bool       `json:"complete"`
-	Coverage        avCoverage `json:"coverage"`
+	Path            string          `json:"path"`
+	Size            uint64          `json:"size"`
+	SHA256          string          `json:"sha256"`
+	Format          string          `json:"format"`
+	State           string          `json:"state"`
+	Entry           string          `json:"entry"`
+	ContainerFormat string          `json:"container_format"`
+	ScanComplete    bool            `json:"scan_complete"`
+	Verdict         string          `json:"verdict"`
+	Complete        bool            `json:"complete"`
+	Coverage        avCoverage      `json:"coverage"`
+	Analysis        *avFileAnalysis `json:"analysis,omitempty"`
 }
 type avResult struct {
 	Engine          string           `json:"engine"`
 	Version         string           `json:"version"`
+	ReportVersion   int              `json:"report_version,omitempty"`
+	EngineVersion   string           `json:"engine_version,omitempty"`
+	RulesetVersion  string           `json:"ruleset_version,omitempty"`
 	Verdict         string           `json:"verdict"`
 	ArchiveSHA256   string           `json:"archive_sha256"`
 	ArchiveSize     int64            `json:"archive_size"`
@@ -102,6 +109,7 @@ type avResult struct {
 	Files           []avFile         `json:"files"`
 	Coverage        avResultCoverage `json:"coverage"`
 	Limitations     []string         `json:"limitations"`
+	Stats           *avResultStats   `json:"stats,omitempty"`
 }
 
 // coverageIncomplete is true only for new-style coverage explicitly marked
@@ -159,7 +167,7 @@ func (r avResult) label() string {
 }
 func (r avResult) summary() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, tr("%s\n\nCustomAV Faw Edition · alpha 0.13\nSHA-256 архива: %s\nРазмер архива: %d байт\nПроверено записей файлов: %d\n\n"), r.label(), r.ArchiveSHA256, r.ArchiveSize, len(r.Files))
+	fmt.Fprintf(&b, tr("%s\n\nCustomAV Faw Edition · alpha 0.14\nSHA-256 архива: %s\nРазмер архива: %d байт\nПроверено записей файлов: %d\n\n"), r.label(), r.ArchiveSHA256, r.ArchiveSize, len(r.Files))
 	if line := avCoverageLine(r.Coverage); line != "" {
 		b.WriteString(line)
 		b.WriteString("\n\n")
@@ -378,6 +386,11 @@ type avSig struct {
 	// their matches at synthetic window edges need one-byte non-line context
 	// padding so a chunk boundary is not mistaken for a real line boundary.
 	AnchorStart, AnchorEnd, LineAware bool
+	// v2 sidecar metadata (optional; defaults keep v1 behavior).
+	Severity   string
+	Confidence string
+	Tags       []string
+	Scope      string // "", "top", "nested"
 }
 type avRun struct {
 	ctx              context.Context
@@ -390,6 +403,15 @@ type avRun struct {
 	progress         report
 	rowPaths         map[string]bool   // rows already created (closing or closed)
 	truncated        map[string]string // row path -> worst state of dropped findings
+
+	// v2 stream matchers and report accumulators.
+	matchersReady bool
+	containsAC    *avAC
+	slowContains  []int
+	regexSigs     []int
+	v2Started     time.Time
+	v2Analyses    map[string]*avFileAnalysis
+	v2Stages      int
 }
 
 func avFindingCandidate(category string, points int) string {
@@ -436,16 +458,20 @@ type avContextKey struct{}
 func avFromContext(ctx context.Context) *avRun { r, _ := ctx.Value(avContextKey{}).(*avRun); return r }
 func newAVRun(ctx context.Context, db []byte, progress report) *avRun {
 	a := &avRun{ctx: ctx, seen: map[string]bool{}, globalSkipped: map[string]bool{}, rowPaths: map[string]bool{}, progress: progress}
-	a.result = avResult{Engine: "CustomAV", Version: "Faw Edition / native integration alpha 0.13", Complete: true, ScanScope: "all_entries", CheckedAt: time.Now().UTC().Format(time.RFC3339), Findings: []avFinding{}, Files: []avFile{}, Limitations: []string{"Static rules only; targets are never executed. Unknown threats can evade detection; heuristic false positives are possible.", "Native adapted port, not the Python reference runtime. PE/JAR/PDF/script/name rules and signature layer are bounded.", "Text and script capability rules are contextual: bare keywords, comments, source string/definition tables and ordinary URLs do not score; strong command combinations (encoded/hidden interpreters, download-and-execute chains, persistence with remote execution) or a script download command with a URL do. This is bounded static heuristic analysis, not a commercial antivirus or sandbox.", "Byte rules stream over all bytes with bounded memory; nested ZIP/FAW and external RAR/7z/ISO/TAR/gzip/bzip2/xz/zstd containers are decoded natively up to depth 3, 1 GiB decoded total and a 1 GiB raw nested-container spool limit, and encrypted, unsupported, corrupt or over-limit nested containers mark the scan incomplete; PE structure is parsed from the first 16 MiB only.", "No cloud, sandbox, commercial reputation or signature update service. Default database contains EICAR only.", "Entropy/packer scoring and Minecraft manifest/allowlist reputation from the reference are not ported."}}
+	a.result = avResult{Engine: "CustomAV", Version: "Faw Edition / native integration alpha 0.14", ReportVersion: avReportVersion, EngineVersion: avEngineVersion, RulesetVersion: avRulesetVersion, Complete: true, ScanScope: "all_entries", CheckedAt: time.Now().UTC().Format(time.RFC3339), Findings: []avFinding{}, Files: []avFile{}, Limitations: []string{"Static rules only; targets are never executed. Unknown threats can evade detection; heuristic false positives are possible.", "Native adapted port, not the Python reference runtime. PE/JAR/PDF/script/name rules and signature layer are bounded.", "Text and script capability rules are contextual: bare keywords, comments, source string/definition tables and ordinary URLs do not score; strong command combinations (encoded/hidden interpreters, download-and-execute chains, persistence with remote execution) or a script download command with a URL do. This is bounded static heuristic analysis, not a commercial antivirus or sandbox.", "Byte rules stream over all bytes with bounded memory; nested ZIP/FAW and external RAR/7z/ISO/TAR/gzip/bzip2/xz/zstd containers are decoded natively up to depth 3, 1 GiB decoded total and a 1 GiB raw nested-container spool limit, and encrypted, unsupported, corrupt or over-limit nested containers mark the scan incomplete; PE structure is parsed from the first 16 MiB only.", "No cloud, sandbox, commercial reputation or signature update service. Default database contains EICAR only.", "Entropy/packer, staged-script and PE/ELF/PDF/Office heuristics are bounded static signals (first 16 MiB sample), not execution or a sandbox. Minecraft manifest/allowlist reputation from the reference is not ported."}}
 	if e := a.loadSignatures(avBuiltinDB); e != nil {
 		a.incomplete("BUILTIN_SIGNATURE_ERROR", "[signature-db]", e.Error())
 	}
 	if e := a.loadSignatures(db); e != nil {
 		a.incomplete("SIGNATURE_DB_ERROR", "[signature-db]", e.Error())
 	}
+	a.v2Started = time.Now()
 	return a
 }
 func (a *avRun) add(severity, rule, p, detail, category string, points int) {
+	a.addWithMeta(severity, rule, p, detail, category, points, avFindingMeta{})
+}
+func (a *avRun) addWithMeta(severity, rule, p, detail, category string, points int, meta avFindingMeta) {
 	key := rule + "\x00" + p + "\x00" + detail
 	if a.seen == nil {
 		a.seen = map[string]bool{}
@@ -473,7 +499,10 @@ func (a *avRun) add(severity, rule, p, detail, category string, points int) {
 		return
 	}
 	a.seen[key] = true
-	a.result.Findings = append(a.result.Findings, avFinding{severity, rule, p, detail, category, points})
+	a.result.Findings = append(a.result.Findings, avFinding{
+		Severity: severity, Rule: rule, Path: p, Detail: detail, Category: category, Points: points,
+		Confidence: meta.Confidence, Stage: meta.Stage, Tags: meta.Tags,
+	})
 }
 func (a *avRun) incomplete(rule, p, detail string) {
 	a.result.Complete = false
@@ -507,20 +536,54 @@ func (a *avRun) loadSignatures(data []byte) error {
 		return errors.New(tr("Слишком большая база правил"))
 	}
 	var db struct {
-		Version    int                                                                         `json:"version"`
-		Signatures []struct{ ID, Type, Pattern, Classification, Description, Encoding string } `json:"signatures"`
+		Version    int `json:"version"`
+		Signatures []struct {
+			ID, Type, Pattern, Classification, Description, Encoding string
+			Severity, Confidence, Scope                              string
+			Tags                                                     []string
+		} `json:"signatures"`
 	}
 	if e := json.Unmarshal(data, &db); e != nil {
 		return e
 	}
-	if db.Version != 1 || len(db.Signatures) == 0 || len(db.Signatures) > 256 {
+	if (db.Version != 1 && db.Version != 2) || len(db.Signatures) == 0 || len(db.Signatures) > 256 {
 		return errors.New(tr("Неподдерживаемая или пустая база правил"))
 	}
 	for _, r := range db.Signatures {
 		if r.ID == "" || (r.Classification != "test" && r.Classification != "malware") {
 			return errors.New(tr("Неверная классификация сигнатуры"))
 		}
-		s := avSig{ID: r.ID, Type: r.Type, Classification: r.Classification, Description: r.Description}
+		sev := strings.TrimSpace(r.Severity)
+		if len(sev) > 32 {
+			sev = sev[:32]
+		}
+		conf := strings.TrimSpace(r.Confidence)
+		if len(conf) > 32 {
+			conf = conf[:32]
+		}
+		scope := strings.ToLower(strings.TrimSpace(r.Scope))
+		switch scope {
+		case "", "any":
+			scope = ""
+		case "top", "top_level":
+			scope = "top"
+		case "nested", "member":
+			scope = "nested"
+		default:
+			return errors.New("invalid signature scope")
+		}
+		var tags []string
+		for _, tag := range r.Tags {
+			tag = strings.TrimSpace(tag)
+			if tag == "" || len(tags) >= 16 {
+				continue
+			}
+			if len(tag) > 64 {
+				tag = tag[:64]
+			}
+			tags = append(tags, tag)
+		}
+		s := avSig{ID: r.ID, Type: r.Type, Classification: r.Classification, Description: r.Description, Severity: sev, Confidence: conf, Tags: tags, Scope: scope}
 		var e error
 		switch r.Type {
 		case "exact", "contains":
@@ -764,6 +827,7 @@ func (a *avRun) finish() avResult {
 	}
 	a.result.ScanComplete = a.result.Complete && a.result.ScanScope == "all_entries"
 	a.result.Score = a.result.MalwareSignal + a.result.TestSignal + a.result.ReviewSignal
+	a.result.Stats = a.computeV2Stats()
 	switch a.result.state() {
 	case "blocked":
 		a.result.Verdict = "SUSPICIOUS / DO NOT RUN"
@@ -848,12 +912,23 @@ func (w *avWriter) Write(p []byte) (int, error) {
 	}
 	w.size += uint64(len(p))
 	w.sum.Write(p)
-	sampleAdded := 0
-	if left := avSampleLimit - len(w.sample); left > 0 {
-		sampleAdded = min(left, len(p))
-		w.sample = append(w.sample, p[:sampleAdded]...)
+	sampleAdded := w.appendSampleV2(p)
+	// Streaming analysis starts only once the file exceeds the 16 MiB sample.
+	// Smaller files are analyzed once in a single final window at Close, so
+	// they no longer pay for streaming windows, overlap re-scans and a second
+	// full-file regex pass.
+	if w.size > avStreamThreshold {
+		if w.stream == nil {
+			w.run.ensureStreamMatchers()
+			w.stream = newAVStream(w.run, w.name, avMagic(w.sample), strings.ToLower(path.Ext(w.name)))
+			w.stream.feed(w.sample)
+			if sampleAdded < len(p) {
+				w.stream.feed(p[sampleAdded:])
+			}
+		} else {
+			w.stream.feed(p)
+		}
 	}
-	w.streamWrite(p)
 	w.spoolWrite(p, sampleAdded)
 	return len(p), nil
 }
@@ -867,11 +942,15 @@ func (w *avWriter) Close() error {
 	if w.stream == nil {
 		w.stream = newAVStream(w.run, w.name, avMagic(w.sample), strings.ToLower(path.Ext(w.name)))
 	}
-	if len(w.pending) > 0 {
-		w.stream.feed(w.pending)
-		w.pending = nil
+	if w.size <= avStreamThreshold {
+		w.stream.scanAll(w.sample)
+	} else {
+		if len(w.pending) > 0 {
+			w.stream.feed(w.pending)
+			w.pending = nil
+		}
+		w.stream.finish()
 	}
-	w.stream.finish()
 	full := w.size <= avSampleLimit
 	kind := w.stream.kind
 	idx := len(w.run.result.Files)
@@ -904,6 +983,7 @@ func (w *avWriter) Close() error {
 		}
 	}
 	row := &w.run.result.Files[idx]
+	row.Analysis = w.run.takeAnalysis(w.name)
 	if state == "clear" && row.Coverage.Status != "full" {
 		state = "incomplete"
 	}
@@ -915,7 +995,7 @@ func (w *avWriter) Close() error {
 	if state == "incomplete" || row.Coverage.Status != "full" {
 		row.Complete = false
 	}
-	w.sample = nil
+	w.releaseSampleV2()
 	w.stream.release()
 	w.stream = nil
 	return nil
@@ -1027,15 +1107,35 @@ func (a *avRun) analyze(name string, b []byte, full bool, depth int, s *avStream
 	if s != nil && s.kind != "" {
 		kind = s.kind
 	}
-	normal := bytes.TrimSpace(bytes.ReplaceAll(bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n")), []byte("\r"), []byte("\n")))
+	var normal []byte
+	normalReady := false
 	for i := range a.signatures {
 		sig := &a.signatures[i]
 		hit := false
 		switch sig.Type {
 		case "exact":
-			hit = full && (bytes.Equal(b, sig.Pattern) || bytes.Equal(normal, sig.Pattern))
+			if full {
+				if bytes.Equal(b, sig.Pattern) {
+					hit = true
+				} else if !bytes.ContainsAny(sig.Pattern, "\r\n") {
+					// Normalized comparison is equivalent to TrimSpace(b)==pattern
+					// when the pattern itself has no CR/LF; avoids copying the
+					// whole sample twice for the common EICAR-style rule.
+					hit = bytes.Equal(bytes.TrimSpace(b), sig.Pattern)
+				} else {
+					if !normalReady {
+						normal = bytes.TrimSpace(bytes.ReplaceAll(bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n")), []byte("\r"), []byte("\n")))
+						normalReady = true
+					}
+					hit = bytes.Equal(normal, sig.Pattern)
+				}
+			}
 		case "contains":
-			hit = s != nil && i < len(s.sigHits) && s.sigHits[i]
+			if full {
+				hit = bytes.Contains(b, sig.Pattern)
+			} else {
+				hit = s != nil && i < len(s.sigHits) && s.sigHits[i]
+			}
 		case "regex":
 			// Within the 16 MiB sample the whole file is available, so keep
 			// exact single-buffer regex semantics (including ^/$ anchors and
@@ -1048,11 +1148,18 @@ func (a *avRun) analyze(name string, b []byte, full bool, depth int, s *avStream
 			}
 		}
 		if hit {
+			if (sig.Scope == "top" && depth > 0) || (sig.Scope == "nested" && depth == 0) {
+				continue
+			}
 			rule := "KNOWN_SIGNATURE"
 			if sig.Classification == "test" {
 				rule = "KNOWN_TEST_SIGNATURE"
 			}
-			a.add("high", rule, name, sig.ID+": "+sig.Description, sig.Classification, 100)
+			sev := "high"
+			if sig.Severity != "" {
+				sev = sig.Severity
+			}
+			a.addWithMeta(sev, rule, name, sig.ID+": "+sig.Description, sig.Classification, 100, avFindingMeta{Confidence: sig.Confidence, Tags: sig.Tags})
 		}
 	}
 	expected := map[string]map[string]bool{"pe": avPE, "zip": avArchiveExt, "faw": avArchiveExt, "rar": avArchiveExt, "7z": avArchiveExt, "pdf": {".pdf": true}, "ogg": {".ogg": true}, "gzip": avArchiveExt}
@@ -1119,6 +1226,9 @@ func (a *avRun) analyze(name string, b []byte, full bool, depth int, s *avStream
 			}
 			a.urlSignalHosts(name, s.urlHosts, "UNEXPECTED_URL")
 		}
+	}
+	if an := a.runV2Analyzers(name, b, full, ext, kind, s, depth); an != nil {
+		a.setAnalysis(name, an)
 	}
 	// Native nested-container scanning: ZIP/FAW via the existing decoders
 	// (sample or bounded Temp spool above 16 MiB) and RAR/7z/ISO/TAR/compressed

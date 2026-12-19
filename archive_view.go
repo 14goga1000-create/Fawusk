@@ -43,6 +43,7 @@ func (w *previewWriter) Write(p []byte) (int, error) {
 
 type extractionSink struct {
 	stage, dest, selected string
+	selectedSeen          bool
 	directoryTimes        map[string]time.Time
 	security              *avRun
 	ctx                   context.Context
@@ -88,6 +89,9 @@ func (s *extractionSink) directory(name string) error {
 func (s *extractionSink) file(name string) (io.WriteCloser, error) {
 	if (s.security != nil || entryFactory(s.ctx) != nil) && fawsecurity.UnsafePath(name) {
 		return nil, errors.New(tr("CustomAV Faw Edition: опасное имя файла"))
+	}
+	if s.selected != "" && s.selected == name {
+		s.selectedSeen = true
 	}
 	if factory := entryFactory(s.ctx); factory != nil && (s.selected == "" || s.selected == name) {
 		return factory(name)
@@ -137,6 +141,9 @@ func (s *extractionSink) directoryTimestamp(name string, t time.Time) {
 func (s *extractionSink) publish(ctx context.Context) error {
 	if e := check(ctx); e != nil {
 		return e
+	}
+	if s.selected != "" && !s.selectedSeen {
+		return errors.New(tr("Файл отсутствует в архиве"))
 	}
 	if s.filter != nil {
 		for _, seen := range s.filter.seen {

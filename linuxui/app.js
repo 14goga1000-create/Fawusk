@@ -1,4 +1,4 @@
-/* Fawusk alpha 0.13 — local web UI for the Linux build (no external assets). */
+/* Fawusk alpha 0.14 — local web UI for the Linux build (no external assets). */
 (function () {
   'use strict';
 
@@ -415,6 +415,41 @@
 
   function stateLabel(st) { return t(st === 'clear' ? 'clear' : st === 'review' ? 'review' : st === 'blocked' ? 'blocked' : st === 'test' ? 'test' : 'incomplete'); }
 
+  function fileAnalysisNote(a) {
+    if (!a || typeof a !== 'object') return '';
+    var p = [];
+    if (a.entropy_bits != null) p.push('H=' + Number(a.entropy_bits).toFixed(2));
+    if (a.packed) p.push('packed');
+    if (a.scripts && typeof a.scripts === 'object') {
+      var s = 'scripts:' + (a.scripts.language || '?');
+      if (a.scripts.encoded_blobs) s += ' enc=' + a.scripts.encoded_blobs;
+      if (a.scripts.decoded_stages) s += ' stages=' + a.scripts.decoded_stages;
+      p.push(s);
+    }
+    if (Array.isArray(a.signals) && a.signals.length) p.push('sig=' + a.signals.slice(0, 4).join(','));
+    if (a.pe && typeof a.pe === 'object') p.push('pe' + (a.pe.packed ? ' packed' : ''));
+    if (a.elf && typeof a.elf === 'object') p.push('elf' + (a.elf.packed ? ' packed' : ''));
+    if (a.office && typeof a.office === 'object') {
+      var op = [];
+      if (a.office.macros) op.push('macros');
+      if (a.office.auto_exec) op.push('auto');
+      if (a.office.activex) op.push('activex');
+      if (a.office.external_targets) op.push('ext');
+      if (a.office.embedded_objects) op.push('embed');
+      if (op.length) p.push('office:' + op.join('/'));
+      else if (a.office.kind) p.push('office:' + a.office.kind);
+    }
+    if (a.pdf && typeof a.pdf === 'object') {
+      var pp = [];
+      if (a.pdf.javascript || a.pdf.obfuscated_javascript) pp.push(a.pdf.obfuscated_javascript ? 'obf-js' : 'js');
+      if (a.pdf.open_action) pp.push('open');
+      if (a.pdf.launch) pp.push('launch');
+      if (a.pdf.embedded_files) pp.push('embed');
+      if (a.pdf.xfa) pp.push('xfa');
+      if (pp.length) p.push('pdf:' + pp.join('/'));
+    }
+    return p.join(' · ');
+  }
   function showReport(extraError) {
     var av = S.av;
     if (!av) return;
@@ -432,19 +467,34 @@
       '<div class="rep-stat"><div class="k">' + esc(t('coverage2')) + '</div><div class="v">' + esc(av.coverage_line || (av.coverage ? av.coverage.status : '') || '') + '</div></div>' +
       '</div>';
     html += '<div class="note mono">' + esc(av.archive_sha256 || '') + '</div>';
+    var verMeta = [];
+    if (av.report_version) verMeta.push('CustomAV report v' + av.report_version);
+    if (av.engine_version) verMeta.push(String(av.engine_version));
+    if (av.ruleset_version != null && av.ruleset_version !== '') verMeta.push('ruleset ' + av.ruleset_version);
+    if (av.stats && typeof av.stats === 'object') {
+      if (av.stats.duration_ms != null) verMeta.push(String(av.stats.duration_ms) + ' ms');
+      if (av.stats.decoded_stages) verMeta.push('stages ' + av.stats.decoded_stages);
+    }
+    if (verMeta.length) html += '<div class="note mono" style="margin-top:4px">' + esc(verMeta.join(' · ')) + '</div>';
     html += '<div class="note" style="margin-top:8px">' + esc(t('legend')) + '</div>';
     html += '<div class="rep-sec">' + esc(t('findings')) + ' (' + findings.length + ')</div>';
     if (!findings.length) html += '<div class="note">' + esc(t('noFindings')) + '</div>';
     for (var i = 0; i < Math.min(findings.length, 60); i++) {
       var f = findings[i];
-      html += '<div class="rep-finding"><b>' + esc(f.rule) + '</b> <span class="pill ' + (f.category === 'malware' ? 'blocked' : 'incomplete') + '">' + esc(f.category) + ' · ' + esc(f.points) + '</span><div class="mono" style="margin:3px 0">' + esc(f.path) + '</div><div>' + esc(f.detail) + '</div></div>';
+      var fmeta = [];
+      if (f.severity) fmeta.push(String(f.severity));
+      if (f.confidence) fmeta.push('conf ' + String(f.confidence));
+      if (f.stage) fmeta.push(String(f.stage));
+      if (Array.isArray(f.tags) && f.tags.length) fmeta.push(f.tags.join(', '));
+      html += '<div class="rep-finding"><b>' + esc(f.rule) + '</b> <span class="pill ' + (f.category === 'malware' ? 'blocked' : 'incomplete') + '">' + esc(f.category) + ' · ' + esc(f.points) + '</span><div class="mono" style="margin:3px 0">' + esc(f.path) + '</div><div>' + esc(f.detail) + '</div>' + (fmeta.length ? '<div class="note">' + esc(fmeta.join(' · ')) + '</div>' : '') + '</div>';
     }
     html += '<div class="rep-sec">' + esc(t('filesTable')) + ' (' + files.length + ')</div>';
     html += '<table class="rep-tbl"><thead><tr><th>' + esc(t('fileCol')) + '</th><th>' + esc(t('sizeCol')) + '</th><th>' + esc(t('stateCol')) + '</th><th>' + esc(t('coverCol')) + '</th></tr></thead><tbody>';
     for (var k = 0; k < Math.min(files.length, 300); k++) {
       var fl = files[k];
       var cov = fl.coverage ? (fl.coverage.status + (fl.coverage.skipped_type ? ' (' + fl.coverage.skipped_type + ')' : '')) : '';
-      html += '<tr><td class="mono">' + esc(fl.path) + '</td><td>' + esc(fmtBytes(fl.size, true)) + '</td><td><span class="pill ' + esc(fl.state) + '">' + esc(stateLabel(fl.state)) + '</span></td><td>' + esc(cov) + '</td></tr>';
+      var note = fileAnalysisNote(fl.analysis);
+      html += '<tr><td class="mono">' + esc(fl.path) + (note ? '<div class="note" style="margin-top:2px">' + esc(note) + '</div>' : '') + '</td><td>' + esc(fmtBytes(fl.size, true)) + '</td><td><span class="pill ' + esc(fl.state) + '">' + esc(stateLabel(fl.state)) + '</span></td><td>' + esc(cov) + '</td></tr>';
     }
     html += '</tbody></table>';
     if (files.length > 300) html += '<div class="note" style="margin-top:6px">' + esc(t('moreFiles', { n: 300 })) + '</div>';

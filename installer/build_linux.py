@@ -5,8 +5,8 @@ Usage (from the repository root, works on Windows and Linux):
     python installer/build_linux.py [--binary dist/fawusk-linux-amd64] [--skip-build] [--out dist]
 
 Outputs:
-    dist/Fawusk-alpha-0.13-linux-x64.tar.gz            portable (extract and run ./fawusk)
-    dist/Fawusk-alpha-0.13-linux-x64-installer.run     self-extracting installer (sh)
+    dist/Fawusk-alpha-0.14-linux-x64.tar.gz            portable (extract and run ./fawusk)
+    dist/Fawusk-alpha-0.14-linux-x64-installer.run     self-extracting installer (sh)
 """
 import argparse
 import hashlib
@@ -20,8 +20,8 @@ import tarfile
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-VERSION = '0.13'
-VERSION_FULL = 'alpha 0.13'
+VERSION = '0.14'
+VERSION_FULL = 'alpha 0.14'
 BASE = 'Fawusk-alpha-%s-linux-x64' % VERSION
 
 README = """Fawusk %(vf)s for Linux x64 (portable)
@@ -303,13 +303,13 @@ rm -f "\$DESKTOP_FILE" "\$ICON_FILE"
 if [ -n "$DESKTOP_LINK" ]; then rm -f "$DESKTOP_LINK"; fi
 if [ -L "\$LINK" ] || [ -f "\$LINK" ]; then rm -f "\$LINK"; fi
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
-command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t "${XDG_DATA_HOME:-$HOME/.local}/icons/hicolor" >/dev/null 2>&1 || true
+command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t "${ICON_DIR%/256x256/apps}" >/dev/null 2>&1 || true
 echo "Fawusk удалён / removed."
 EOF
 chmod 755 "$PREFIX/uninstall.sh"
 
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
-command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t "${XDG_DATA_HOME:-$HOME/.local}/icons/hicolor" >/dev/null 2>&1 || true
+command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t "${ICON_DIR%/256x256/apps}" >/dev/null 2>&1 || true
 
 printf '\n'
 printf '  %b%b✔ %s%b\n\n' "$GREEN" "$B" "$(t done)" "$R"

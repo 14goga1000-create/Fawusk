@@ -396,7 +396,7 @@ func (s *avStream) addEvidence(terms ...string) {
 // On a non-final chunk a match touching the chunk end is deferred: the next
 // window (with overlap) or EOF will see the whole host.
 func (s *avStream) collectURLs(text []byte, _ uint64, complete bool) {
-	if len(s.urlHosts) >= avURLFindingLimit {
+	if len(s.urlHosts) >= avURLFindingLimit || !avContainsHTTP(text) {
 		return
 	}
 	off := 0
@@ -439,6 +439,9 @@ func (s *avStream) collectURLs(text []byte, _ uint64, complete bool) {
 // journal or README is a mention, not a live link. URLs outside backticks
 // still go through collectURLs (which applies the suspicious-host cap).
 func (s *avStream) collectURLsDoc(text []byte, complete bool) {
+	if !avContainsHTTP(text) {
+		return
+	}
 	start := 0
 	inCode := false
 	for i := 0; i < len(text); i++ {
@@ -520,8 +523,19 @@ func (s *avStream) analyzeContextLine(lowLine []byte, absStart uint64, lineStart
 	// Scripts use the same patterns unanchored; source files were masked above.
 	docText := !s.isScript && !s.srcCode
 	configData := docText && avConfigExts[s.ext]
+	var prefilterMask uint64
+	prefilterReady := false
+	if !configData || s.isScript {
+		if avRulePrefilterAC != nil {
+			prefilterMask = avRulePrefilterAC.scanLineMask(text, false)
+			prefilterReady = true
+		}
+	}
 	if !configData {
 		for i := range avTextCmdRules {
+			if prefilterReady && len(avTextCmdRules[i].any) > 0 && prefilterMask&(uint64(1)<<uint(i)) == 0 {
+				continue
+			}
 			if pos, ok := avTextCmdRules[i].match(text); ok {
 				if docText && !avCommandPosition(text, pos) {
 					continue
@@ -532,10 +546,10 @@ func (s *avStream) analyzeContextLine(lowLine []byte, absStart uint64, lineStart
 		}
 	}
 	if s.isScript {
-		if avScriptDownloadRe.Match(text) {
+		if (!prefilterReady || prefilterMask&(uint64(1)<<avPrefilterBitDownload) != 0) && avScriptDownloadRe.Match(text) {
 			s.scrDownload = true
 		}
-		if avURL.Match(text) {
+		if (!prefilterReady || prefilterMask&(uint64(1)<<avPrefilterBitHTTP) != 0) && avURL.Match(text) {
 			s.scrURL = true
 		}
 		if s.scrDownload && s.scrURL {
@@ -557,30 +571,49 @@ func (s *avStream) analyzeContextLine(lowLine []byte, absStart uint64, lineStart
 // analysed in bounded chunks as they stream.
 func (s *avStream) scanContext(window, low []byte, windowStart, newStart, windowEnd uint64, final bool) {
 	n := len(window)
+	if n == 0 {
+		return
+	}
+	newOff := 0
+	if newStart > windowStart {
+		d := newStart - windowStart
+		if d > uint64(n) {
+			d = uint64(n)
+		}
+		newOff = int(d)
+	}
 	segStart := 0
-	lineStart := windowStart == 0
-	for i := 0; i <= n; i++ {
-		if i < n && window[i] != '\n' {
-			continue
+	if newOff > 0 {
+		if j := bytes.LastIndexByte(window[:newOff], '\n'); j >= 0 {
+			segStart = j + 1
 		}
-		if i < n {
-			if windowStart+uint64(i+1) > newStart && i > segStart {
-				s.analyzeContextLine(low[segStart:i], windowStart+uint64(segStart), lineStart, true, true)
-			}
-			segStart = i + 1
-			lineStart = true
-			continue
-		}
-		segLen := n - segStart
-		if segLen <= 0 {
+	}
+	lineStart := windowStart == 0 || segStart > 0
+	search := newOff
+	if search < segStart {
+		search = segStart
+	}
+	for search < n {
+		rel := bytes.IndexByte(window[search:], '\n')
+		if rel < 0 {
 			break
 		}
-		if final {
-			s.analyzeContextLine(low[segStart:n], windowStart+uint64(segStart), lineStart, true, true)
-		} else if segLen >= avLongLineChunk {
-			s.analyzeContextLine(low[segStart:n], windowStart+uint64(segStart), lineStart, false, false)
+		i := search + rel
+		if i > segStart {
+			s.analyzeContextLine(low[segStart:i], windowStart+uint64(segStart), lineStart, true, true)
 		}
-		break
+		segStart = i + 1
+		lineStart = true
+		search = i + 1
+	}
+	segLen := n - segStart
+	if segLen <= 0 {
+		return
+	}
+	if final {
+		s.analyzeContextLine(low[segStart:n], windowStart+uint64(segStart), lineStart, true, true)
+	} else if segLen >= avLongLineChunk {
+		s.analyzeContextLine(low[segStart:n], windowStart+uint64(segStart), lineStart, false, false)
 	}
 }
 

@@ -129,15 +129,21 @@ func packFAW2(ctx context.Context, inputs []string, output string, level int, pr
 			}
 		}()
 	}
-	var pending []chan blockResult
+	type pendingEntry struct {
+		meta      []byte
+		name      string
+		open      bool
+		wroteMeta bool
+		blocks    []chan blockResult
+	}
+	var pendingEntries []*pendingEntry
+	pendingBlocks := 0
 	pool := make(chan blockBuf, workers)
 	defer func() {
 		close(jobs)
 		wg.Wait()
 	}()
-	consumeBlock := func() error {
-		ch := pending[0]
-		pending = pending[1:]
+	consumeBlock := func(pe *pendingEntry, ch chan blockResult) error {
 		res := <-ch
 		if res.err != nil {
 			return res.err
@@ -158,6 +164,7 @@ func packFAW2(ctx context.Context, inputs []string, output string, level int, pr
 		if _, e := writer.Write(res.payload); e != nil {
 			return e
 		}
+		counter.label = pe.name
 		if _, e := counter.Write(res.buf.raw[:res.rawSize]); e != nil {
 			return e
 		}
@@ -165,6 +172,47 @@ func packFAW2(ctx context.Context, inputs []string, output string, level int, pr
 		select {
 		case pool <- res.buf:
 		default:
+		}
+		return nil
+	}
+	flushEmptyEntries := func() error {
+		for len(pendingEntries) > 0 && !pendingEntries[0].open && len(pendingEntries[0].blocks) == 0 {
+			pe := pendingEntries[0]
+			if !pe.wroteMeta {
+				if _, e := writer.Write(pe.meta); e != nil {
+					return e
+				}
+				pe.wroteMeta = true
+			}
+			pendingEntries = pendingEntries[1:]
+		}
+		return nil
+	}
+	consumeOne := func() error {
+		if e := flushEmptyEntries(); e != nil {
+			return e
+		}
+		if len(pendingEntries) == 0 {
+			return nil
+		}
+		pe := pendingEntries[0]
+		if !pe.wroteMeta {
+			if _, e := writer.Write(pe.meta); e != nil {
+				return e
+			}
+			pe.wroteMeta = true
+		}
+		if len(pe.blocks) == 0 {
+			return nil
+		}
+		ch := pe.blocks[0]
+		pe.blocks = pe.blocks[1:]
+		if e := consumeBlock(pe, ch); e != nil {
+			return e
+		}
+		pendingBlocks--
+		if len(pe.blocks) == 0 && !pe.open {
+			pendingEntries = pendingEntries[1:]
 		}
 		return nil
 	}
@@ -180,13 +228,6 @@ func packFAW2(ctx context.Context, inputs []string, output string, level int, pr
 		if e = check(ctx); e != nil {
 			return e
 		}
-		// Metadata of the next entry must follow all blocks of the previous
-		// entry, so finish the in-flight blocks before writing it.
-		for len(pending) > 0 {
-			if e = consumeBlock(); e != nil {
-				return e
-			}
-		}
 		name := strings.TrimSuffix(it.name, "/")
 		kind := byte(2)
 		if it.info.IsDir() {
@@ -199,12 +240,11 @@ func packFAW2(ctx context.Context, inputs []string, output string, level int, pr
 			binary.LittleEndian.PutUint64(meta[5:13], uint64(it.info.Size()))
 		}
 		binary.LittleEndian.PutUint64(meta[13:21], uint64(it.info.ModTime().Unix()))
-		if _, e = writer.Write(meta); e != nil {
-			return e
-		}
-		if _, e = io.WriteString(writer, name); e != nil {
-			return e
-		}
+		entryMeta := make([]byte, 0, len(meta)+len(name))
+		entryMeta = append(entryMeta, meta...)
+		entryMeta = append(entryMeta, name...)
+		pe := &pendingEntry{meta: entryMeta, name: tr("Упаковка: ") + name, open: kind == 2}
+		pendingEntries = append(pendingEntries, pe)
 		if kind == 1 {
 			continue
 		}
@@ -222,7 +262,6 @@ func packFAW2(ctx context.Context, inputs []string, output string, level int, pr
 				return errors.New(tr("Исходный файл изменился во время упаковки"))
 			}
 			remaining := it.info.Size()
-			counter.label = tr("Упаковка: ") + name
 			for remaining > 0 {
 				if e = check(ctx); e != nil {
 					return e
@@ -231,8 +270,8 @@ func packFAW2(ctx context.Context, inputs []string, output string, level int, pr
 				if remaining < int64(size) {
 					size = int(remaining)
 				}
-				if len(pending) >= workers {
-					if e = consumeBlock(); e != nil {
+				if pendingBlocks >= workers {
+					if e = consumeOne(); e != nil {
 						return e
 					}
 				}
@@ -241,7 +280,8 @@ func packFAW2(ctx context.Context, inputs []string, output string, level int, pr
 					return e
 				}
 				ch := make(chan blockResult, 1)
-				pending = append(pending, ch)
+				pe.blocks = append(pe.blocks, ch)
+				pendingBlocks++
 				jobs <- blockJob{buf: buf, rawSize: size, done: ch}
 				remaining -= int64(size)
 			}
@@ -257,14 +297,15 @@ func packFAW2(ctx context.Context, inputs []string, output string, level int, pr
 			if after.Size() != st.Size() || !after.ModTime().Equal(st.ModTime()) {
 				return errors.New(tr("Исходный файл изменился во время упаковки"))
 			}
+			pe.open = false
 			return nil
 		}()
 		if e != nil {
 			return e
 		}
 	}
-	for len(pending) > 0 {
-		if e = consumeBlock(); e != nil {
+	for len(pendingEntries) > 0 {
+		if e = consumeOne(); e != nil {
 			return e
 		}
 	}

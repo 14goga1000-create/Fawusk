@@ -59,6 +59,15 @@ type avStream struct {
 	winPrevKnown bool
 	linePad      []byte
 
+	// v2 streaming matcher states (persistent across windows; each new byte is
+	// visited once instead of re-scanning the overlap tail).
+	containsState int32
+	highState     int32
+	pdfState      int32
+	elfState      int32
+	b64Run        int
+	fullFile      bool // whole file scanned in one final window; analyze handles signatures directly
+
 	sigHits      []bool
 	highHit      []bool // raw high-risk strings for PE/PDF binaries only
 	pdfActiveHit []bool
@@ -257,13 +266,24 @@ func (s *avStream) markTermHits(low []byte, terms []string, flags []bool) {
 // All lowercase terms are ASCII; ASCII folding is identical to bytes.ToLower
 // for them and avoids allocating every chunk.
 func (s *avStream) fillLow(src []byte) []byte {
+	return s.fillLowFrom(src, 0)
+}
+
+func (s *avStream) fillLowFrom(src []byte, start int) []byte {
 	if cap(s.low) < len(src) {
 		s.low = make([]byte, len(src))
 	} else {
 		s.low = s.low[:len(src)]
 	}
 	low := s.low
-	for i, c := range src {
+	if start < 0 {
+		start = 0
+	}
+	if start > len(src) {
+		start = len(src)
+	}
+	for i := start; i < len(src); i++ {
+		c := src[i]
 		if c >= 'A' && c <= 'Z' {
 			c += 'a' - 'A'
 		}
@@ -273,43 +293,46 @@ func (s *avStream) fillLow(src []byte) []byte {
 }
 
 func (s *avStream) scanWindow(window []byte, windowStart, newStart, windowEnd uint64, final bool) {
-	// For multiline ^/$ signatures the window's left edge is a real line start
-	// only at file offset 0 or when the real preceding byte is '\n'. If a
-	// LineAware signature needs edge padding, build one reusable padded view
-	// per window; right padding is needed whenever the window does not end at
-	// EOF (final == false).
 	leftSafe := windowStart == 0 || (s.winPrevKnown && s.winPrev == '\n')
 	lineNeedPad := !(leftSafe && final)
 	linePadReady := false
 	var lineBuf []byte
 	var linePrefix, lineRealLen int
-	for i := range s.run.signatures {
-		if s.sigHits[i] {
-			continue
+	newOff := 0
+	if newStart > windowStart {
+		d := newStart - windowStart
+		if d > uint64(len(window)) {
+			d = uint64(len(window))
 		}
-		sig := &s.run.signatures[i]
-		switch sig.Type {
-		case "contains":
-			if bytes.Contains(window, sig.Pattern) {
-				s.sigHits[i] = true
+		newOff = int(d)
+	}
+	newBytes := window[newOff:]
+	if !s.fullFile {
+		if ac := s.run.containsAC; ac != nil {
+			ac.feedSigHits(&s.containsState, newBytes, s.sigHits)
+		}
+		for _, idx := range s.run.slowContains {
+			if !s.sigHits[idx] && bytes.Contains(window, s.run.signatures[idx].Pattern) {
+				s.sigHits[idx] = true
 			}
-		case "regex":
+		}
+		for _, idx := range s.run.regexSigs {
+			if s.sigHits[idx] {
+				continue
+			}
+			sig := &s.run.signatures[idx]
 			// Multiline ^/$ (OpBeginLine/OpEndLine) must respect real line
 			// boundaries: pad synthetic window edges with non-newline context
 			// so regexp cannot treat a chunk edge as a line start/end. Text
 			// anchors (^/\A, $/\z without multiline mode) are valid only at
-			// the true file start/EOF; evaluating them on every overlapping
-			// window caused false positives at synthetic edges (and missed $
-			// at EOF when the file length was an exact chunk multiple).
+			// the true file start/EOF.
 			if sig.LineAware {
 				if (sig.AnchorStart && windowStart != 0) || (sig.AnchorEnd && !final) {
 					continue
 				}
 				if !lineNeedPad {
-					// True line boundary on the left and EOF on the right:
-					// regexp's multiline semantics on this window are exact.
 					if sig.Regex.Match(window) {
-						s.sigHits[i] = true
+						s.sigHits[idx] = true
 					}
 				} else {
 					if !linePadReady {
@@ -317,7 +340,7 @@ func (s *avStream) scanWindow(window []byte, windowStart, newStart, windowEnd ui
 						linePadReady = true
 					}
 					if matchLinePadded(sig.Regex, lineBuf, linePrefix, lineRealLen) {
-						s.sigHits[i] = true
+						s.sigHits[idx] = true
 					}
 				}
 				continue
@@ -326,43 +349,60 @@ func (s *avStream) scanWindow(window []byte, windowStart, newStart, windowEnd ui
 				switch {
 				case sig.AnchorStart && sig.AnchorEnd:
 					if final && windowStart == 0 && sig.Regex.Match(window) {
-						s.sigHits[i] = true
+						s.sigHits[idx] = true
 					}
 				case sig.AnchorStart:
 					if windowStart == 0 && sig.Regex.Match(window) {
-						s.sigHits[i] = true
+						s.sigHits[idx] = true
 					}
 				case sig.AnchorEnd:
 					if final && sig.Regex.Match(window) {
-						s.sigHits[i] = true
+						s.sigHits[idx] = true
 					}
 				}
 				continue
 			}
 			if sig.Regex.Match(window) {
-				s.sigHits[i] = true
+				s.sigHits[idx] = true
 			}
 		}
 	}
-	needLower := s.context || s.highHit != nil || s.pdfActiveHit != nil || s.elfHit != nil
 	var low []byte
-	if needLower {
-		low = s.fillLow(window)
+	if s.context {
+		ctxStart := 0
+		if newOff > 0 {
+			if j := bytes.LastIndexByte(window[:newOff], '\n'); j >= 0 {
+				ctxStart = j + 1
+			}
+		}
+		low = s.fillLowFrom(window, ctxStart)
 	}
 	if s.context && low != nil {
 		s.scanContext(window, low, windowStart, newStart, windowEnd, final)
 	}
-	if s.isScript && !s.scrB64 && avLongB64.Match(window) {
-		s.scrB64 = true
+	if s.isScript && !s.scrB64 {
+		run := s.b64Run
+		for _, c := range newBytes {
+			if (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '+' || c == '/' {
+				run++
+				if run >= 160 {
+					s.scrB64 = true
+					break
+				}
+			} else {
+				run = 0
+			}
+		}
+		s.b64Run = run
 	}
 	if s.highHit != nil {
-		s.markTermHits(low, avHighBytes, s.highHit)
+		avHighAC.feedFlags(&s.highState, newBytes, s.highHit)
 	}
 	if s.pdfActiveHit != nil {
-		s.markTermHits(low, avPDFTerms, s.pdfActiveHit)
+		avPDFAC.feedFlags(&s.pdfState, newBytes, s.pdfActiveHit)
 	}
 	if s.elfHit != nil {
-		s.markTermHits(low, avELFterms, s.elfHit)
+		avELFAC.feedFlags(&s.elfState, newBytes, s.elfHit)
 	}
 	if s.kind == "pdf" {
 		s.scanURLs(window, windowStart, windowEnd, final)
@@ -370,6 +410,20 @@ func (s *avStream) scanWindow(window []byte, windowStart, newStart, windowEnd ui
 	if s.kind != "pe" && s.kind != "zip" && s.kind != "text" {
 		s.scanEmbeddedPE(window, windowStart)
 	}
+}
+
+// scanAll runs the streaming analysis once over a complete file that fits the
+// 16 MiB sample. Signatures are evaluated directly in analyze() for full
+// files, so this path skips the signature window loop and sees every byte as
+// one final window (no overlap re-scans).
+func (s *avStream) scanAll(b []byte) {
+	if s == nil || s.done {
+		return
+	}
+	s.fullFile = true
+	s.scanWindow(b, 0, 0, uint64(len(b)), true)
+	s.pos = uint64(len(b))
+	s.done = true
 }
 
 func (s *avStream) scanURLs(window []byte, windowStart, windowEnd uint64, final bool) {
