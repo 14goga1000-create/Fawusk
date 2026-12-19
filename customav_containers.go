@@ -13,16 +13,21 @@ import (
 	"strings"
 )
 
-func (a *avRun) scanPE(name string, b []byte) {
+func (a *avRun) scanPE(name string, b []byte) { a.scanPEWith(name, b, false) }
+func (a *avRun) scanPEWith(name string, b []byte, quiet bool) {
 	p, e := pe.NewFile(bytes.NewReader(b))
 	if e != nil {
-		a.incomplete("PE_PARSE_LIMITED", name, e.Error())
+		if !quiet {
+			a.incomplete("PE_PARSE_LIMITED", name, e.Error())
+		}
 		return
 	}
 	defer p.Close()
 	imports, e := p.ImportedSymbols()
 	if e != nil {
-		a.incomplete("PE_IMPORTS_LIMITED", name, e.Error())
+		if !quiet {
+			a.incomplete("PE_IMPORTS_LIMITED", name, e.Error())
+		}
 		return
 	}
 	groups := map[string][]string{"process_injection": {"CreateRemoteThread", "WriteProcessMemory", "VirtualAllocEx", "OpenProcess"}, "download": {"URLDownloadToFileA", "URLDownloadToFileW", "WinHttpOpen", "InternetOpenA", "InternetOpenW", "WinInet"}, "shell": {"WinExec", "ShellExecuteA", "ShellExecuteW", "CreateProcessA", "CreateProcessW"}, "persistence": {"RegSetValueExA", "RegSetValueExW", "CreateServiceA", "CreateServiceW"}}

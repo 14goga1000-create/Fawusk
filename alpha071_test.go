@@ -129,7 +129,11 @@ func TestRiskHardChecks071(t *testing.T) {
 	}
 }
 func TestRiskCoverageIncomplete071(t *testing.T) {
-	p := fixture071(t, "large.bin", make([]byte, 17<<20), "faw3")
+	// A >16 MiB nested archive is still not decoded (nested_archive_over_limit),
+	// so the archive scan remains incomplete and needs an explicit override.
+	large := make([]byte, 17<<20)
+	copy(large, "PK\x03\x04")
+	p := fixture071(t, "large.bin", large, "faw3")
 	r := scanSecurity(context.Background(), p, nil)
 	if r.Complete || r.state() != "incomplete" || !r.overridePossible() {
 		t.Fatal(r)

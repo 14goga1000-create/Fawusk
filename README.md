@@ -1,10 +1,21 @@
-# Fawusk — alpha 0.9
+# Fawusk — alpha 0.9.2
 
 **A minimal local Windows archiver being developed as a competitor to WinRAR and 7-Zip.** Early alpha; no demonstrated speed/compression/security superiority. Test on copies of important files.
 
 ## English
 
-### New in alpha 0.9
+### New in alpha 0.9.2 — CustomAV update #2: coverage and streaming rules
+- CustomAV reports now include additive per-file and aggregate `coverage` metadata: `status` (`full`/`partial`/`none`), `identity`, `content_rules`, `bytes_total`, `bytes_analyzed` and `skipped_type` with approved reasons (`content_prefix_only`, `pe_structure_prefix`, `nested_archive_over_limit`, `nested_container_unsupported`, `script_prefix`/`text_prefix`, `scan_cancelled`, `file_limit`/`byte_limit`/`nested_limit`/`depth_limit`, `parse_error`).
+- Invariant: `clear` is possible only when `coverage.status` is `full` and the scan is complete. Partial/none files and archives are never shown as clear or permitted automatically, even if a legacy or aggregate field says otherwise. Legacy reports without `coverage` remain readable and keep their previous state logic.
+- Streaming byte rules for large files: signatures (`contains`/regex), script/PE/PDF/ELF/text terms, URLs (64-finding non-blocking cap per file), long base64 and embedded-PE hints run over **every byte** in one reused bounded window (256 KiB overlap + 1 MiB chunk). The 16 MiB content-rule cap and the 2 MB script / 10 MB text cut-offs are removed: large data, text and script files are now `full` / `all_bytes`.
+- Structural limits stay honest: PE files over 16 MiB are `partial` with `pe_structure_prefix` (byte rules still cover all bytes; PE structure/imports are parsed from the first 16 MiB only); nested ZIP/FAW members over 16 MiB are not decoded → `partial` / `nested_archive_over_limit`; RAR/7z/TAR/gzip/bzip2/xz → `nested_container_unsupported`; large Java `.class` deep parsing → `content_prefix_only`. Global quotas are unchanged.
+- The report summary and GUI show coverage (`Покрытие: …` / `Coverage: …`), translated RU/EN. JSON export remains the default and is unencrypted; encrypted reports (FAWSEC1) from alpha 0.9.1 are retained.
+- Known limits: regex signatures over 16 MiB are matched per window (anchored `^`/`$` or matches longer than the overlap at a window boundary can differ from whole-file matching). Nested archives over 16 MiB are still not unpacked (streaming nested extraction is future work).
+
+### Retained from alpha 0.9.1
+- CustomAV encrypted reports (FAWSEC1): menu items “Save encrypted CustomAV report…” (id 1015) and “Open encrypted report…” (id 1016) with the `FawuskReportPasswordWindow` password dialog; CLI `--report-encrypted` / `--decrypt-report`. Format: `"FAWSEC1\0" || salt (16) || nonce (12) || AES-256-GCM ciphertext+tag`, key via PBKDF2-HMAC-SHA256 (200,000 iterations); password is never stored. Ordinary JSON report export is unchanged and unencrypted.
+
+### Retained from alpha 0.9
 - Native file-table context menu: Pack selected, Extract selected, Open/Preview, Properties and Copy name.
 - Selective extraction writes only chosen files/folders while decoding/checking/scanning the whole outer archive. Unselected threats or corruption can still block publication. Empty selected folders are preserved; names and safe archive structure are retained.
 - Asynchronous packing summary: selected/current scope, recursive file/folder counts, original data size, format and destination. Packing replans/rechecks sources; summary is not a guarantee against later file changes.
@@ -29,7 +40,7 @@ Settings/language are disabled during work. Save applies to this instance and la
 ### Security scope — please read
 Green means **no positive indicators under these static rules**, not virus-free. Red blocks operations by default; an explicit archive-scoped risk exception can enable extraction and permitted previews. Yellow review requires GUI confirmation. EICAR is a harmless test detection, not real malware. Grey/failed/partial scanning never becomes green or grants whole-archive approval. Limited analysis of an otherwise intact fully decoded archive can be overridden explicitly; corrupt/encrypted/unsafe paths, structural quotas and partial-only approval cannot. GUI archive creation scans by default; explicitly checking Skip CustomAV and confirming the risk skips this analysis for that operation. CLI secure packing remains strict. Originals are neither executed nor deleted/uploaded. Scanner is not a sandbox or a replacement for Defender.
 
-**Content analysis is limited to 16 MiB per file** (full SHA-256 is still read). Larger files produce incomplete scanning and are blocked by default, including ordinary large videos/game files; accepting the risk does not make their scan complete. Additional bounds: 10,000 scanned file records, 20 GiB cumulative data, 1 GiB nested decoded bytes, depth 3 and 10-minute deadline. Script/text rule limits are 2/10 MB. Nested unsupported containers and unported/unknown threats remain limitations.
+**CustomAV byte rules stream over every byte** with bounded memory (window ≤ 256 KiB overlap + 1 MiB chunk, independent of file size), so large data/text/script files are fully byte-scanned. A 16 MiB sample is kept for deep parsing (identity, exact signatures, PE headers/imports, Java constant pool, nested ZIP/FAW decoding). Structural limits remain: PE structure/imports only from the first 16 MiB (`pe_structure_prefix`); nested ZIP/FAW over 16 MiB are not unpacked (`nested_archive_over_limit`); RAR/7z/TAR/gzip/bzip2/xz are unsupported (`nested_container_unsupported`); large `.class` deep parsing is prefix-only (`content_prefix_only`). A large PE or nested archive/container can therefore still make the whole archive incomplete and blocked by default; accepting the risk does not make their scan complete. Additional bounds: 10,000 scanned file records, 20 GiB cumulative data, 1 GiB nested decoded bytes, depth 3 and 10-minute deadline. Nested unsupported containers and unported/unknown threats remain limitations.
 
 The embedded signature database contains **EICAR only**, not a real-malware corpus. Detection otherwise uses explainable heuristics; legitimate scripts/installers/command documentation can produce false positives. A sidecar `customav_signatures.json` supplements the database; invalid rules fail closed. This is an **adapted port**, not byte-identical feature parity with every Python reference rule. See [CustomAV integration and limits](docs/CUSTOMAV.md) for preserved rules and omitted entropy/packer/manifest/reputation features. Full security scanning decodes data and adds latency; earlier speed figures are not benchmarks of this path.
 
@@ -39,7 +50,7 @@ Archive Size is the **original/uncompressed file size**, not its individual comp
 The filesystem summary adds known **regular-file sizes directly in the current folder**; it does not recursively scan folders or include directory-allocation bytes. Files and folders are counted separately. Archive data totals add regular-file bytes, not empty-directory metadata. Empty-folder records necessarily occupy some bytes in the archive format: excluding them from payload totals is not a claim of zero archive overhead.
 
 ### Download and use
-Windows 10/11 **x64**. Download `Fawusk-alpha-0.9.exe` from Releases and run it. No installer, .NET/Mono or administrator rights. EXE is unsigned: check its SHA-256 and source; do not disable antivirus globally.
+Windows 10/11 **x64**. Download `Fawusk-alpha-0.9.2.exe` from Releases and run it. No installer, .NET/Mono or administrator rights. EXE is unsigned: check its SHA-256 and source; do not disable antivirus globally.
 
 Use **Открыть…** or drag/drop one path. Additional paths open separate windows. Double-click folders to navigate. Choose FAW 3 Recommended / FAW 2 Classic / FAW 1 Compatibility / ZIP and Fast / Good / Maximum, then **Упаковать**. Open an archive and select **Распаковать…** to create a new directory. Source files and existing output files are not overwritten. Ordinary single files retain their path-only view and open through the Windows association.
 
@@ -58,7 +69,7 @@ Alpha 0.5's owned Temp cleanup is retained: normal close removes preview roots, 
 FAW 3 retains capped codec scheduling (up to three workers with a four-core CPU budget) and reused buffers. This release adds workflow/UI improvements without changing the archive format; no physical four-core performance or peak-RSS benchmark is claimed. The archiver has no telemetry/network/update client; an external viewer may have its own network behaviour.
 
 ### Build and checks
-Go 1.25+; release built with Go 1.27.2. Initial dependency/resource-tool downloads need internet.
+Go 1.25+; release built with Go 1.27.5. Initial dependency/resource-tool downloads need internet.
 ```sh
 go test ./...
 go test -race ./...    # supported host with C toolchain
@@ -68,11 +79,11 @@ sh build.sh            # cross-build Windows x64 EXE
 Windows:
 ```powershell
 .\build.ps1
-$env:FAWUSK_GUI_EXE = (Resolve-Path .\dist\Fawusk-alpha-0.9.exe).Path
+$env:FAWUSK_GUI_EXE = (Resolve-Path .\dist\Fawusk-alpha-0.9.2.exe).Path
 go test -v ./...
 ```
 
-Tests include independent Python-produced ZIP fixtures, ZIP64, BZip2/Zstandard, comments/names, metadata dates/sizes, empty items, CRC failure, unsafe paths and native table navigation/saving. Windows executable checks use Wine, **not a real Windows 10/11 machine**. See [testing notes](docs/TESTING.md),  [ZIP behaviour](docs/ZIP_SUPPORT.md). Independent audit and native Windows/DPI/installed-viewer tests remain necessary.
+Tests include independent Python-produced ZIP fixtures, ZIP64, BZip2/Zstandard, comments/names, metadata dates/sizes, empty items, CRC failure, unsafe paths and native table navigation/saving. Windows executable checks run on real Windows and Wine. See [testing notes](docs/TESTING.md),  [ZIP behaviour](docs/ZIP_SUPPORT.md). Independent audit and DPI/installed-viewer tests remain necessary.
 
 MIT source; [third-party licences](THIRD_PARTY_NOTICES.md). [Indexed FAW 3 specification](docs/FAW_V3_INDEXED.md).
 
@@ -82,7 +93,18 @@ MIT source; [third-party licences](THIRD_PARTY_NOTICES.md). [Indexed FAW 3 speci
 
 **Fawusk — минималистичный архиватор для Windows, который мы развиваем как конкурента WinRAR и 7-Zip.** Пока это альфа; превосходство не заявляем.
 
-### Новое в alpha 0.9
+### Новое в alpha 0.9.2 — обновление CustomAV #2: покрытие и потоковые правила
+- В отчётах CustomAV появились аддитивные поля `coverage` для каждого файла и агрегат по архиву: `status` (`full`/`partial`/`none`), `identity`, `content_rules`, `bytes_total`, `bytes_analyzed` и `skipped_type` с утверждёнными причинами (`content_prefix_only`, `pe_structure_prefix`, `nested_archive_over_limit`, `nested_container_unsupported`, `script_prefix`/`text_prefix`, `scan_cancelled`, `file_limit`/`byte_limit`/`nested_limit`/`depth_limit`, `parse_error`).
+- Инвариант: `clear` возможен только когда `coverage.status = full` и проверка завершена. Частично или не проверенные файлы и архивы никогда не показываются зелёными и не разрешаются автоматически. Старые отчёты без `coverage` по-прежнему читаются и работают по прежней логике.
+- Потоковые byte-правила для больших файлов: сигнатуры (`contains`/regex), термины скриптов/PE/PDF/ELF/текста, URL (лимит 64 находки на файл, неблокирующий), длинный base64 и подсказки встроенного PE проверяют **каждый байт** в одном переиспользуемом окне (перекрытие 256 КиБ + чанк 1 МиБ). Лимит правил 16 МиБ и отсечки 2 МБ для скриптов / 10 МБ для текста сняты: большие data-, текстовые и скриптовые файлы теперь `full` / `all_bytes`.
+- Структурные ограничения остаются честными: PE больше 16 МиБ — `partial` с `pe_structure_prefix` (byte-правила покрывают все байты, но структура/импорты PE разбираются только из первых 16 МиБ); вложенные ZIP/FAW больше 16 МиБ не распаковываются → `partial` / `nested_archive_over_limit`; RAR/7z/TAR/gzip/bzip2/xz → `nested_container_unsupported`; глубокий разбор крупного Java `.class` → `content_prefix_only`. Глобальные квоты не изменились.
+- Сводка отчёта и GUI показывают покрытие (`Покрытие: …` / `Coverage: …`), переведено RU/EN. Обычный JSON-экспорт остаётся по умолчанию и не шифруется; зашифрованные отчёты (FAWSEC1) из alpha 0.9.1 сохранены.
+- Известные границы: regex-сигнатуры для файлов больше 16 МиБ проверяются по окнам (якоря `^`/`$` или совпадения длиннее перекрытия на границе окна могут отличаться от проверки по всему файлу). Вложенные архивы больше 16 МиБ по-прежнему не распаковываются — потоковая распаковка вложенных архивов в планах.
+
+### Сохранено из alpha 0.9.1
+- Зашифрованные отчёты CustomAV (FAWSEC1): пункты меню «Сохранить зашифрованный отчёт CustomAV…» (id 1015) и «Открыть зашифрованный отчёт…» (id 1016) с окном ввода пароля `FawuskReportPasswordWindow`; CLI `--report-encrypted` / `--decrypt-report`. Формат: `"FAWSEC1\0" || salt (16) || nonce (12) || AES-256-GCM ciphertext+tag`, ключ через PBKDF2-HMAC-SHA256 (200 000 итераций); пароль не сохраняется. Обычный JSON-экспорт не изменился и не шифруется.
+
+### Сохранено из alpha 0.9
 - Контекстное меню таблицы: упаковка/распаковка выбранного, открытие/просмотр, свойства и копирование имён.
 - Выборочная распаковка файлов и папок. На диск попадает только выбранное, но весь архив всё равно читается, проверяется на повреждения и сканируется. Угроза в невыбранном файле тоже может блокировать результат.
 - Сводка упаковки: источник, рекурсивное количество файлов/папок, исходный размер, формат и путь сохранения. Подготовка сводки выполняется в фоне с отменой.
@@ -105,7 +127,7 @@ MIT source; [third-party licences](THIRD_PARTY_NOTICES.md). [Indexed FAW 3 speci
 ### Обязательно учитывайте
 Зелёный статус — «Угрозы не обнаружены», не гарантия отсутствия вирусов. Красный блокирует операции по умолчанию; «Всё равно» позволяет явно принять риск для структурно целого архива. Жёлтые предупреждения требуют подтверждения пользователя. EICAR — отдельная тестовая сигнатура, не настоящий вирус. Неполная проверка не становится зелёной. Ограниченность анализа целого архива можно принять на свой риск; повреждение, шифрование, опасные пути, превышение структурных лимитов и проверку только одного файла обойти нельзя. При упаковке сводка содержит выключенный по умолчанию флажок «Пропустить проверку CustomAV при создании». Пропуск требует отдельного подтверждения риска и действует только на эту операцию. При последующем открытии и распаковке проверка включена; пропуск не означает отсутствие угроз. Проверки путей, ссылок, лимитов и целостности не отключаются.
 
-**Правила анализируют не более 16 МиБ одного файла**, хотя SHA-256 считается целиком. Большие видео и игровые файлы могут сделать архив неполностью проверенным и заблокировать операцию. Лимиты: 10 000 файлов, 20 ГиБ суммарных данных, 1 ГиБ вложенных данных, глубина 3 и 10 минут. Некоторые контейнеры и разновидности ZIP не поддерживаются.
+**Потоковые byte-правила CustomAV проверяют каждый байт** с ограниченной памятью (окно ≤ 256 КиБ перекрытия + чанк 1 МиБ, независимо от размера файла), поэтому большие data-, текстовые и скриптовые файлы проверяются полностью. 16 МиБ sample сохраняются для глубокого разбора (идентификация формата, точные сигнатуры, заголовки/импорты PE, constant pool Java, распаковка вложенных ZIP/FAW). Структурные ограничения остаются: структура/импорты PE — только из первых 16 МиБ (`pe_structure_prefix`); вложенные ZIP/FAW больше 16 МиБ не распаковываются (`nested_archive_over_limit`); RAR/7z/TAR/gzip/bzip2/xz не поддерживаются (`nested_container_unsupported`); глубокий разбор крупного `.class` — только префикс (`content_prefix_only`). Поэтому большой PE или вложенный архив/контейнер всё ещё могут сделать архив неполностью проверенным и заблокировать операцию по умолчанию; принятие риска не делает их проверку полной. Лимиты: 10 000 файлов, 20 ГиБ суммарных данных, 1 ГиБ вложенных данных, глубина 3 и 10 минут. Некоторые контейнеры и разновидности ZIP не поддерживаются.
 
 В базе по умолчанию только EICAR; прочие находки — эвристики либо добавленные сигнатуры. Возможны ложные срабатывания на законные программы, скрипты и тексты. Неподдерживаемая база правил не выдаёт безопасный результат. Отличия от Python-оригинала, неперенесённые функции и политика описаны в `docs/CUSTOMAV.md`; оригинал сохранён в `reference/customav/`.
 

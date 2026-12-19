@@ -30,7 +30,7 @@ func avCaption() string {
 	if currentAV == nil {
 		return tr("  Архив не проверен\n  Просмотр файлов и распаковка недоступны")
 	}
-	detail := fmt.Sprintf(tr("Проверено записей: %d · подробности в отчёте"), len(currentAV.Files))
+	detail := fmt.Sprintf(tr("Проверено записей: %d · покрытие: %s · подробности в отчёте"), len(currentAV.Files), avCoverageShort(currentAV.Coverage))
 	if currentAV.blocked() {
 		names := []string{}
 		seen := map[string]bool{}

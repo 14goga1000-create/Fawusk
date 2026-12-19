@@ -151,14 +151,15 @@ func TestCustomAVIncompleteFormatsAndLimits(t *testing.T) {
 		}
 	}
 	a := newAVRun(context.Background(), avBuiltinDB, nil)
-	w, _ := a.file("big.bin", 0)
+	w, _ := a.file("big.zip", 0)
 	chunk := make([]byte, 1<<20)
+	copy(chunk, "PK\x03\x04")
 	for i := 0; i < 17; i++ {
 		w.Write(chunk)
 	}
 	w.Close()
 	r := a.finish()
-	if r.Complete || r.Files[0].Size != 17<<20 || len(r.Files[0].SHA256) != 64 {
+	if r.Complete || r.permitted() || r.Files[0].Size != 17<<20 || len(r.Files[0].SHA256) != 64 {
 		t.Fatal(r)
 	}
 	a = newAVRun(context.Background(), avBuiltinDB, nil)

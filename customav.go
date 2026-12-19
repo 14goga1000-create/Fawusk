@@ -42,47 +42,81 @@ type avFinding struct {
 	Category string `json:"category"`
 	Points   int    `json:"points"`
 }
+
+// avCoverage is additive report metadata: it separates the full SHA-256
+// identity from the byte ranges actually covered by content rules. A file is
+// "full" only when every applicable rule saw every byte.
+type avCoverage struct {
+	Status        string `json:"status"`        // "full" | "partial" | "none"
+	Identity      string `json:"identity"`      // "sha256_full" | "none"
+	ContentRules  string `json:"content_rules"` // "all_bytes" | "prefix" | "not_applicable" | "none"
+	BytesTotal    uint64 `json:"bytes_total"`
+	BytesAnalyzed uint64 `json:"bytes_analyzed"`
+	SkippedType   string `json:"skipped_type,omitempty"`
+}
+type avResultCoverage struct {
+	Status        string         `json:"status"`
+	BytesTotal    uint64         `json:"bytes_total"`
+	BytesAnalyzed uint64         `json:"bytes_analyzed"`
+	FilesTotal    int            `json:"files_total"`
+	FilesFull     int            `json:"files_full"`
+	FilesPartial  int            `json:"files_partial"`
+	FilesNone     int            `json:"files_none"`
+	SkippedTypes  map[string]int `json:"skipped_types,omitempty"`
+}
 type avFile struct {
-	Path            string `json:"path"`
-	Size            uint64 `json:"size"`
-	SHA256          string `json:"sha256"`
-	Format          string `json:"format"`
-	State           string `json:"state"`
-	Entry           string `json:"entry"`
-	ContainerFormat string `json:"container_format"`
-	ScanComplete    bool   `json:"scan_complete"`
-	Verdict         string `json:"verdict"`
-	Complete        bool   `json:"complete"`
+	Path            string     `json:"path"`
+	Size            uint64     `json:"size"`
+	SHA256          string     `json:"sha256"`
+	Format          string     `json:"format"`
+	State           string     `json:"state"`
+	Entry           string     `json:"entry"`
+	ContainerFormat string     `json:"container_format"`
+	ScanComplete    bool       `json:"scan_complete"`
+	Verdict         string     `json:"verdict"`
+	Complete        bool       `json:"complete"`
+	Coverage        avCoverage `json:"coverage"`
 }
 type avResult struct {
-	Engine          string      `json:"engine"`
-	Version         string      `json:"version"`
-	Verdict         string      `json:"verdict"`
-	ArchiveSHA256   string      `json:"archive_sha256"`
-	ArchiveSize     int64       `json:"archive_size"`
-	ContainerFormat string      `json:"container_format"`
-	FormatVersion   int         `json:"format_version,omitempty"`
-	ScanScope       string      `json:"scan_scope"`
-	ScanComplete    bool        `json:"scan_complete"`
-	Score           int         `json:"score"`
-	IntegrityOK     bool        `json:"outer_integrity_ok"`
-	UserOverride    bool        `json:"user_override"`
-	OverrideAt      string      `json:"override_at,omitempty"`
-	ReportTruncated bool        `json:"report_truncated"`
-	CheckedAt       string      `json:"checked_at"`
-	Complete        bool        `json:"complete"`
-	MalwareSignal   int         `json:"malware_signal_score"`
-	TestSignal      int         `json:"test_signal_score"`
-	ReviewSignal    int         `json:"review_signal_score"`
-	Findings        []avFinding `json:"findings"`
-	Files           []avFile    `json:"files"`
-	Limitations     []string    `json:"limitations"`
+	Engine          string           `json:"engine"`
+	Version         string           `json:"version"`
+	Verdict         string           `json:"verdict"`
+	ArchiveSHA256   string           `json:"archive_sha256"`
+	ArchiveSize     int64            `json:"archive_size"`
+	ContainerFormat string           `json:"container_format"`
+	FormatVersion   int              `json:"format_version,omitempty"`
+	ScanScope       string           `json:"scan_scope"`
+	ScanComplete    bool             `json:"scan_complete"`
+	Score           int              `json:"score"`
+	IntegrityOK     bool             `json:"outer_integrity_ok"`
+	UserOverride    bool             `json:"user_override"`
+	OverrideAt      string           `json:"override_at,omitempty"`
+	ReportTruncated bool             `json:"report_truncated"`
+	CheckedAt       string           `json:"checked_at"`
+	Complete        bool             `json:"complete"`
+	MalwareSignal   int              `json:"malware_signal_score"`
+	TestSignal      int              `json:"test_signal_score"`
+	ReviewSignal    int              `json:"review_signal_score"`
+	Findings        []avFinding      `json:"findings"`
+	Files           []avFile         `json:"files"`
+	Coverage        avResultCoverage `json:"coverage"`
+	Limitations     []string         `json:"limitations"`
 }
 
+// coverageIncomplete is true only for new-style coverage explicitly marked
+// partial/none. Empty status means a legacy report without coverage metadata
+// and keeps the historical complete/state behaviour. Runtime results always
+// get coverage in finish().
+func (r avResult) coverageIncomplete() bool {
+	return r.Coverage.Status != "" && r.Coverage.Status != "full"
+}
 func (r avResult) blocked() bool   { return r.MalwareSignal > 0 || r.TestSignal > 0 }
-func (r avResult) permitted() bool { return r.Complete && !r.blocked() }
+func (r avResult) permitted() bool { return r.Complete && !r.blocked() && !r.coverageIncomplete() }
 func (r avResult) state() string {
-	sdkStatus := fawsecurity.StatusFor(fawsecurity.ScanResult{Verdict: "NO POSITIVE MALWARE INDICATORS", MalwareSignal: r.MalwareSignal, TestSignal: r.TestSignal, ReviewSignal: r.ReviewSignal, Incomplete: !r.Complete})
+	// No false green: partial/none coverage can never render as clear, even
+	// if a report was decoded or constructed with complete=true.
+	incomplete := !r.Complete || r.coverageIncomplete()
+	sdkStatus := fawsecurity.StatusFor(fawsecurity.ScanResult{Verdict: "NO POSITIVE MALWARE INDICATORS", MalwareSignal: r.MalwareSignal, TestSignal: r.TestSignal, ReviewSignal: r.ReviewSignal, Incomplete: incomplete})
 	_ = sdkStatus
 	if sdkStatus == "blocked" {
 		return "blocked"
@@ -124,7 +158,11 @@ func (r avResult) label() string {
 }
 func (r avResult) summary() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, tr("%s\n\nCustomAV Faw Edition · alpha 0.9\nSHA-256 архива: %s\nРазмер архива: %d байт\nПроверено записей файлов: %d\n\n"), r.label(), r.ArchiveSHA256, r.ArchiveSize, len(r.Files))
+	fmt.Fprintf(&b, tr("%s\n\nCustomAV Faw Edition · alpha 0.9.2\nSHA-256 архива: %s\nРазмер архива: %d байт\nПроверено записей файлов: %d\n\n"), r.label(), r.ArchiveSHA256, r.ArchiveSize, len(r.Files))
+	if line := avCoverageLine(r.Coverage); line != "" {
+		b.WriteString(line)
+		b.WriteString("\n\n")
+	}
 	for i, f := range r.Findings {
 		if i >= 8 {
 			b.WriteString(tr("Остальные записи — в полном JSON-отчёте.\n"))
@@ -139,6 +177,194 @@ func (r avResult) summary() string {
 	return b.String()
 }
 
+// avSkippedPriority keeps the most informative reason when more than one
+// limitation hits the same file (or its ancestor row), for example a nested
+// container limitation combined with a prefix-only fallback: the structural
+// reason wins over the generic prefix reason.
+var avSkippedPriority = map[string]int{
+	"":                             0,
+	"content_prefix_only":          1,
+	"script_prefix":                2,
+	"text_prefix":                  2,
+	"pe_structure_prefix":          2,
+	"nested_archive_over_limit":    3,
+	"nested_container_unsupported": 3,
+	"scan_cancelled":               4,
+	"file_limit":                   4,
+	"byte_limit":                   4,
+	"nested_limit":                 4,
+	"depth_limit":                  4,
+	"parse_error":                  4,
+}
+
+var avSkippedOrder = []string{
+	"content_prefix_only",
+	"pe_structure_prefix",
+	"nested_archive_over_limit",
+	"nested_container_unsupported",
+	"script_prefix",
+	"text_prefix",
+	"scan_cancelled",
+	"file_limit",
+	"byte_limit",
+	"nested_limit",
+	"depth_limit",
+	"parse_error",
+}
+
+func avSkippedType(rule string) string {
+	switch rule {
+	case "FILE_ANALYSIS_LIMIT":
+		return "content_prefix_only"
+	case "PE_STRUCTURE_LIMIT":
+		return "pe_structure_prefix"
+	case "NESTED_ARCHIVE_LIMIT":
+		return "nested_archive_over_limit"
+	case "NESTED_CONTAINER_NOT_SCANNED":
+		return "nested_container_unsupported"
+	case "SCRIPT_ANALYSIS_LIMIT":
+		return "script_prefix"
+	case "TEXT_ANALYSIS_LIMIT":
+		return "text_prefix"
+	case "SCAN_CANCELLED":
+		return "scan_cancelled"
+	case "SCAN_FILE_LIMIT":
+		return "file_limit"
+	case "SCAN_BYTE_LIMIT":
+		return "byte_limit"
+	case "NESTED_SIZE_LIMIT":
+		return "nested_limit"
+	case "NESTED_DEPTH_LIMIT":
+		return "depth_limit"
+	case "PE_PARSE_LIMITED", "PE_IMPORTS_LIMITED", "JAVA_PARSE_LIMITED",
+		"BAD_NESTED_ZIP", "NESTED_ZIP_UNSUPPORTED", "NESTED_READ_ERROR",
+		"NESTED_CRC_OR_SIZE_ERROR", "NESTED_FAW_ERROR", "NESTED_TEMP_ERROR",
+		"ARCHIVE_READ_ERROR", "ARCHIVE_SCAN_ERROR", "BUILTIN_SIGNATURE_ERROR",
+		"SIGNATURE_DB_ERROR":
+		return "parse_error"
+	}
+	return ""
+}
+func minU64(a, b uint64) uint64 {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+// markCoverage records a limitation on one file row. It never upgrades a
+// partial/none coverage to full and never erases a more informative reason.
+// A limitation always makes the row partial unless it was already none.
+func (f *avFile) markCoverage(skipped string) {
+	if f.Coverage.Status == "" {
+		f.Coverage = avCoverage{Status: "full", Identity: "sha256_full", ContentRules: "all_bytes", BytesTotal: f.Size, BytesAnalyzed: f.Size}
+	}
+	if f.Coverage.Status == "full" {
+		f.Coverage.Status = "partial"
+	}
+	if f.Coverage.Identity == "" {
+		f.Coverage.Identity = "sha256_full"
+	}
+	if f.Coverage.BytesTotal == 0 && f.Size > 0 {
+		f.Coverage.BytesTotal = f.Size
+	}
+	if f.Coverage.BytesAnalyzed == 0 && f.Size > 0 && f.Coverage.ContentRules != "prefix" {
+		f.Coverage.BytesAnalyzed = f.Size
+	}
+	switch skipped {
+	case "content_prefix_only":
+		if f.Coverage.ContentRules == "all_bytes" || f.Coverage.ContentRules == "" {
+			f.Coverage.ContentRules = "prefix"
+		}
+		if f.Size > avSampleLimit {
+			f.Coverage.BytesAnalyzed = minU64(f.Coverage.BytesAnalyzed, avSampleLimit)
+		}
+	case "script_prefix":
+		if f.Coverage.ContentRules == "all_bytes" || f.Coverage.ContentRules == "" {
+			f.Coverage.ContentRules = "prefix"
+		}
+		f.Coverage.BytesAnalyzed = minU64(f.Coverage.BytesAnalyzed, 2_000_000)
+	case "text_prefix":
+		if f.Coverage.ContentRules == "all_bytes" || f.Coverage.ContentRules == "" {
+			f.Coverage.ContentRules = "prefix"
+		}
+		f.Coverage.BytesAnalyzed = minU64(f.Coverage.BytesAnalyzed, 10_000_000)
+	}
+	if avSkippedPriority[skipped] > avSkippedPriority[f.Coverage.SkippedType] {
+		f.Coverage.SkippedType = skipped
+	}
+}
+
+func avSkippedText(skipped string) string {
+	switch skipped {
+	case "content_prefix_only":
+		return tr("правила применены только к первым 16 МиБ")
+	case "pe_structure_prefix":
+		return tr("структура PE разобрана только в первых 16 МиБ")
+	case "nested_archive_over_limit":
+		return tr("вложенный архив больше 16 МиБ не раскрыт")
+	case "nested_container_unsupported":
+		return tr("вложенный контейнер не раскрыт")
+	case "script_prefix":
+		return tr("правила скрипта применены только к первым 2 МБ")
+	case "text_prefix":
+		return tr("текстовые эвристики применены только к первым 10 МБ")
+	case "scan_cancelled":
+		return tr("проверка отменена")
+	case "file_limit":
+		return tr("достигнут лимит 10 000 файлов")
+	case "byte_limit":
+		return tr("достигнут суммарный лимит данных")
+	case "nested_limit":
+		return tr("достигнут лимит вложенных данных 1 ГиБ")
+	case "depth_limit":
+		return tr("достигнут лимит глубины вложенности")
+	case "parse_error":
+		return tr("ошибка разбора или чтения")
+	}
+	return ""
+}
+
+func avCoverageReason(c avResultCoverage) string {
+	var parts []string
+	for _, key := range avSkippedOrder {
+		if c.SkippedTypes[key] > 0 {
+			if text := avSkippedText(key); text != "" {
+				parts = append(parts, text)
+			}
+		}
+	}
+	return strings.Join(parts, "; ")
+}
+
+func avCoverageLine(c avResultCoverage) string {
+	switch c.Status {
+	case "full":
+		return fmt.Sprintf(tr("Покрытие: полное — проверено %d из %d байт"), c.BytesAnalyzed, c.BytesTotal)
+	case "partial":
+		if reason := avCoverageReason(c); reason != "" {
+			return fmt.Sprintf(tr("Покрытие: частичное — проверено %d из %d байт; %s"), c.BytesAnalyzed, c.BytesTotal, reason)
+		}
+		return fmt.Sprintf(tr("Покрытие: частичное — проверено %d из %d байт"), c.BytesAnalyzed, c.BytesTotal)
+	case "none":
+		return fmt.Sprintf(tr("Покрытие: не установлено — проверено %d из %d байт"), c.BytesAnalyzed, c.BytesTotal)
+	}
+	return ""
+}
+
+func avCoverageShort(c avResultCoverage) string {
+	switch c.Status {
+	case "full":
+		return tr("полное")
+	case "partial":
+		return tr("частичное")
+	case "none":
+		return tr("не установлено")
+	default:
+		return tr("неизвестно")
+	}
+}
+
 type avSig struct {
 	ID, Type, Classification, Description string
 	Pattern                               []byte
@@ -151,14 +377,15 @@ type avRun struct {
 	consumed, nested uint64
 	count            int
 	seen             map[string]bool
+	globalSkipped    map[string]bool
 	progress         report
 }
 type avContextKey struct{}
 
 func avFromContext(ctx context.Context) *avRun { r, _ := ctx.Value(avContextKey{}).(*avRun); return r }
 func newAVRun(ctx context.Context, db []byte, progress report) *avRun {
-	a := &avRun{ctx: ctx, seen: map[string]bool{}, progress: progress}
-	a.result = avResult{Engine: "CustomAV", Version: "Faw Edition / native integration alpha 0.9", Complete: true, ScanScope: "all_entries", CheckedAt: time.Now().UTC().Format(time.RFC3339), Findings: []avFinding{}, Files: []avFile{}, Limitations: []string{"Static rules only; targets are never executed. Unknown threats can evade detection; heuristic false positives are possible.", "Native adapted port, not the Python reference runtime. PE/JAR/PDF/script/name rules and signature layer are bounded.", "16 MiB analysis sample per file; larger files are hashed fully but marked incomplete. Nested FAW/ZIP up to depth 3 and 1 GiB decoded total; nested RAR/7z/other containers not decoded.", "No cloud, sandbox, commercial reputation or signature update service. Default database contains EICAR only.", "Entropy/packer scoring and Minecraft manifest/allowlist reputation from the reference are not ported."}}
+	a := &avRun{ctx: ctx, seen: map[string]bool{}, globalSkipped: map[string]bool{}, progress: progress}
+	a.result = avResult{Engine: "CustomAV", Version: "Faw Edition / native integration alpha 0.9.2", Complete: true, ScanScope: "all_entries", CheckedAt: time.Now().UTC().Format(time.RFC3339), Findings: []avFinding{}, Files: []avFile{}, Limitations: []string{"Static rules only; targets are never executed. Unknown threats can evade detection; heuristic false positives are possible.", "Native adapted port, not the Python reference runtime. PE/JAR/PDF/script/name rules and signature layer are bounded.", "Byte rules stream over all bytes with bounded memory; nested archives over 16 MiB and non-FAW/ZIP containers are not unpacked and mark the scan incomplete; PE structure is parsed from the first 16 MiB only. Nested FAW/ZIP up to depth 3 and 1 GiB decoded total.", "No cloud, sandbox, commercial reputation or signature update service. Default database contains EICAR only.", "Entropy/packer scoring and Minecraft manifest/allowlist reputation from the reference are not ported."}}
 	if e := a.loadSignatures(avBuiltinDB); e != nil {
 		a.incomplete("BUILTIN_SIGNATURE_ERROR", "[signature-db]", e.Error())
 	}
@@ -191,16 +418,28 @@ func (a *avRun) add(severity, rule, p, detail, category string, points int) {
 }
 func (a *avRun) incomplete(rule, p, detail string) {
 	a.result.Complete = false
+	skipped := avSkippedType(rule)
+	matched := false
 	for i := range a.result.Files {
 		f := &a.result.Files[i]
-		if p == "[archive]" || f.Path == p || strings.HasPrefix(f.Path, p+"!/") {
+		// Mark the named entry/descendants, archive-wide rows, and ancestor
+		// containers: a ZIP whose member was not decoded is not fully covered.
+		if p == "[archive]" || f.Path == p || strings.HasPrefix(f.Path, p+"!/") || strings.HasPrefix(p, f.Path+"!/") {
+			matched = true
 			f.Complete = false
 			f.ScanComplete = false
+			f.markCoverage(skipped)
 			if f.State != "blocked" && f.State != "test" {
 				f.State = "incomplete"
 				f.Verdict = "incomplete_scan"
 			}
 		}
+	}
+	if skipped != "" && !matched {
+		if a.globalSkipped == nil {
+			a.globalSkipped = map[string]bool{}
+		}
+		a.globalSkipped[skipped] = true
 	}
 	a.add("medium", rule, p, detail, "review", 0)
 }
@@ -295,7 +534,70 @@ func newRuntimeAV(ctx context.Context, progress report) *avRun {
 	}
 	return newAVRun(ctx, db, progress)
 }
+func (a *avRun) aggregateCoverage() avResultCoverage {
+	c := avResultCoverage{Status: "full", SkippedTypes: map[string]int{}}
+	rank := map[string]int{"full": 0, "partial": 1, "none": 2}
+	worst := 0
+	for _, f := range a.result.Files {
+		c.FilesTotal++
+		status := f.Coverage.Status
+		switch status {
+		case "full":
+			c.FilesFull++
+		case "partial":
+			c.FilesPartial++
+		default:
+			c.FilesNone++
+			status = "none"
+		}
+		if rank[status] > worst {
+			worst = rank[status]
+		}
+		c.BytesTotal += f.Coverage.BytesTotal
+		if f.Coverage.BytesTotal == 0 && f.Size > 0 {
+			c.BytesTotal += f.Size
+		}
+		c.BytesAnalyzed += f.Coverage.BytesAnalyzed
+		if f.Coverage.SkippedType != "" {
+			c.SkippedTypes[f.Coverage.SkippedType]++
+		}
+	}
+	if len(a.result.Files) == 0 {
+		if a.result.Complete {
+			c.Status = "full"
+		} else {
+			c.Status = "none"
+		}
+	} else {
+		switch worst {
+		case 0:
+			c.Status = "full"
+		case 1:
+			c.Status = "partial"
+		default:
+			c.Status = "none"
+		}
+	}
+	if c.Status == "full" && !a.result.Complete {
+		c.Status = "partial"
+	}
+	for skipped := range a.globalSkipped {
+		if skipped != "" && c.SkippedTypes[skipped] == 0 {
+			c.SkippedTypes[skipped]++
+		}
+	}
+	if len(c.SkippedTypes) == 0 {
+		c.SkippedTypes = nil
+	}
+	return c
+}
+
 func (a *avRun) finish() avResult {
+	a.result.Coverage = a.aggregateCoverage()
+	// No false green: incomplete coverage can never leave Complete set.
+	if a.result.Coverage.Status != "full" {
+		a.result.Complete = false
+	}
 	a.result.ScanComplete = a.result.Complete && a.result.ScanScope == "all_entries"
 	a.result.Score = a.result.MalwareSignal + a.result.TestSignal + a.result.ReviewSignal
 	switch a.result.state() {
@@ -333,8 +635,11 @@ type avWriter struct {
 	sum             hash.Hash
 	size            uint64
 	sample          []byte
+	stream          *avStream
+	pending         []byte
 	closed          bool
 	containerFormat string
+	failedReason    string
 }
 
 func (a *avRun) file(name string, depth int) (io.WriteCloser, error) {
@@ -347,13 +652,16 @@ func (a *avRun) file(name string, depth int) (io.WriteCloser, error) {
 }
 func (w *avWriter) Write(p []byte) (int, error) {
 	if e := check(w.run.ctx); e != nil {
+		w.failedReason = "scan_cancelled"
 		return 0, e
 	}
 	if uint64(len(p)) > avByteLimit-w.run.consumed {
+		w.failedReason = "byte_limit"
 		w.run.incomplete("SCAN_BYTE_LIMIT", w.name, tr("Превышен суммарный лимит проверки"))
 		return 0, errors.New(tr("Превышен лимит данных CustomAV"))
 	}
 	if w.depth > 0 && uint64(len(p)) > avNestedLimit-w.run.nested {
+		w.failedReason = "nested_limit"
 		w.run.incomplete("NESTED_SIZE_LIMIT", w.name, tr("Вложенные контейнеры ограничены 1 ГиБ"))
 		return 0, errors.New(tr("Превышен лимит вложенных данных"))
 	}
@@ -366,6 +674,7 @@ func (w *avWriter) Write(p []byte) (int, error) {
 	if left := avSampleLimit - len(w.sample); left > 0 {
 		w.sample = append(w.sample, p[:min(left, len(p))]...)
 	}
+	w.streamWrite(p)
 	return len(p), nil
 }
 func (w *avWriter) Close() error {
@@ -373,14 +682,33 @@ func (w *avWriter) Close() error {
 		return nil
 	}
 	w.closed = true
-	full := w.size <= avSampleLimit
-	if !full {
-		w.run.incomplete("FILE_ANALYSIS_LIMIT", w.name, tr("SHA-256 рассчитан полностью; правила применены только к первым 16 МиБ"))
+	if w.stream == nil {
+		w.stream = newAVStream(w.run, w.name, avMagic(w.sample), strings.ToLower(path.Ext(w.name)))
 	}
-	kind := avMagic(w.sample)
+	if len(w.pending) > 0 {
+		w.stream.feed(w.pending)
+		w.pending = nil
+	}
+	w.stream.finish()
+	full := w.size <= avSampleLimit
+	kind := w.stream.kind
 	idx := len(w.run.result.Files)
-	w.run.result.Files = append(w.run.result.Files, avFile{Path: w.name, Size: w.size, SHA256: hex.EncodeToString(w.sum.Sum(nil)), Format: kind, Complete: full})
-	w.run.analyze(w.name, w.sample, full, w.depth)
+	f := avFile{Path: w.name, Size: w.size, SHA256: hex.EncodeToString(w.sum.Sum(nil)), Format: kind, Complete: true}
+	switch {
+	case w.size == 0:
+		f.Coverage = avCoverage{Status: "full", Identity: "sha256_full", ContentRules: "not_applicable"}
+	default:
+		// Byte rules were applied to every byte by the streaming scanner.
+		// Structural limits (PE/ZIP/FAW/unsupported containers) mark the row
+		// partial below before it can be considered complete.
+		f.Coverage = avCoverage{Status: "full", Identity: "sha256_full", ContentRules: "all_bytes", BytesTotal: w.size, BytesAnalyzed: w.size}
+	}
+	w.run.result.Files = append(w.run.result.Files, f)
+	if w.failedReason != "" {
+		w.run.result.Files[idx].Complete = false
+		w.run.result.Files[idx].markCoverage(w.failedReason)
+	}
+	w.run.analyze(w.name, w.sample, full, w.depth, w.stream)
 	state := "clear"
 	priority := map[string]int{"clear": 1, "review": 2, "incomplete": 3, "test": 4, "blocked": 5}
 	for _, f := range w.run.result.Findings {
@@ -398,20 +726,21 @@ func (w *avWriter) Close() error {
 			}
 		}
 	}
-
-	if !full && state == "clear" {
+	row := &w.run.result.Files[idx]
+	if state == "clear" && row.Coverage.Status != "full" {
 		state = "incomplete"
 	}
-	w.run.result.Files[idx].State = state
-	w.run.result.Files[idx].Entry = w.name
-	container := w.containerFormat
-	w.run.result.Files[idx].ContainerFormat = container
-	w.run.result.Files[idx].ScanComplete = full && state != "incomplete"
-	w.run.result.Files[idx].Verdict = map[string]string{"clear": "no_positive_indicators", "blocked": "suspicious", "test": "test_signature_detected", "review": "manual_review", "incomplete": "incomplete_scan"}[state]
-	if state == "incomplete" {
-		w.run.result.Files[idx].Complete = false
+	row.State = state
+	row.Entry = w.name
+	row.ContainerFormat = w.containerFormat
+	row.ScanComplete = row.Coverage.Status == "full" && state != "incomplete"
+	row.Verdict = map[string]string{"clear": "no_positive_indicators", "blocked": "suspicious", "test": "test_signature_detected", "review": "manual_review", "incomplete": "incomplete_scan"}[state]
+	if state == "incomplete" || row.Coverage.Status != "full" {
+		row.Complete = false
 	}
 	w.sample = nil
+	w.stream.release()
+	w.stream = nil
 	return nil
 }
 func avMagic(b []byte) string {
@@ -485,12 +814,13 @@ func (a *avRun) nameSignals(name string) {
 		a.add("high", "BIDI_FILENAME", name, tr("Направление текста маскирует имя"), "malware", 55)
 	}
 }
-func (a *avRun) analyze(name string, b []byte, full bool, depth int) {
+func (a *avRun) analyze(name string, b []byte, full bool, depth int, s *avStream) {
 	if e := check(a.ctx); e != nil {
 		a.incomplete("SCAN_CANCELLED", name, e.Error())
 		return
 	}
-	if strings.HasSuffix(strings.ToLower(name), ".class") {
+	ext := strings.ToLower(path.Ext(name))
+	if ext == ".class" {
 		if constants, ok := avJavaStrings(b); ok {
 			if hits := avHits(constants, avHighBytes); len(hits) > 0 {
 				a.add("high", "JAVA_HIGH_RISK_CONSTANT", name, strings.Join(hits, ", "), "malware", 45)
@@ -498,31 +828,41 @@ func (a *avRun) analyze(name string, b []byte, full bool, depth int) {
 		} else {
 			a.incomplete("JAVA_PARSE_LIMITED", name, tr("Некорректный constant pool"))
 		}
+		if !full {
+			a.incomplete("FILE_ANALYSIS_LIMIT", name, tr("SHA-256 рассчитан полностью; правила применены только к первым 16 МиБ"))
+		}
 	}
 	a.nameSignals(name)
 	kind := avMagic(b)
-	ext := strings.ToLower(path.Ext(name))
+	if s != nil && s.kind != "" {
+		kind = s.kind
+	}
 	normal := bytes.TrimSpace(bytes.ReplaceAll(bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n")), []byte("\r"), []byte("\n")))
-	for _, s := range a.signatures {
-		if e := check(a.ctx); e != nil {
-			a.incomplete("SCAN_CANCELLED", name, e.Error())
-			return
-		}
+	for i := range a.signatures {
+		sig := &a.signatures[i]
 		hit := false
-		switch s.Type {
+		switch sig.Type {
 		case "exact":
-			hit = full && (bytes.Equal(b, s.Pattern) || bytes.Equal(normal, s.Pattern))
+			hit = full && (bytes.Equal(b, sig.Pattern) || bytes.Equal(normal, sig.Pattern))
 		case "contains":
-			hit = bytes.Contains(b, s.Pattern)
+			hit = s != nil && i < len(s.sigHits) && s.sigHits[i]
 		case "regex":
-			hit = s.Regex.Match(b)
+			// Within the 16 MiB sample the whole file is available, so keep
+			// exact single-buffer regex semantics (including ^/$ anchors and
+			// matches longer than the stream overlap). Larger files use the
+			// streaming window matches.
+			if full {
+				hit = sig.Regex.Match(b)
+			} else {
+				hit = s != nil && i < len(s.sigHits) && s.sigHits[i]
+			}
 		}
 		if hit {
 			rule := "KNOWN_SIGNATURE"
-			if s.Classification == "test" {
+			if sig.Classification == "test" {
 				rule = "KNOWN_TEST_SIGNATURE"
 			}
-			a.add("high", rule, name, s.ID+": "+s.Description, s.Classification, 100)
+			a.add("high", rule, name, sig.ID+": "+sig.Description, sig.Classification, 100)
 		}
 	}
 	expected := map[string]map[string]bool{"pe": avPE, "zip": avArchiveExt, "faw": avArchiveExt, "rar": avArchiveExt, "7z": avArchiveExt, "pdf": {".pdf": true}, "ogg": {".ogg": true}, "gzip": avArchiveExt}
@@ -530,12 +870,9 @@ func (a *avRun) analyze(name string, b []byte, full bool, depth int) {
 		a.add("medium", "FORMAT_EXTENSION_MISMATCH", name, tr("Расширение ")+ext+tr(", обнаружен формат ")+kind, "review", 18)
 	}
 	if avScripts[ext] {
-		if len(b) > 2_000_000 {
-			a.incomplete("SCRIPT_ANALYSIS_LIMIT", name, tr("Правила скрипта ограничены первыми 2 МБ"))
-		}
-		hits := avHits(b[:min(len(b), 2_000_000)], []string{"http://", "https://", "powershell", "certutil", "bitsadmin", "schtasks", "reg add", "reg.exe", "wmic", "curl ", "wget ", "encodedcommand", "frombase64string", "runonce", "\x00"})
-		if avLongB64.Match(b[:min(len(b), 2_000_000)]) {
-			hits = append(hits, "long_base64")
+		var hits []string
+		if s != nil {
+			hits = s.scriptHits()
 		}
 		if len(hits) > 0 {
 			a.add("high", "SCRIPT_CAPABILITY", name, strings.Join(hits, ", "), "malware", 45)
@@ -545,31 +882,42 @@ func (a *avRun) analyze(name string, b []byte, full bool, depth int) {
 	}
 	switch kind {
 	case "pe":
-		a.scanPE(name, b)
-		if h := avHits(b, avHighBytes); len(h) > 0 {
-			a.add("high", "PE_HIGH_RISK_STRING", name, strings.Join(h, ", "), "malware", 40)
+		if full {
+			a.scanPE(name, b)
+		} else {
+			// The prefix parser is best-effort for large PE files: the file is
+			// already marked partial as pe_structure_prefix and must not gain a
+			// spurious parse_error from truncating the section table.
+			a.scanPEWith(name, b, true)
+			a.incomplete("PE_STRUCTURE_LIMIT", name, tr("структура PE разобрана только в первых 16 МиБ"))
+		}
+		if s != nil {
+			if h := s.hitList(avHighBytes, s.highHit); len(h) > 0 {
+				a.add("high", "PE_HIGH_RISK_STRING", name, strings.Join(h, ", "), "malware", 40)
+			}
 		}
 	case "pdf":
-		if h := avHits(b, []string{"/javascript", "/js", "/openaction", "/aa ", "/launch", "/embeddedfile", "/submitform"}); len(h) > 0 {
-			a.add("medium", "PDF_ACTIVE_CONTENT", name, strings.Join(h, ", "), "review", 15)
+		if s != nil {
+			if h := s.hitList(avPDFTerms, s.pdfActiveHit); len(h) > 0 {
+				a.add("medium", "PDF_ACTIVE_CONTENT", name, strings.Join(h, ", "), "review", 15)
+			}
+			if h := s.hitList(avHighBytes, s.highHit); len(h) > 0 {
+				a.add("high", "PDF_HIGH_RISK_STRING", name, strings.Join(h, ", "), "malware", 45)
+			}
+			a.urlSignalHosts(name, s.urlHosts, "PDF_EXTERNAL_URL")
 		}
-		if h := avHits(b, avHighBytes); len(h) > 0 {
-			a.add("high", "PDF_HIGH_RISK_STRING", name, strings.Join(h, ", "), "malware", 45)
-		}
-		a.urlSignals(name, b, "PDF_EXTERNAL_URL")
 	case "elf":
-		if h := avHits(b, []string{"curl ", "wget ", "bash -c", "/dev/tcp/", "ld_preload", "ptrace", "crontab", "xmrig", "monero"}); len(h) > 0 {
-			a.add("medium", "ELF_SHELL_OR_PERSISTENCE", name, strings.Join(h, ", "), "review", 20)
+		if s != nil {
+			if h := s.hitList(avELFterms, s.elfHit); len(h) > 0 {
+				a.add("medium", "ELF_SHELL_OR_PERSISTENCE", name, strings.Join(h, ", "), "review", 20)
+			}
 		}
 	case "text":
-		if len(b) > 10_000_000 {
-			a.incomplete("TEXT_ANALYSIS_LIMIT", name, tr("Текстовые эвристики ограничены 10 МБ"))
-		}
-		if len(b) <= 10_000_000 {
-			if h := avHits(b, avHighBytes); len(h) > 0 {
+		if s != nil {
+			if h := s.hitList(avHighBytes, s.highHit); len(h) > 0 {
 				a.add("high", "HIGH_RISK_TEXT", name, strings.Join(h, ", "), "malware", 45)
 			}
-			a.urlSignals(name, b, "UNEXPECTED_URL")
+			a.urlSignalHosts(name, s.urlHosts, "UNEXPECTED_URL")
 		}
 	case "zip":
 		if full {
@@ -586,12 +934,16 @@ func (a *avRun) analyze(name string, b []byte, full bool, depth int) {
 	case "rar", "7z", "gzip", "bzip2", "xz":
 		a.incomplete("NESTED_CONTAINER_NOT_SCANNED", name, tr("Вложенный ")+kind+tr(" не декодирован"))
 	}
+	// A bounded sample is still checked directly, as before streaming was
+	// added. The stream additionally reports embedded PEs found in other
+	// windows of large files; identical offsets deduplicate in a.add.
 	if kind != "pe" && kind != "zip" && kind != "text" {
-		if pos := bytes.Index(b[min(1, len(b)):len(b)], []byte("MZ")); pos >= 0 {
-			pos++
+		start := min(1, len(b))
+		if pos := bytes.Index(b[start:], []byte("MZ")); pos >= 0 {
+			pos += start
 			if pos+64 <= len(b) {
 				off := int(uint64(b[pos+60]) | uint64(b[pos+61])<<8 | uint64(b[pos+62])<<16 | uint64(b[pos+63])<<24)
-				if off > 0 && off < 4<<20 && pos+off+4 <= len(b) && bytes.Equal(b[pos+off:pos+off+4], []byte("PE\x00\x00")) {
+				if off > 0 && off < avEmbeddedPEOffsetLimit && pos+off+4 <= len(b) && bytes.Equal(b[pos+off:pos+off+4], []byte("PE\x00\x00")) {
 					a.add("medium", "EMBEDDED_PE_SIGNATURE", name, fmt.Sprintf(tr("Смещение %d"), pos), "review", 25)
 				}
 			}
@@ -601,10 +953,9 @@ func (a *avRun) analyze(name string, b []byte, full bool, depth int) {
 		a.incomplete("NESTED_CONTAINER_NOT_SCANNED", name, tr("TAR-контейнер не декодирован"))
 	}
 }
-func (a *avRun) urlSignals(name string, b []byte, rule string) {
+func (a *avRun) urlSignalHosts(name string, hosts []string, rule string) {
 	allowed := []string{"minecraft.net", "mojang.com", "amazonaws.com", "lwjgl.org", "amd.com", "nvidia.com"}
-	for _, m := range avURL.FindAllSubmatch(b, 64) {
-		host := strings.ToLower(string(m[1]))
+	for _, host := range hosts {
 		ok := false
 		for _, h := range allowed {
 			ok = ok || host == h || strings.HasSuffix(host, "."+h)

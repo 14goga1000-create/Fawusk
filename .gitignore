@@ -8,3 +8,8 @@ resource_windows_*.syso
 *.part
 __pycache__/
 /docs/test-logs/
+
+# local agent journal and antivirus delivery staging (not part of source)
+dialogue.txt
+antivirus/
+RELEASE_DRAFT_*.md
