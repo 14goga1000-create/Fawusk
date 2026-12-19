@@ -13,7 +13,7 @@ func TestWindowsRiskConsent071(t *testing.T) {
 	if exe == "" {
 		t.Skip("GUI opt-in")
 	}
-	p := fixture071(t, "notes.txt", []byte("Documentation: powershell encodedcommand"), "faw3")
+	p := fixture071(t, "notes.txt", []byte("powershell -encodedcommand SQBFAFgA"), "faw3")
 	cmd := exec.Command(exe, p)
 	if e := cmd.Start(); e != nil {
 		t.Fatal(e)

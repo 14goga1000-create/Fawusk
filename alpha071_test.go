@@ -59,7 +59,7 @@ func TestFawEditionAdapter071(t *testing.T) {
 func TestRiskConsent071(t *testing.T) {
 	for _, format := range []string{"faw1", "faw2", "faw3", "zip"} {
 		t.Run(format, func(t *testing.T) {
-			b := []byte("Documentation: powershell encodedcommand")
+			b := []byte("powershell -encodedcommand SQBFAFgA")
 			p := fixture071(t, "notes.txt", b, format)
 			r := scanSecurity(context.Background(), p, nil)
 			if !r.blocked() || !r.overridePossible() {
@@ -104,7 +104,7 @@ func TestRiskConsent071(t *testing.T) {
 	}
 }
 func TestRiskHardChecks071(t *testing.T) {
-	p := fixture071(t, "notes.cmd", []byte("REM powershell encodedcommand"), "faw3")
+	p := fixture071(t, "notes.cmd", []byte("powershell -encodedcommand SQBFAFgA"), "faw3")
 	r := scanSecurity(context.Background(), p, nil)
 	temp := filepath.Join(filepath.Dir(p), "preview")
 	os.Mkdir(temp, 0700)

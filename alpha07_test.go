@@ -64,8 +64,7 @@ func TestCustomAVNativeRules(t *testing.T) {
 		{"download.cmd", []byte("curl https://example.org/a"), "SCRIPT_CAPABILITY", "blocked"},
 		{"photo.jpg.exe", []byte{1, 0, 2}, "DOUBLE_EXTENSION", "blocked"},
 		{"readme.txt", []byte("powershell -encodedcommand xyz"), "HIGH_RISK_TEXT", "blocked"},
-		{"notes.txt", []byte("https://example.org"), "UNEXPECTED_URL", "review"},
-		{"simple.sh", []byte("echo hello"), "SCRIPT_FILE", "review"},
+		{"notes.txt", []byte("http://198.51.100.7/a"), "UNEXPECTED_URL", "review"},
 		{"paper.pdf", []byte("%PDF-1.7 /OpenAction /JavaScript"), "PDF_ACTIVE_CONTENT", "review"},
 		{"photo.jpg", []byte("%PDF-1.7 ordinary"), "FORMAT_EXTENSION_MISMATCH", "review"},
 		{"native.exe", []byte("MZ bad"), "PE_PARSE_LIMITED", "incomplete"},
@@ -83,6 +82,17 @@ func TestCustomAVNativeRules(t *testing.T) {
 				t.Fatal(r)
 			}
 		})
+	}
+	// A benign script is no longer review-scored merely because of its
+	// extension: only contextual capability combinations score.
+	for _, tc := range []struct{ name, body string }{
+		{"simple.sh", "echo hello\n"},
+		{"notes.txt", "Documentation: powershell encodedcommand\nhttps://example.org\n"},
+	} {
+		r := avScanBytes(t, tc.name, []byte(tc.body), nil)
+		if r.state() != "clear" || !r.permitted() || !r.Complete || len(r.Findings) != 0 {
+			t.Fatalf("%s: benign content flagged: %+v", tc.name, r)
+		}
 	}
 }
 func TestCustomAVSignatureDatabase(t *testing.T) {
@@ -389,7 +399,7 @@ func TestMakeReleaseDemo07(t *testing.T) {
 		t.Fatal(e)
 	}
 	sample := filepath.Join(dest, "Проверка.cmd")
-	os.WriteFile(sample, []byte("REM Static demonstration only: powershell encodedcommand\r\n"), 0600)
+	os.WriteFile(sample, []byte("powershell -encodedcommand SQBFAFgA\r\n"), 0600)
 	if e := pack(context.Background(), []string{sample}, filepath.Join(dest, "Подозрение.faw"), "faw3", 1, nil); e != nil {
 		t.Fatal(e)
 	}

@@ -15,8 +15,8 @@ const avChunkSize = 1 << 20
 const avStreamOverlap = 256 << 10
 const avURLFindingLimit = 64
 const avEmbeddedPEOffsetLimit = 4 << 20
+const avLongLineChunk = 64 << 10
 
-var avScriptTerms = []string{"http://", "https://", "powershell", "certutil", "bitsadmin", "schtasks", "reg add", "reg.exe", "wmic", "curl ", "wget ", "encodedcommand", "frombase64string", "runonce", "\x00"}
 var avPDFTerms = []string{"/javascript", "/js", "/openaction", "/aa ", "/launch", "/embeddedfile", "/submitform"}
 var avELFterms = []string{"curl ", "wget ", "bash -c", "/dev/tcp/", "ld_preload", "ptrace", "crontab", "xmrig", "monero"}
 
@@ -24,6 +24,12 @@ type avStream struct {
 	run  *avRun
 	name string
 	kind string
+	ext  string
+
+	isScript bool
+	context  bool // contextual line analysis for text files and scripts
+	srcCode  bool // source-code extension: mask comments/literals
+	srcHash  bool // source-code extension with '#' line comments
 
 	overlap int
 	pos     uint64 // bytes already processed through scanWindow
@@ -37,11 +43,19 @@ type avStream struct {
 	low     []byte
 
 	sigHits      []bool
-	highHit      []bool
+	highHit      []bool // raw high-risk strings for PE/PDF binaries only
 	pdfActiveHit []bool
 	elfHit       []bool
-	scriptHit    []bool
-	scriptB64    bool
+
+	// Contextual evidence for text files and scripts (see customav_intel.go).
+	codeState   avCodeState
+	mask        []byte // reusable masked copy of the current source-code line
+	evStrong    bool
+	evHits      []string
+	evSeen      map[string]bool
+	scrDownload bool
+	scrURL      bool
+	scrB64      bool
 
 	urlHosts  []string
 	urlStarts map[uint64]bool
@@ -49,18 +63,21 @@ type avStream struct {
 }
 
 func newAVStream(run *avRun, name, kind, ext string) *avStream {
-	s := &avStream{run: run, name: name, kind: kind, overlap: avStreamOverlap, sigHits: make([]bool, len(run.signatures))}
+	s := &avStream{run: run, name: name, kind: kind, ext: ext, overlap: avStreamOverlap, sigHits: make([]bool, len(run.signatures))}
 	for i := range run.signatures {
 		sig := &run.signatures[i]
 		if sig.Type == "contains" && len(sig.Pattern)-1 > s.overlap {
 			s.overlap = len(sig.Pattern) - 1
 		}
 	}
-	if avScripts[ext] {
-		s.scriptHit = make([]bool, len(avScriptTerms))
+	s.isScript = avScripts[ext]
+	s.context = s.isScript || kind == "text"
+	if avCodeExts[ext] && !s.isScript {
+		s.srcCode = true
+		s.srcHash = avHashCodeExts[ext]
 	}
 	switch kind {
-	case "pe", "pdf", "text":
+	case "pe", "pdf":
 		s.highHit = make([]bool, len(avHighBytes))
 	}
 	if kind == "pdf" {
@@ -134,8 +151,9 @@ func (s *avStream) processBuffer(final bool) {
 	}
 	window := s.buf
 	windowStart := s.pos - uint64(s.tailLen)
+	newStart := s.pos
 	s.pos += uint64(newBytes)
-	s.scanWindow(window, windowStart, s.pos, final)
+	s.scanWindow(window, windowStart, newStart, s.pos, final)
 	keep := s.overlap
 	if keep > len(window) {
 		keep = len(window)
@@ -155,7 +173,26 @@ func (s *avStream) markTermHits(low []byte, terms []string, flags []bool) {
 	}
 }
 
-func (s *avStream) scanWindow(window []byte, windowStart, windowEnd uint64, final bool) {
+// fillLow returns an ASCII-lowercase copy of src in the reusable low buffer.
+// All lowercase terms are ASCII; ASCII folding is identical to bytes.ToLower
+// for them and avoids allocating every chunk.
+func (s *avStream) fillLow(src []byte) []byte {
+	if cap(s.low) < len(src) {
+		s.low = make([]byte, len(src))
+	} else {
+		s.low = s.low[:len(src)]
+	}
+	low := s.low
+	for i, c := range src {
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		low[i] = c
+	}
+	return low
+}
+
+func (s *avStream) scanWindow(window []byte, windowStart, newStart, windowEnd uint64, final bool) {
 	for i := range s.run.signatures {
 		if s.sigHits[i] {
 			continue
@@ -172,29 +209,16 @@ func (s *avStream) scanWindow(window []byte, windowStart, windowEnd uint64, fina
 			}
 		}
 	}
-	needLower := s.scriptHit != nil || s.highHit != nil || s.pdfActiveHit != nil || s.elfHit != nil
+	needLower := s.context || s.highHit != nil || s.pdfActiveHit != nil || s.elfHit != nil
 	var low []byte
 	if needLower {
-		if cap(s.low) < len(window) {
-			s.low = make([]byte, len(window))
-		} else {
-			s.low = s.low[:len(window)]
-		}
-		low = s.low
-		// All lowercase terms are ASCII. ASCII folding is identical to
-		// bytes.ToLower for them and avoids allocating every chunk.
-		for i, c := range window {
-			if c >= 'A' && c <= 'Z' {
-				c += 'a' - 'A'
-			}
-			low[i] = c
-		}
+		low = s.fillLow(window)
 	}
-	if s.scriptHit != nil {
-		s.markTermHits(low, avScriptTerms, s.scriptHit)
-		if !s.scriptB64 && avLongB64.Match(window) {
-			s.scriptB64 = true
-		}
+	if s.context && low != nil {
+		s.scanContext(window, low, windowStart, newStart, windowEnd, final)
+	}
+	if s.isScript && !s.scrB64 && avLongB64.Match(window) {
+		s.scrB64 = true
 	}
 	if s.highHit != nil {
 		s.markTermHits(low, avHighBytes, s.highHit)
@@ -205,7 +229,7 @@ func (s *avStream) scanWindow(window []byte, windowStart, windowEnd uint64, fina
 	if s.elfHit != nil {
 		s.markTermHits(low, avELFterms, s.elfHit)
 	}
-	if s.kind == "pdf" || s.kind == "text" {
+	if s.kind == "pdf" {
 		s.scanURLs(window, windowStart, windowEnd, final)
 	}
 	if s.kind != "pe" && s.kind != "zip" && s.kind != "text" {
@@ -269,8 +293,14 @@ func (s *avStream) finish() {
 		s.processBuffer(true)
 	} else if s.tailLen > 0 {
 		// The last full chunk was processed as non-final. Re-check its
-		// retained tail so a URL ending exactly at EOF is not dropped.
-		s.scanURLs(s.buf[:s.tailLen], s.pos-uint64(s.tailLen), s.pos, true)
+		// retained tail so a URL or text line ending exactly at EOF is not
+		// dropped, including an incomplete line in the final tail.
+		if s.context {
+			s.finishTailContext()
+		}
+		if s.kind == "pdf" {
+			s.scanURLs(s.buf[:s.tailLen], s.pos-uint64(s.tailLen), s.pos, true)
+		}
 	}
 	s.done = true
 }
@@ -281,6 +311,7 @@ func (s *avStream) release() {
 	}
 	s.buf = nil
 	s.low = nil
+	s.mask = nil
 }
 
 func (s *avStream) hitList(terms []string, flags []bool) []string {
@@ -289,14 +320,6 @@ func (s *avStream) hitList(terms []string, flags []bool) []string {
 		if i < len(flags) && flags[i] {
 			hits = append(hits, term)
 		}
-	}
-	return hits
-}
-
-func (s *avStream) scriptHits() []string {
-	hits := s.hitList(avScriptTerms, s.scriptHit)
-	if s.scriptB64 {
-		hits = append(hits, "long_base64")
 	}
 	return hits
 }

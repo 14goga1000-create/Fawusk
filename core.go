@@ -17,7 +17,7 @@ import (
 	"unicode/utf8"
 )
 
-const appVersion = "alpha 0.9.2"
+const appVersion = "alpha 0.10"
 const maxFiles = 100000
 const maxTotal = uint64(20) << 30
 const maxSingle = uint64(8) << 30
@@ -480,6 +480,9 @@ func unpack(ctx context.Context, path, dest string, progress report) (err error)
 			return unpackFAW3(ctx, path, dest, progress)
 		}
 	}
+	if v, ve := archiveVersion(path); ve == nil && supportedExternal(v) {
+		return walkExternal(ctx, path, v, dest, progress, nil, false)
+	}
 	return unpackLegacy(ctx, path, dest, progress)
 }
 
@@ -489,9 +492,6 @@ func unpackLegacy(ctx context.Context, path, dest string, progress report) error
 func walkLegacy(ctx context.Context, path, dest string, progress report, visit entryVisitor) (err error) {
 	if progress == nil {
 		progress = func(int, string) {}
-	}
-	if strings.EqualFold(filepath.Ext(path), ".rar") {
-		return errors.New(tr("RAR в alpha 0.9.2 не поддерживается. Для тестирования используйте ZIP или FAW"))
 	}
 	f, zr, e := archive(ctx, path, progress)
 	if e != nil {

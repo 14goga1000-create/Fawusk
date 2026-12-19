@@ -153,15 +153,10 @@ func TestCoverageScriptAndTextStreamed(t *testing.T) {
 	if f.Coverage.BytesAnalyzed != uint64(len(script)) || f.Coverage.BytesTotal != uint64(len(script)) {
 		t.Fatal(f.Coverage)
 	}
-	if !r.Complete || r.state() == "incomplete" || r.state() != "review" {
+	// A harmless script is clear and permitted: SCRIPT_FILE no longer scores
+	// by extension alone, while the streamed coverage stays full.
+	if !r.Complete || r.state() != "clear" || !r.permitted() || len(r.Findings) != 0 {
 		t.Fatal(r)
-	}
-	foundScriptFile := false
-	for _, x := range r.Findings {
-		foundScriptFile = foundScriptFile || (x.Rule == "SCRIPT_FILE" && x.Path == "big.ps1")
-	}
-	if !foundScriptFile {
-		t.Fatal(r.Findings)
 	}
 
 	text := bytes.Repeat([]byte(" "), 10_100_000)

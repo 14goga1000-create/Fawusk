@@ -1,5 +1,12 @@
 # Changelog
 
+## Alpha 0.10
+- Native in-process readers (no WinRAR/7-Zip/external tools): RAR 1.5–4.x and RAR 5 (solid, multi-volume), 7z (LZMA/LZMA2/BCJ/BCJ2/PPMd/Deflate/BZip2/Brotli/LZ4/Zstd, `.7z.001`), ISO 9660 (Joliet + Rock Ridge names), TAR, gzip/bzip2/xz/zstd streams. Listed, previewed, selectively/full extracted and scanned through the same sink and safety rules as FAW/ZIP; read-only.
+- CustomAV update #3 — false-positive hardening (no file allowlist, dictionary kept): `HIGH_RISK_TEXT` only for command combinations; comments and string literals in source files masked; `SCRIPT_FILE` removed; `SCRIPT_CAPABILITY` only for real command/download patterns; long base64 alone = review; `UNEXPECTED_URL` only for suspicious hosts (IP literals, punycode, .onion, shorteners); `NESTED_EXECUTABLE` only for PE in nested ZIP. Scanning Fawusk's own source archive is clear with score 0 and full coverage.
+- Interface refresh: vector logo, owner-drawn flat accent/outlined buttons, rounded CustomAV status card, accent progress bar, soft selection tint, muted captions, Windows 11 rounded corners and blended title bar.
+- Container format in CustomAV reports reflects the actual archive (`rar`, `7z`, `iso`, `tar`, `gzip`, `bzip2`, `xz`, `zstd`). Version bump to alpha 0.10.
+- Docs: new `docs/ARCHIVE_FORMATS.md`; third-party notices and licences for the pure-Go readers.
+
 ## Alpha 0.9.2
 - CustomAV update #2: per-file and aggregate `coverage` with approved `skipped_type` reasons; clear requires full coverage; legacy reports remain readable.
 - Streaming byte rules over all bytes with bounded memory (256 KiB overlap + 1 MiB chunk): large data/text/scripts are `full`/`all_bytes`; 16 MiB byte-rule cap and 2 MB/10 MB script/text cut-offs removed.

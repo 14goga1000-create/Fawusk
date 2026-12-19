@@ -110,6 +110,7 @@ func confirmPackReview(r *packReview) (bool, bool) {
 	if hwnd == 0 {
 		return false, true
 	}
+	applyWindowChrome(hwnd)
 	runOwnedModal(hwnd)
 	return packReviewAccepted, packReviewScan
 }

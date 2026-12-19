@@ -161,6 +161,7 @@ func promptAVReportPassword(title string, confirm bool) ([]byte, bool) {
 	if hwnd == 0 {
 		return nil, false
 	}
+	applyWindowChrome(hwnd)
 	if mainWindow != 0 {
 		enable.Call(mainWindow, 0)
 	}

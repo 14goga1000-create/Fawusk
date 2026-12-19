@@ -102,10 +102,12 @@ func TestStreamPatternAcrossChunkBoundary(t *testing.T) {
 		t.Fatal(r.Findings)
 	}
 
-	// Text terms and URLs must also survive chunk boundaries.
+	// Contextual text evidence and suspicious URLs must also survive chunk
+	// boundaries: a strong command combination and a suspicious-host URL are
+	// both split across the 1 MiB chunk boundary.
 	text := bytes.Repeat([]byte(" "), 2*avChunkSize+1024)
-	copy(text[avChunkSize-5:], "powershell")
-	copy(text[2*avChunkSize-8:], "https://example.org")
+	copy(text[avChunkSize-6:], "powershell -encodedcommand")
+	copy(text[2*avChunkSize-8:], "http://203.0.113.9/x")
 	r = avScanBytes(t, "cross.txt", text, nil)
 	f = r.Files[0]
 	if f.Coverage.Status != "full" || f.Coverage.BytesAnalyzed != uint64(len(text)) {
@@ -116,8 +118,8 @@ func TestStreamPatternAcrossChunkBoundary(t *testing.T) {
 	}
 	gotText, gotURL := false, false
 	for _, x := range r.Findings {
-		gotText = gotText || (x.Rule == "HIGH_RISK_TEXT" && strings.Contains(x.Detail, "powershell"))
-		gotURL = gotURL || (x.Rule == "UNEXPECTED_URL" && x.Detail == "example.org")
+		gotText = gotText || (x.Rule == "HIGH_RISK_TEXT" && strings.Contains(x.Detail, "powershell") && strings.Contains(x.Detail, "encodedcommand"))
+		gotURL = gotURL || (x.Rule == "UNEXPECTED_URL" && x.Detail == "203.0.113.9")
 	}
 	if !gotText || !gotURL {
 		t.Fatal(r.Findings)
@@ -454,6 +456,9 @@ func TestStreamingMemoryBounded(t *testing.T) {
 		if len(s.low) > maxBuf || cap(s.low) > maxBuf {
 			t.Fatalf("%s: lowercase buffer len=%d cap=%d > %d", stage, len(s.low), cap(s.low), maxBuf)
 		}
+		if len(s.mask) > maxBuf || cap(s.mask) > maxBuf {
+			t.Fatalf("%s: mask buffer len=%d cap=%d > %d", stage, len(s.mask), cap(s.mask), maxBuf)
+		}
 		if len(s.buf) != s.tailLen || s.tailLen > s.overlap {
 			t.Fatalf("%s: pending bytes=%d tail=%d", stage, len(s.buf)-s.tailLen, s.tailLen)
 		}
@@ -493,36 +498,48 @@ func TestStreamURLEdgeAndLargeTypes(t *testing.T) {
 	// an exact multiple of the chunk size (the last chunk was scanned before
 	// EOF was known and its tail is re-checked at Close).
 	text := bytes.Repeat([]byte(" "), 3*avChunkSize)
-	copy(text[len(text)-len("https://tail-example.org"):], "https://tail-example.org")
+	copy(text[len(text)-len("http://198.51.100.23/x"):], "http://198.51.100.23/x")
 	r := avScanBytes(t, "eof.txt", text, nil)
 	if f := r.Files[0]; f.Coverage.Status != "full" || f.Coverage.ContentRules != "all_bytes" || f.Coverage.BytesAnalyzed != uint64(len(text)) {
 		t.Fatal(f.Coverage)
 	}
-	if !r.Complete || r.state() != "review" || !hasFinding(r, "UNEXPECTED_URL", "eof.txt", "tail-example.org") {
+	if !r.Complete || r.state() != "review" || !hasFinding(r, "UNEXPECTED_URL", "eof.txt", "198.51.100.23") {
 		t.Fatal(r.Findings)
 	}
 
 	// Same for a final partial chunk.
 	text = bytes.Repeat([]byte(" "), 2*avChunkSize+100)
-	copy(text[len(text)-len("https://eof-example.org"):], "https://eof-example.org")
+	copy(text[len(text)-len("http://198.51.100.24/y"):], "http://198.51.100.24/y")
 	r = avScanBytes(t, "eof2.txt", text, nil)
 	if f := r.Files[0]; f.Coverage.Status != "full" || f.Coverage.BytesAnalyzed != uint64(len(text)) {
 		t.Fatal(f.Coverage)
 	}
-	if !r.Complete || r.state() != "review" || !hasFinding(r, "UNEXPECTED_URL", "eof2.txt", "eof-example.org") {
+	if !r.Complete || r.state() != "review" || !hasFinding(r, "UNEXPECTED_URL", "eof2.txt", "198.51.100.24") {
 		t.Fatal(r.Findings)
 	}
 
-	// Large PDF: active content and URL terms beyond 16 MiB, coverage stays full.
+	// An ordinary documentation URL ending at EOF is not a finding at all.
+	text = bytes.Repeat([]byte(" "), 2*avChunkSize)
+	copy(text[len(text)-len("https://tail-example.org/docs"):], "https://tail-example.org/docs")
+	r = avScanBytes(t, "eof3.txt", text, nil)
+	if f := r.Files[0]; f.Coverage.Status != "full" || f.Coverage.BytesAnalyzed != uint64(len(text)) {
+		t.Fatal(f.Coverage)
+	}
+	if !r.Complete || r.state() != "clear" || !r.permitted() || len(r.Findings) != 0 {
+		t.Fatal(r.Findings)
+	}
+
+	// Large PDF: active content and a suspicious URL beyond 16 MiB, coverage
+	// stays full.
 	pdf := make([]byte, avSampleLimit+8192)
 	copy(pdf, "%PDF-1.7\n")
-	copy(pdf[len(pdf)-4096:], "/JavaScript https://pdf-example.org")
+	copy(pdf[len(pdf)-4096:], "/JavaScript http://203.0.113.10/payload")
 	r = avScanBytes(t, "large.pdf", pdf, nil)
 	f := r.Files[0]
 	if f.Format != "pdf" || f.Coverage.Status != "full" || f.Coverage.ContentRules != "all_bytes" || f.Coverage.BytesAnalyzed != uint64(len(pdf)) {
 		t.Fatal(f.Coverage, f.Format)
 	}
-	if !r.Complete || r.state() != "review" || !hasFinding(r, "PDF_ACTIVE_CONTENT", "large.pdf", "/javascript") || !hasFinding(r, "PDF_EXTERNAL_URL", "large.pdf", "pdf-example.org") {
+	if !r.Complete || r.state() != "review" || !hasFinding(r, "PDF_ACTIVE_CONTENT", "large.pdf", "/javascript") || !hasFinding(r, "PDF_EXTERNAL_URL", "large.pdf", "203.0.113.10") {
 		t.Fatal(r.Findings)
 	}
 
@@ -583,9 +600,11 @@ func TestStreamRegexAnchorFullFile(t *testing.T) {
 }
 
 func TestStreamURLCapNonBlocking(t *testing.T) {
+	// 65 suspicious (IP-literal) URLs: the per-file collection cap keeps 64
+	// findings, and it stays non-blocking (full coverage, no truncation).
 	text := bytes.Repeat([]byte(" "), avSampleLimit+1<<20)
 	for i := 0; i < 65; i++ {
-		u := fmt.Sprintf("https://h%d.example", i)
+		u := fmt.Sprintf("http://10.0.%d.%d/x", i/250, i%250+1)
 		off := avSampleLimit + 1024 + i*15000
 		copy(text[off:], u)
 	}

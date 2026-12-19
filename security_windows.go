@@ -82,6 +82,9 @@ func refreshSecurity() {
 	setText.Call(controls[idSecurity], ptr(u(avCaption())))
 	enable.Call(controls[idSecurityReport], boolParam(!busy && currentKind == "archive" && currentAV != nil))
 	proc(user, "InvalidateRect").Call(controls[idSecurity], 0, 1)
+	if mainWindow != 0 {
+		proc(user, "InvalidateRect").Call(mainWindow, 0, 0)
+	}
 }
 func securityActionAllowed(action string) bool {
 	if uiConsentActive() {
@@ -150,11 +153,14 @@ func avEntryColor(name string) (uint32, bool) {
 	return c, ok
 }
 func securityStatic(dc uintptr) uintptr {
-	fg, bg := securityColors()
+	// The text is drawn transparently over the rounded card painted by the
+	// main window (drawMainBackground); returning the hollow stock brush keeps
+	// the static from erasing that card.
+	fg, _ := securityColors()
 	proc(gdi, "SetBkMode").Call(dc, 2)
 	proc(gdi, "SetTextColor").Call(dc, uintptr(fg))
-	proc(gdi, "SetBkColor").Call(dc, uintptr(bg))
-	return iconBrush(bg)
+	hollow, _, _ := proc(gdi, "GetStockObject").Call(5)
+	return hollow
 }
 func paintTriangle(dc uintptr, pts []point, c uint32) {
 	brush := iconBrush(c)

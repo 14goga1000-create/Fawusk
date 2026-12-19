@@ -158,7 +158,7 @@ func (r avResult) label() string {
 }
 func (r avResult) summary() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, tr("%s\n\nCustomAV Faw Edition · alpha 0.9.2\nSHA-256 архива: %s\nРазмер архива: %d байт\nПроверено записей файлов: %d\n\n"), r.label(), r.ArchiveSHA256, r.ArchiveSize, len(r.Files))
+	fmt.Fprintf(&b, tr("%s\n\nCustomAV Faw Edition · alpha 0.10\nSHA-256 архива: %s\nРазмер архива: %d байт\nПроверено записей файлов: %d\n\n"), r.label(), r.ArchiveSHA256, r.ArchiveSize, len(r.Files))
 	if line := avCoverageLine(r.Coverage); line != "" {
 		b.WriteString(line)
 		b.WriteString("\n\n")
@@ -385,7 +385,7 @@ type avContextKey struct{}
 func avFromContext(ctx context.Context) *avRun { r, _ := ctx.Value(avContextKey{}).(*avRun); return r }
 func newAVRun(ctx context.Context, db []byte, progress report) *avRun {
 	a := &avRun{ctx: ctx, seen: map[string]bool{}, globalSkipped: map[string]bool{}, progress: progress}
-	a.result = avResult{Engine: "CustomAV", Version: "Faw Edition / native integration alpha 0.9.2", Complete: true, ScanScope: "all_entries", CheckedAt: time.Now().UTC().Format(time.RFC3339), Findings: []avFinding{}, Files: []avFile{}, Limitations: []string{"Static rules only; targets are never executed. Unknown threats can evade detection; heuristic false positives are possible.", "Native adapted port, not the Python reference runtime. PE/JAR/PDF/script/name rules and signature layer are bounded.", "Byte rules stream over all bytes with bounded memory; nested archives over 16 MiB and non-FAW/ZIP containers are not unpacked and mark the scan incomplete; PE structure is parsed from the first 16 MiB only. Nested FAW/ZIP up to depth 3 and 1 GiB decoded total.", "No cloud, sandbox, commercial reputation or signature update service. Default database contains EICAR only.", "Entropy/packer scoring and Minecraft manifest/allowlist reputation from the reference are not ported."}}
+	a.result = avResult{Engine: "CustomAV", Version: "Faw Edition / native integration alpha 0.10", Complete: true, ScanScope: "all_entries", CheckedAt: time.Now().UTC().Format(time.RFC3339), Findings: []avFinding{}, Files: []avFile{}, Limitations: []string{"Static rules only; targets are never executed. Unknown threats can evade detection; heuristic false positives are possible.", "Native adapted port, not the Python reference runtime. PE/JAR/PDF/script/name rules and signature layer are bounded.", "Text and script capability rules are contextual: bare keywords, comments, source string/definition tables and ordinary URLs do not score; strong command combinations (encoded/hidden interpreters, download-and-execute chains, persistence with remote execution) or a script download command with a URL do. This is bounded static heuristic analysis, not a commercial antivirus or sandbox.", "Byte rules stream over all bytes with bounded memory; nested archives over 16 MiB and non-FAW/ZIP containers are not unpacked and mark the scan incomplete; PE structure is parsed from the first 16 MiB only. Nested FAW/ZIP up to depth 3 and 1 GiB decoded total.", "No cloud, sandbox, commercial reputation or signature update service. Default database contains EICAR only.", "Entropy/packer scoring and Minecraft manifest/allowlist reputation from the reference are not ported."}}
 	if e := a.loadSignatures(avBuiltinDB); e != nil {
 		a.incomplete("BUILTIN_SIGNATURE_ERROR", "[signature-db]", e.Error())
 	}
@@ -780,7 +780,7 @@ var avPE = map[string]bool{".exe": true, ".dll": true, ".scr": true, ".sys": tru
 var avArchiveExt = map[string]bool{".faw": true, ".zip": true, ".jar": true, ".apk": true, ".xpi": true, ".docx": true, ".xlsx": true, ".pptx": true, ".docm": true, ".xlsm": true, ".pptm": true, ".rar": true, ".7z": true, ".tar": true, ".gz": true, ".bz2": true, ".xz": true, ".tgz": true}
 var avDisguise = regexp.MustCompile(`(?i)\.(txt|pdf|jpg|png|doc|mp3)\.(exe|scr|bat|cmd|js|vbs|dll)$`)
 var avLongB64 = regexp.MustCompile(`[A-Za-z0-9+/]{160,}={0,2}`)
-var avURL = regexp.MustCompile(`(?i)https?://([a-z0-9.-]+)`)
+var avURL = regexp.MustCompile(`(?i)https?://(\[[0-9a-f:.]+\]|[a-z0-9.-]+)`)
 
 func avHits(b []byte, terms []string) []string {
 	var hits []string
@@ -869,15 +869,21 @@ func (a *avRun) analyze(name string, b []byte, full bool, depth int, s *avStream
 	if ex, ok := expected[kind]; ok && ext != "" && !ex[ext] {
 		a.add("medium", "FORMAT_EXTENSION_MISMATCH", name, tr("Расширение ")+ext+tr(", обнаружен формат ")+kind, "review", 18)
 	}
-	if avScripts[ext] {
-		var hits []string
-		if s != nil {
-			hits = s.scriptHits()
-		}
-		if len(hits) > 0 {
-			a.add("high", "SCRIPT_CAPABILITY", name, strings.Join(hits, ", "), "malware", 45)
-		} else {
-			a.add("medium", "SCRIPT_FILE", name, tr("Скрипт требует ручной проверки"), "review", 12)
+	// Script capability is contextual: a script is malware-blocked only for a
+	// command-shaped combination (encoded/hidden PowerShell, download-and-run,
+	// persistence with remote execution, a download command with a URL, ...).
+	// A script file is not suspicious merely because of its extension, and a
+	// bare keyword or URL in code/comments is not a capability signal. A long
+	// base64 literal without an execution combination is review-only.
+	if avScripts[ext] && s != nil {
+		detail := strings.Join(s.evHits, ", ")
+		if s.evStrong && detail != "" {
+			if s.scrB64 {
+				detail += ", long_base64"
+			}
+			a.add("high", "SCRIPT_CAPABILITY", name, detail, "malware", 45)
+		} else if s.scrB64 {
+			a.add("medium", "SCRIPT_CAPABILITY", name, "long_base64", "review", 15)
 		}
 	}
 	switch kind {
@@ -913,9 +919,13 @@ func (a *avRun) analyze(name string, b []byte, full bool, depth int, s *avStream
 			}
 		}
 	case "text":
+		// Contextual high-risk text: only a strong command combination (not a
+		// bare keyword, comment, definition table or quoted example) scores as
+		// malware. Scripts get their capability verdict above and share URL
+		// handling here.
 		if s != nil {
-			if h := s.hitList(avHighBytes, s.highHit); len(h) > 0 {
-				a.add("high", "HIGH_RISK_TEXT", name, strings.Join(h, ", "), "malware", 45)
+			if !avScripts[ext] && s.evStrong {
+				a.add("high", "HIGH_RISK_TEXT", name, strings.Join(s.evHits, ", "), "malware", 45)
 			}
 			a.urlSignalHosts(name, s.urlHosts, "UNEXPECTED_URL")
 		}
@@ -953,14 +963,15 @@ func (a *avRun) analyze(name string, b []byte, full bool, depth int, s *avStream
 		a.incomplete("NESTED_CONTAINER_NOT_SCANNED", name, tr("TAR-контейнер не декодирован"))
 	}
 }
+
+// urlSignalHosts reports only structurally suspicious hosts (IP literal,
+// numeric host, punycode, .onion/.i2p, generic shortener). Ordinary
+// documentation and infrastructure links (github.com, example.org,
+// apache.org, json-schema.org, ...) are not review signals by themselves;
+// URLs still participate in the contextual command combinations above.
 func (a *avRun) urlSignalHosts(name string, hosts []string, rule string) {
-	allowed := []string{"minecraft.net", "mojang.com", "amazonaws.com", "lwjgl.org", "amd.com", "nvidia.com"}
 	for _, host := range hosts {
-		ok := false
-		for _, h := range allowed {
-			ok = ok || host == h || strings.HasSuffix(host, "."+h)
-		}
-		if !ok {
+		if avURLSuspicious(host) {
 			a.add("medium", rule, name, host, "review", 12)
 		}
 	}
@@ -1002,7 +1013,7 @@ func scanSecurity(ctx context.Context, p string, progress report) avResult {
 		a.result.ContainerFormat = "faw"
 		a.result.FormatVersion = version
 	} else {
-		a.result.ContainerFormat = "zip"
+		a.result.ContainerFormat = archiveFormatName(p)
 	}
 	if selectedName(ctx) != "" {
 		a.result.ScanScope = "selected_entry"
@@ -1064,7 +1075,7 @@ func secureUnpack(ctx context.Context, p, dest string, progress report) (avResul
 		a.result.ContainerFormat = "faw"
 		a.result.FormatVersion = v
 	} else {
-		a.result.ContainerFormat = "zip"
+		a.result.ContainerFormat = archiveFormatName(p)
 	}
 	h, n, e := hashArchive(ctx, p)
 	a.result.ArchiveSHA256 = h

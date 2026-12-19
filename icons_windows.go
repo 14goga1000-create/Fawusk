@@ -139,7 +139,7 @@ func drawFileRow(lp uintptr) uintptr {
 	textColor := uint32(0x002B2C2C)
 	selectedState, _, _ := send.Call(controls[idFiles], 0x102c, uintptr(a.Item), 2)
 	if selectedState&2 != 0 {
-		bgColor = 0x00FCEBDD
+		bgColor = 0x00FEEADB // #DBEAFE soft accent tint
 	}
 	paintBox(a.DC, a.Bounds.Left, a.Bounds.Top, a.Bounds.Right-a.Bounds.Left, a.Bounds.Bottom-a.Bounds.Top, bgColor)
 	if int(a.Item) >= len(rows) {

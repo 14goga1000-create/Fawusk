@@ -109,6 +109,7 @@ func showSettings() {
 	if hwnd == 0 {
 		return
 	}
+	applyWindowChrome(hwnd)
 	enable.Call(mainWindow, 0)
 	defer func() { enable.Call(mainWindow, 1); proc(user, "SetForegroundWindow").Call(mainWindow) }()
 	proc(user, "ShowWindow").Call(hwnd, 5)

@@ -174,17 +174,20 @@ func archiveVersion(p string) (int, error) {
 	}
 	defer f.Close()
 	var h [10]byte
-	_, e = f.ReadAt(h[:], 0)
-	if e == nil && equalBytes(h[:8], fawMagic[:]) {
+	n, e := io.ReadFull(f, h[:])
+	if n >= 10 && equalBytes(h[:8], fawMagic[:]) {
 		return int(binary.LittleEndian.Uint16(h[8:10])), nil
 	}
-	if strings.EqualFold(filepath.Ext(p), ".faw") {
+	ext := strings.ToLower(filepath.Ext(p))
+	if ext == ".faw" {
 		return 0, errors.New(tr("Файл .faw не имеет корректной сигнатуры"))
 	}
-	if strings.EqualFold(filepath.Ext(p), ".zip") {
-		return -1, nil
+	head := make([]byte, 512)
+	n, re := f.ReadAt(head, 0)
+	if re != nil && re != io.EOF {
+		return 0, re
 	}
-	return 0, nil
+	return detectExternalKind(f, head[:n], ext), nil
 }
 func scanArchive(ctx context.Context, p string, progress report) ([]archiveEntry, error) {
 	version, e := archiveVersion(p)
@@ -193,19 +196,26 @@ func scanArchive(ctx context.Context, p string, progress report) ([]archiveEntry
 	}
 	var result []archiveEntry
 	visit := func(a archiveEntry) { result = append(result, a) }
-	switch version {
-	case -1:
+	switch {
+	case version == archiveZIP:
 		return scanZipCatalogue(ctx, p, progress)
-	case 1:
-		e = walkLegacy(ctx, p, "", progress, visit)
-	case 2:
-		e = walkFAW2(ctx, p, "", progress, visit)
-	case 3:
-		if indexed(p) {
-			e = walkIndexed(ctx, p, "", progress, visit)
-		} else {
-			e = walkFAW3(ctx, p, "", progress, visit)
+	case version > 0:
+		switch version {
+		case 1:
+			e = walkLegacy(ctx, p, "", progress, visit)
+		case 2:
+			e = walkFAW2(ctx, p, "", progress, visit)
+		case 3:
+			if indexed(p) {
+				e = walkIndexed(ctx, p, "", progress, visit)
+			} else {
+				e = walkFAW3(ctx, p, "", progress, visit)
+			}
+		default:
+			e = errors.New(tr("Неподдерживаемая версия архива"))
 		}
+	case supportedExternal(version):
+		return scanExternalCatalogue(ctx, p, version, progress)
 	default:
 		e = errors.New(tr("Неподдерживаемая версия архива"))
 	}

@@ -79,7 +79,11 @@ func (a *avRun) scanNestedZIP(name string, b []byte, depth int) {
 		}
 		rel := name + "!/" + m.Name
 		ext := strings.ToLower(extensionOf(m.Name))
-		if avPE[ext] || avScripts[ext] {
+		// Only native executables are scored by extension inside a nested
+		// ZIP. Script members are analysed by the contextual capability rules
+		// above; flagging .sh/.js/.ps1 by extension alone made any nested
+		// source archive look malicious.
+		if avPE[ext] {
 			a.add("high", "NESTED_EXECUTABLE", rel, tr("Приложение/скрипт во вложенном ZIP"), "malware", 40)
 		}
 		low := strings.ToLower(m.Name)

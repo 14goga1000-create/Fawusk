@@ -37,7 +37,7 @@ var mainWindow uintptr
 var controls = map[int]uintptr{}
 var busy bool
 var cancelWork context.CancelFunc
-var font, headingFont, smallFont uintptr
+var font, headingFont, smallFont, buttonFont uintptr
 var scale = 1.0
 var instance uintptr
 var bg, white uintptr
@@ -164,7 +164,7 @@ func control(id int, class, caption string, style uintptr) uintptr {
 	return h
 }
 func label(id int, s string) uintptr  { return control(id, "STATIC", s, 0) }
-func button(id int, s string) uintptr { return control(id, "BUTTON", s, 0x10000) }
+func button(id int, s string) uintptr { return control(id, "BUTTON", s, 0x10000|0x0B) } // BS_OWNERDRAW
 
 const (
 	idMore      = 123
@@ -173,6 +173,7 @@ const (
 	idPath      = 126
 	idUp        = 127
 	idExternal  = 128
+	idLogo      = 133
 )
 
 var currentPath, currentKind, archivePrefix string
@@ -221,7 +222,8 @@ func layout() {
 	}
 	m := 28
 	full := w - 2*m
-	move(idTitle, m, 20, full-280, 42)
+	move(idLogo, m, 23, 42, 42)
+	move(idTitle, m+54, 20, full-280-54, 42)
 	move(idLanguage, w-m-260, 28, 80, 130)
 	move(idSubtitle, w-m-162, 30, 162, 28)
 	move(idFileLabel, m, 87, full-222, 26)
@@ -254,8 +256,8 @@ func layout() {
 	move(idPack, w-m-148, y-8, 148, 44)
 	move(idUnpack, w-m-148, y-8, 148, 44)
 	move(idCancel, w-m-148, y-8, 148, 44)
-	move(idProgress, m, h-70, full, 6)
-	move(idStatus, m, h-50, full, 38)
+	move(idProgress, m, h-73, full, 8)
+	move(idStatus, m, h-52, full, 38)
 }
 func chooseFormat() string {
 	r, _, _ := send.Call(controls[idFormat], 0x147, 0, 0)
@@ -664,7 +666,7 @@ func popup(id int, opening bool) {
 	action, _, _ := proc(user, "TrackPopupMenu").Call(menu, 0x102, uintptr(r.Left), uintptr(r.Bottom), 0, mainWindow, 0)
 	switch action {
 	case 1001:
-		p := fileDialog(false, false, tr("Все файлы|*.*|Архивы FAW и ZIP|*.faw;*.zip||"), tr("Открыть файл или архив"), "", "")
+		p := fileDialog(false, false, tr("Все файлы|*.*|Архивы (FAW, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ, ZST)|*.faw;*.zip;*.rar;*.7z;*.iso;*.tar;*.gz;*.tgz;*.bz2;*.tbz2;*.xz;*.txz;*.zst;*.tzst||"), tr("Открыть файл или архив"), "", "")
 		if len(p) > 0 {
 			openPath(p[0])
 		}
@@ -693,7 +695,7 @@ func popup(id int, opening bool) {
 	case 1014:
 		showSettings()
 	case 1009:
-		message("Fawusk "+appVersion, "Fawusk "+appVersion+tr("\n\nОдин путь на окно.\nFAW 3: индексированные solid-группы, SHA-256.\nFAW 2: отдельное сжатие файлов.\nЧтение FAW 1/2/3 и ZIP.\n\nПроект развивается как конкурент WinRAR и 7-Zip.\nЭто альфа, превосходство пока не доказано.\nRAR, 7z и шифрование не реализованы."), 0x40)
+		message("Fawusk "+appVersion, "Fawusk "+appVersion+tr("\n\nОдин путь на окно.\nFAW 3: индексированные solid-группы, SHA-256.\nFAW 2: отдельное сжатие файлов.\nЧтение: FAW 1/2/3, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ, ZST.\n\nПроект развивается как конкурент WinRAR и 7-Zip.\nЭто альфа, превосходство пока не доказано.\nСоздание: FAW и ZIP. RAR, 7z, ISO и TAR читаются нативно, без WinRAR и 7-Zip.\nШифрование архивов не реализовано."), 0x40)
 	}
 }
 func pathProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
@@ -709,20 +711,27 @@ func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 	case 0x4e:
 		return tableNotification(lparam)
 	case 0x2b:
-		return drawFileRow(lparam)
+		return drawItemProc(lparam)
+	case 0xf:
+		drawMainBackground(hwnd)
+		return 0
 	case 0x2c:
 		var a measureItem
 		kernel.NewProc("RtlMoveMemory").Call(uintptr(unsafe.Pointer(&a)), lparam, unsafe.Sizeof(a))
 		if int(a.ID) == idFiles {
-			a.Height = uint32(scaled(32))
+			a.Height = uint32(scaled(34))
 			kernel.NewProc("RtlMoveMemory").Call(lparam, uintptr(unsafe.Pointer(&a)), unsafe.Sizeof(a))
 			return 1
 		}
 	case 1:
 		mainWindow = hwnd
+		applyWindowChrome(hwnd)
 		font, _, _ = proc(gdi, "CreateFontW").Call(uintptr(-scaled(16)), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, ptr(u("Segoe UI")))
-		headingFont, _, _ = proc(gdi, "CreateFontW").Call(uintptr(-scaled(30)), 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 5, 0, ptr(u("Segoe UI")))
+		headingFont, _, _ = proc(gdi, "CreateFontW").Call(uintptr(-scaled(31)), 0, 0, 0, 700, 0, 0, 0, 1, 0, 0, 5, 0, ptr(u("Segoe UI")))
 		smallFont, _, _ = proc(gdi, "CreateFontW").Call(uintptr(-scaled(14)), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, ptr(u("Segoe UI")))
+		buttonFont, _, _ = proc(gdi, "CreateFontW").Call(uintptr(-scaled(15)), 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 5, 0, ptr(u("Segoe UI")))
+		white, _, _ = proc(gdi, "CreateSolidBrush").Call(0x00FFFFFF)
+		control(idLogo, "STATIC", " ", 0x0D) // SS_OWNERDRAW: vector logo painted in drawLogo
 		label(idTitle, "Fawusk")
 		control(idLanguage, "COMBOBOX", "", 0x3|0x10000|0x00200000)
 		for _, s := range []string{"RU", "EN"} {
@@ -763,11 +772,13 @@ func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 			send.Call(controls[idLevel], 0x143, 0, ptr(u(s)))
 		}
 		send.Call(controls[idLevel], 0x14e, 0, 0)
-		control(idPack, "BUTTON", tr("Упаковать"), 0x10000|1)
+		control(idPack, "BUTTON", tr("Упаковать"), 0x10000|0x0B)
 		button(idUnpack, tr("Распаковать…"))
 		button(idCancel, tr("Отмена"))
 		control(idProgress, "msctls_progress32", "", 1)
 		send.Call(controls[idProgress], 0x406, 0, 100)
+		send.Call(controls[idProgress], 0x409, 0, 0x00DE8327)  // PBM_SETBARCOLOR: accent blue
+		send.Call(controls[idProgress], 0x2001, 0, 0x00F2EAE3) // PBM_SETBKCOLOR: light track
 		label(idStatus, tr("Откройте один путь · дополнительные окна доступны в меню «…»"))
 		send.Call(controls[idStatus], 0x30, smallFont, 1)
 		proc(shell, "DragAcceptFiles").Call(hwnd, 1)
@@ -776,6 +787,7 @@ func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 		return 0
 	case 5:
 		layout()
+		proc(user, "InvalidateRect").Call(hwnd, 0, 0)
 		return 0
 	case 0x24:
 		minimum := point{scaled(700), scaled(670)}
@@ -945,11 +957,18 @@ func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 			return securityStatic(wparam)
 		}
 		proc(gdi, "SetBkMode").Call(wparam, 1)
-		color := uintptr(0x002b2c2c)
-		if lparam == controls[idSubtitle] || lparam == controls[idStatus] || lparam == controls[idEmptyHint] {
-			color = 0x00645f5a
+		color := uintptr(0x00392C20)
+		if lparam == controls[idSubtitle] || lparam == controls[idStatus] || lparam == controls[idEmptyHint] || lparam == controls[idFormatLabel] || lparam == controls[idLevelLabel] {
+			color = 0x00000000 | 0x006A7683
 		}
 		proc(gdi, "SetTextColor").Call(wparam, color)
+		return bg
+	case 0x133:
+		proc(gdi, "SetBkMode").Call(wparam, 1)
+		proc(gdi, "SetTextColor").Call(wparam, 0x00392C20)
+		if white != 0 {
+			return white
+		}
 		return bg
 	case 0x10:
 		if busy {
@@ -964,8 +983,11 @@ func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 		if tableImages != 0 {
 			proc(common, "ImageList_Destroy").Call(tableImages)
 		}
-		for _, f := range []uintptr{font, headingFont, smallFont} {
+		for _, f := range []uintptr{font, headingFont, smallFont, buttonFont} {
 			proc(gdi, "DeleteObject").Call(f)
+		}
+		if white != 0 {
+			proc(gdi, "DeleteObject").Call(white)
 		}
 		proc(user, "PostQuitMessage").Call(0)
 		return 0
@@ -1016,7 +1038,7 @@ func main() {
 		message("Fawusk", fmt.Sprint(e), 0x10)
 		return
 	}
-	mainWindow, _, e = createWindow.Call(0, ptr(cl.Class), ptr(u("Fawusk "+appVersion)), 0x00CF0000, 0x80000000, 0x80000000, uintptr(scaled(800)), uintptr(scaled(750)), 0, 0, instance, 0)
+	mainWindow, _, e = createWindow.Call(0, ptr(cl.Class), ptr(u("Fawusk "+appVersion)), 0x00CF0000|0x02000000, 0x80000000, 0x80000000, uintptr(scaled(800)), uintptr(scaled(750)), 0, 0, instance, 0)
 	if mainWindow == 0 {
 		message("Fawusk", fmt.Sprint(e), 0x10)
 		return
