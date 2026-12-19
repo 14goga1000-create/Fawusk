@@ -1,10 +1,18 @@
-# Fawusk — alpha 0.10
+# Fawusk — alpha 0.11
 
-**A minimal local Windows archiver being developed as a competitor to WinRAR and 7-Zip.** Early alpha; no demonstrated speed/compression/security superiority. Test on copies of important files.
+**A minimal local Windows/Linux archiver being developed as a competitor to WinRAR and 7-Zip.** Early alpha; no demonstrated speed/compression/security superiority. Test on copies of important files.
 
 ## English
 
-### New in alpha 0.10 — native RAR/7z/ISO/TAR readers, CustomAV false-positive hardening (#3), refreshed interface
+### New in alpha 0.11 — Windows installer, Fawusk for Linux (local web interface), Linux installer
+- **Four release files**: `Fawusk-alpha-0.11.exe` (Windows portable), `Fawusk-alpha-0.11-setup.exe` (Windows installer), `Fawusk-alpha-0.11-linux-x64.tar.gz` (Linux portable) and `Fawusk-alpha-0.11-linux-x64-installer.run` (Linux installer), plus `SHA256SUMS.txt`. The FAW/ZIP/RAR/7z/ISO/TAR core and CustomAV are unchanged; ordinary JSON report export is still unencrypted by default.
+- **Windows installer** (NSIS 3, Modern UI 2, Russian/English): per-user installation to `%LOCALAPPDATA%\Programs\Fawusk` without administrator rights, branded welcome/header artwork, Start menu folder, optional desktop shortcut, optional `.faw` "Open with" registration (does not change the default application), uninstall entry in Settings → Apps with estimated size, and an uninstaller that removes shortcuts, files and registry entries. Installed executable is `Fawusk.exe`. Silent install/uninstall (`/S`) supported.
+- **Fawusk for Linux**: the same native Go core (FAW/ZIP/RAR/7z/ISO/TAR/gzip/bzip2/xz/zstd readers, extraction, selective extraction, CustomAV) compiled as a static pure-Go x86_64 binary (no CGO, no GTK/Qt/Electron). Its interface is a **local web application** embedded into the binary and served on `127.0.0.1` with a random per-launch token; `fawusk` opens it in the default browser (`--no-browser`, `--port N`, `--help`). The page offers: built-in file/folder browser, archive listing with nested folders, CustomAV status card and full report with JSON download, packing into FAW 3/2/1 or ZIP with compression levels and an explicit skip-scan checkbox, full and selective extraction into a new folder, safe in-browser preview of permitted media/text/PDF entries, RU/EN, CPU/memory settings and Quit. `--scan-customav` and `--decrypt-report` work unchanged on Linux.
+- **Linux installer**: self-extracting POSIX `sh` installer with colored bilingual (RU/EN) output: per-user install into `~/.local/opt/fawusk`, `~/.local/bin/fawusk` command, application menu entry (`fawusk.desktop`), icon and an uninstaller; options `--system` (root, `/opt/fawusk`), `--prefix DIR`, `--yes`, `--uninstall`, `--no-color`. The portable `tar.gz` contains `fawusk`, `fawusk.desktop`, `fawusk.png` and `README.txt`.
+- **Verification**: unit tests cover the local UI server (token auth, listing, pack, full/selective unpack, preview policy, blocked EICAR archive, settings); the embedded interface was additionally exercised in a real Chromium browser (open folder/archive, CustomAV clear card, unpack, report modal). The Windows installer/uninstaller were tested silently (`/S`) for files, shortcuts, registry keys and cleanup, and the wizard was checked visually. The Linux binary is cross-compiled; a manual run on a real Linux desktop distribution has not been performed in this alpha — see [docs/LINUX.md](docs/LINUX.md).
+- **Retained from alpha 0.10** — native RAR/7z/ISO/TAR readers, CustomAV false-positive hardening (#3) and the refreshed Windows interface (details below).
+
+### Retained from alpha 0.10 — native RAR/7z/ISO/TAR readers, CustomAV false-positive hardening (#3), refreshed interface
 
 - **External archives are opened natively inside Fawusk** — no WinRAR, 7-Zip, UnRAR, `tar` or other external program is started or required:
   - **RAR** 1.5–4.x and RAR 5.x (stored and compressed entries, solid archives, multi-volume `.partN.rar` / `.partNN.rar` series).
@@ -64,7 +72,9 @@ Archive Size is the **original/uncompressed file size**, not its individual comp
 The filesystem summary adds known **regular-file sizes directly in the current folder**; it does not recursively scan folders or include directory-allocation bytes. Files and folders are counted separately. Archive data totals add regular-file bytes, not empty-directory metadata. Empty-folder records necessarily occupy some bytes in the archive format: excluding them from payload totals is not a claim of zero archive overhead.
 
 ### Download and use
-Windows 10/11 **x64**. Download `Fawusk-alpha-0.10.exe` from Releases and run it. No installer, .NET/Mono or administrator rights. EXE is unsigned: check its SHA-256 and source; do not disable antivirus globally.
+Windows 10/11 **x64** or Linux **x86_64**. Release files: `Fawusk-alpha-0.11.exe` (portable Windows), `Fawusk-alpha-0.11-setup.exe` (Windows installer), `Fawusk-alpha-0.11-linux-x64.tar.gz` (portable Linux), `Fawusk-alpha-0.11-linux-x64-installer.run` (Linux installer) and `SHA256SUMS.txt`. No installer, .NET/Mono, Python or administrator rights are required for the portable builds. EXE and binary are unsigned: check SHA-256 and source; do not disable antivirus globally. Linux details: [docs/LINUX.md](docs/LINUX.md).
+
+On Windows, install with the setup (per-user, Start menu/desktop shortcuts, uninstaller) or just run the portable EXE. On Linux, run the `.run` installer (per-user by default, `--system` for all users) or extract the `tar.gz` and start `./fawusk`; the browser opens the local interface.
 
 Use **Открыть…** or drag/drop one path. Additional paths open separate windows. Double-click folders to navigate. Choose FAW 3 Recommended / FAW 2 Classic / FAW 1 Compatibility / ZIP and Fast / Good / Maximum, then **Упаковать**. Open an archive (FAW, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ, ZST) and select **Распаковать…** to create a new directory. Source files and existing output files are not overwritten. Ordinary single files retain their path-only view and open through the Windows association.
 
@@ -88,12 +98,13 @@ Go 1.25+; release built with Go 1.27.5. Initial dependency/resource-tool downloa
 go test ./...
 go test -race ./...    # supported host with C toolchain
 go vet ./...
-sh build.sh            # cross-build Windows x64 EXE
+sh build.sh            # Windows exe + Linux portable/installer + SHA256SUMS.txt (needs python3)
+python3 installer/build_linux.py   # Linux artifacts only
 ```
-Windows:
+Windows (the NSIS setup is built when `makensis.exe` is in `PATH` or `-NsisDir` is passed; the Linux artifacts are built by `python installer/build_linux.py`):
 ```powershell
-.\build.ps1
-$env:FAWUSK_GUI_EXE = (Resolve-Path .\dist\Fawusk-alpha-0.10.exe).Path
+.\build.ps1 -NsisDir C:\tools\nsis-3.10
+$env:FAWUSK_GUI_EXE = (Resolve-Path .\dist\Fawusk-alpha-0.11.exe).Path
 go test -v ./...
 ```
 
@@ -105,9 +116,17 @@ MIT source; [third-party licences](THIRD_PARTY_NOTICES.md). [Indexed FAW 3 speci
 
 ## Русский
 
-**Fawusk — минималистичный архиватор для Windows, который мы развиваем как конкурента WinRAR и 7-Zip.** Пока это альфа; превосходство не заявляем.
+**Fawusk — минималистичный архиватор для Windows и Linux, который мы развиваем как конкурента WinRAR и 7-Zip.** Пока это альфа; превосходство не заявляем.
 
-### Новое в alpha 0.10 — нативные RAR/7z/ISO/TAR, меньше ложных срабатываний CustomAV (#3), обновлённый интерфейс
+### Новое в alpha 0.11 — установщик Windows, Fawusk для Linux (локальный веб-интерфейс), установщик Linux
+- **Четыре файла в релизе**: `Fawusk-alpha-0.11.exe` (Windows portable), `Fawusk-alpha-0.11-setup.exe` (установщик Windows), `Fawusk-alpha-0.11-linux-x64.tar.gz` (Linux portable) и `Fawusk-alpha-0.11-linux-x64-installer.run` (установщик Linux), плюс `SHA256SUMS.txt`. Ядро FAW/ZIP/RAR/7z/ISO/TAR и CustomAV не менялись; обычный JSON-экспорт отчётов по умолчанию остаётся незашифрованным.
+- **Установщик Windows** (NSIS 3, Modern UI 2, русский/английский): установка для текущего пользователя в `%LOCALAPPDATA%\Programs\Fawusk` без прав администратора, фирменная графика приветствия и шапки, папка в меню «Пуск», необязательный ярлык на рабочем столе, необязательная регистрация `.faw` в «Открыть с помощью» (приложение по умолчанию не меняется), запись удаления в «Параметры → Приложения» с оценкой размера и средство удаления, убирающее ярлыки, файлы и записи реестра. Установленный файл — `Fawusk.exe`. Поддерживается тихая установка/удаление (`/S`).
+- **Fawusk для Linux**: то же нативное ядро на Go (ридеры FAW/ZIP/RAR/7z/ISO/TAR/gzip/bzip2/xz/zstd, распаковка, выборочная распаковка, CustomAV), собранное как статический pure-Go бинарник x86_64 (без CGO, GTK/Qt/Electron не нужны). Интерфейс — **локальное веб-приложение**, встроенное в бинарник и доступное только на `127.0.0.1` со случайным токеном на запуск; `fawusk` открывает его в браузере по умолчанию (`--no-browser`, `--port N`, `--help`). В интерфейсе: встроенный обзор файлов/папок, список архива с вложенными папками, карточка статуса CustomAV и полный отчёт со скачиванием JSON, упаковка в FAW 3/2/1 или ZIP с уровнями сжатия и явным флажком пропуска проверки, полная и выборочная распаковка в новую папку, безопасный просмотр разрешённых медиа/текста/PDF прямо в браузере, RU/EN, настройки CPU/памяти и «Выход». `--scan-customav` и `--decrypt-report` работают на Linux без изменений.
+- **Установщик Linux**: самораспаковывающийся POSIX `sh` с цветным двуязычным выводом (RU/EN): установка для пользователя в `~/.local/opt/fawusk`, команда `~/.local/bin/fawusk`, пункт меню (`fawusk.desktop`), значок и средство удаления; опции `--system` (root, `/opt/fawusk`), `--prefix DIR`, `--yes`, `--uninstall`, `--no-color`. Портативный `tar.gz` содержит `fawusk`, `fawusk.desktop`, `fawusk.png` и `README.txt`.
+- **Проверка**: юнит-тесты покрывают локальный UI-сервер (токен, листинг, упаковка, полная/выборочная распаковка, политика просмотра, заблокированный архив с EICAR, настройки); встроенный интерфейс дополнительно проверен в реальном Chromium (открытие папки/архива, зелёная карточка CustomAV, распаковка, окно отчёта). Установщик/удалятор Windows проверены тихо (`/S`) — файлы, ярлыки, реестр, очистка, — а мастер просмотрен визуально. Linux-бинарник собран кросс-компиляцией; ручной запуск на реальном Linux-дистрибутиве в этой альфе не выполнялся — см. [docs/LINUX.md](docs/LINUX.md).
+- **Сохранено из alpha 0.10** — нативные RAR/7z/ISO/TAR, меньше ложных срабатываний CustomAV (#3) и обновлённый интерфейс Windows (подробности ниже).
+
+### Сохранено из alpha 0.10 — нативные RAR/7z/ISO/TAR, меньше ложных срабатываний CustomAV (#3), обновлённый интерфейс
 
 - **Внешние архивы открываются нативно внутри Fawusk** — WinRAR, 7-Zip, UnRAR, `tar` и другие внешние программы не запускаются и не нужны:
   - **RAR** 1.5–4.x и RAR 5.x (без сжатия и со сжатием, solid-архивы, многотомные серии `.partN.rar` / `.partNN.rar`).
@@ -163,7 +182,7 @@ MIT source; [third-party licences](THIRD_PARTY_NOTICES.md). [Indexed FAW 3 speci
 Проверка декодирует данные и добавляет время открытия/упаковки. Это не Defender, не песочница и не средство гарантированного выявления неизвестных вирусов. Оригиналы не удаляются, файлы никуда не отправляются и сканером не запускаются.
 
 ### Запуск
-Windows 10/11 x64. EXE без установки, .NET/Mono, Python и администратора; не подписан — сверяйте SHA-256. «Открыть…» → дождаться CustomAV → просмотреть отчёт → распаковать в новую папку. Источники и существующие назначения не перезаписываются. Просмотр разрешённых документов/медиа использует выбранное извлечение в свой Temp и установленное приложение Windows, которое не изолируется.
+Windows 10/11 x64 или Linux x86_64. Файлы релиза: `Fawusk-alpha-0.11.exe` (Windows portable), `Fawusk-alpha-0.11-setup.exe` (установщик Windows), `Fawusk-alpha-0.11-linux-x64.tar.gz` (Linux portable), `Fawusk-alpha-0.11-linux-x64-installer.run` (установщик Linux) и `SHA256SUMS.txt`. Портативным сборкам не нужны установка, .NET/Mono, Python и администратор; ничего не подписано — сверяйте SHA-256. «Открыть…» → дождаться CustomAV → просмотреть отчёт → распаковать в новую папку. Источники и существующие назначения не перезаписываются. Просмотр разрешённых документов/медиа на Windows использует выбранное извлечение в свой Temp и установленное приложение Windows, которое не изолируется; на Linux — только передаёт проверенный файл браузеру. Подробности по Linux: `docs/LINUX.md`.
 
 Размер в архиве — исходные байты файла; для папок/неизвестных значений «—» (в том числе для одиночного сжатого потока `.gz`/`.bz2`/`.xz`/`.zst` до распаковки). Даты — локальное время компьютера. Пустые файлы и папки сохраняются; папки не добавляются к сумме файловых данных. Читаются FAW 1/2/3, ZIP (Store/Deflate/BZip2/Zstandard, ZIP64), RAR 1.5–5.x, 7z, ISO 9660 (Joliet/Rock Ridge), TAR, gzip/bzip2/xz/zstd. Создаются только FAW и ZIP; шифрование архивов и создание RAR/7z/ISO не реализованы; архивы с паролем отклоняются. Подробности: `docs/ARCHIVE_FORMATS.md`.
 
@@ -176,6 +195,6 @@ MIT includes warranty/liability disclaimers, not universal legal immunity. Custo
 MIT содержит отказ от гарантий, но не даёт безусловного юридического иммунитета. CustomAV Faw Edition включён по переданной лицензии MIT (Copyright 2026 CustomAV Project). Полный текст и NOTICE сохранены в docs/licenses/ и reference/customav_faw_edition/; см. THIRD_PARTY_NOTICES.md.
 
 ## Source-only distribution / Архив только исходников
-This archive contains code, tests, build resources, licences and text documentation only. No EXE, compiled resources, release cover/screenshots, PDF, logs or demo archives. Original independent ZIP/RAR/7z fixture bytes are preserved as Base64 test source literals in `archive_fixtures_test.go`/`external_fixtures_test.go` and materialised only in test-owned temporary directories. winres/icon*.png are required build assets, not release artwork.
+This archive contains code, tests, build resources (including the NSIS installer script/artwork and Linux packaging scripts), licences and text documentation only. No EXE, compiled resources, release cover/screenshots, PDF, logs or demo archives. Original independent ZIP/RAR/7z fixture bytes are preserved as Base64 test source literals in `archive_fixtures_test.go`/`external_fixtures_test.go` and materialised only in test-owned temporary directories. winres/icon*.png and installer/windows/*.bmp/*.ico are required build assets, not release artwork.
 
-В архиве только код, тесты, ресурсы сборки, лицензии и текстовая документация. EXE, скомпилированные ресурсы, обложки, скриншоты, PDF, логи и демонстрационные архивы исключены. Тестовые ZIP/RAR/7z хранятся как строковые данные в исходниках тестов; иконки winres нужны для сборки приложения.
+В архиве только код, тесты, ресурсы сборки (включая скрипт/графику установщика NSIS и упаковочные скрипты Linux), лицензии и текстовая документация. EXE, скомпилированные ресурсы, обложки, скриншоты, PDF, логи и демонстрационные архивы исключены. Тестовые ZIP/RAR/7z хранятся как строковые данные в исходниках тестов; иконки winres и installer/windows/*.bmp/*.ico нужны для сборки приложения.

@@ -74,7 +74,7 @@ var englishText = map[string]string{
 	" · Двойной клик — открыть":                                                                      " · Double-click to open",
 	" · Двойной клик — просмотр":                                                                     " · Double-click to preview",
 	" не декодирован": " was not decoded",
-	"%s\n\nCustomAV Faw Edition · alpha 0.10\nSHA-256 архива: %s\nРазмер архива: %d байт\nПроверено записей файлов: %d\n\n": "%s\n\nCustomAV Faw Edition · alpha 0.10\nArchive SHA-256: %s\nArchive size: %d bytes\nFile entries checked: %d\n\n",
+	"%s\n\nCustomAV Faw Edition · alpha 0.11\nSHA-256 архива: %s\nРазмер архива: %d байт\nПроверено записей файлов: %d\n\n": "%s\n\nCustomAV Faw Edition · alpha 0.11\nArchive SHA-256: %s\nArchive size: %d bytes\nFile entries checked: %d\n\n",
 	", обнаружен формат ": ", detected format ",
 	". Продолжить?":       ". Continue?",
 	"0 КБ":                "0 KB",
@@ -454,4 +454,8 @@ var englishText = map[string]string{
 	"TAR-архив с нестандартными записями не поддерживается": "TAR archives with non-standard entries are not supported",
 	"Все файлы|*.*|Архивы (FAW, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ, ZST)|*.faw;*.zip;*.rar;*.7z;*.iso;*.tar;*.gz;*.tgz;*.bz2;*.tbz2;*.xz;*.txz;*.zst;*.tzst||": "All files|*.*|Archives (FAW, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ, ZST)|*.faw;*.zip;*.rar;*.7z;*.iso;*.tar;*.gz;*.tgz;*.bz2;*.tbz2;*.xz;*.txz;*.zst;*.tzst||",
 	"\n\nОдин путь на окно.\nFAW 3: индексированные solid-группы, SHA-256.\nFAW 2: отдельное сжатие файлов.\nЧтение: FAW 1/2/3, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ, ZST.\n\nПроект развивается как конкурент WinRAR и 7-Zip.\nЭто альфа, превосходство пока не доказано.\nСоздание: FAW и ZIP. RAR, 7z, ISO и TAR читаются нативно, без WinRAR и 7-Zip.\nШифрование архивов не реализовано.": "\n\nOne path per window.\nFAW 3: indexed solid groups, SHA-256.\nFAW 2: separate file compression.\nReads FAW 1/2/3, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ, ZST.\n\nDeveloped as a competitor to WinRAR and 7-Zip.\nEarly alpha; superiority is not established.\nCreation: FAW and ZIP. RAR, 7z, ISO and TAR are read natively, without WinRAR or 7-Zip.\nArchive encryption is not implemented.",
+	"Это не папка":                "This is not a folder",
+	"Выберите файл или папку":     "Choose a file or folder",
+	"Папка назначения недоступна": "Destination folder is unavailable",
+	"Файл не является архивом":    "File is not an archive",
 }

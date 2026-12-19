@@ -18,7 +18,7 @@ jobs:
           go-version: 'stable'
           cache: false
       - run: go test -v ./...
-  windows-build:
+  release-artifacts:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,13 +26,32 @@ jobs:
         with:
           go-version: 'stable'
           cache: false
-      - shell: pwsh
-        run: ./build.ps1
+      - name: Install NSIS 3 (Windows installer compiler)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://sourceforge.net/projects/nsis/files/NSIS%203/3.10/nsis-3.10.zip/download" -OutFile nsis.zip
+          Expand-Archive nsis.zip -DestinationPath .nsis
+      - name: Build Windows portable + installer
+        shell: pwsh
+        run: ./build.ps1 -NsisDir (Resolve-Path .nsis/nsis-3.10).Path
+      - name: Build Linux portable + installer (cross-compiled)
+        shell: pwsh
+        run: |
+          python installer/build_linux.py
+          python installer/update_sums.py dist
+      - name: Show artifacts and checksums
+        shell: pwsh
+        run: |
+          Get-ChildItem dist | Format-Table Name, Length
+          Get-Content dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Fawusk-alpha-0-10-windows-x64
+          name: Fawusk-alpha-0-11-windows-linux-x64
           path: |
-            dist/Fawusk-alpha-0.10.exe
+            dist/Fawusk-alpha-0.11.exe
+            dist/Fawusk-alpha-0.11-setup.exe
+            dist/Fawusk-alpha-0.11-linux-x64.tar.gz
+            dist/Fawusk-alpha-0.11-linux-x64-installer.run
             dist/SHA256SUMS.txt
             README.md
             LICENSE

@@ -1,0 +1,575 @@
+package main
+
+// Local web UI server shared by the Linux build and tests. The archiver core
+// (FAW/ZIP/RAR/7z/ISO/TAR readers, extraction sink, CustomAV) is the same
+// cross-platform Go code as on Windows; this file only exposes it to a
+// browser bound to 127.0.0.1 with a random per-launch token.
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+//go:embed linuxui/index.html linuxui/app.js linuxui/style.css
+var uiFiles embed.FS
+
+const uiMaxBody = 1 << 20
+
+type uiServer struct {
+	token  string
+	onQuit func()
+}
+
+func newUIServer() *uiServer {
+	var b [16]byte
+	if _, e := rand.Read(b[:]); e != nil {
+		// crypto/rand failure is fatal for token security; refuse to start.
+		panic("fawusk: cannot generate UI token: " + e.Error())
+	}
+	return &uiServer{token: hex.EncodeToString(b[:])}
+}
+
+type uiEntry struct {
+	Name      string `json:"name"`
+	Path      string `json:"path,omitempty"`
+	Dir       bool   `json:"dir"`
+	Size      uint64 `json:"size"`
+	SizeKnown bool   `json:"size_known"`
+	Modified  int64  `json:"modified"`
+	DateKnown bool   `json:"date_known"`
+	Kind      string `json:"kind"`
+}
+
+type uiListing struct {
+	Path    string    `json:"path"`
+	Parent  string    `json:"parent"`
+	Entries []uiEntry `json:"entries"`
+}
+
+func uiFSListing(p string) (uiListing, error) {
+	var out uiListing
+	if p == "" {
+		home, e := os.UserHomeDir()
+		if e != nil {
+			return out, e
+		}
+		p = home
+	}
+	abs, e := filepath.Abs(p)
+	if e != nil {
+		return out, e
+	}
+	st, e := os.Stat(abs)
+	if e != nil {
+		return out, e
+	}
+	if !st.IsDir() {
+		return out, errors.New(tr("Это не папка"))
+	}
+	list, e := os.ReadDir(abs)
+	if e != nil {
+		return out, e
+	}
+	if len(list) > maxFiles {
+		return out, fmt.Errorf(tr("Лимит отображения — %d элементов"), maxFiles)
+	}
+	out.Path = abs
+	if parent := filepath.Dir(abs); parent != abs {
+		out.Parent = parent
+	}
+	out.Entries = make([]uiEntry, 0, len(list))
+	for _, d := range list {
+		info, ie := d.Info()
+		if ie != nil {
+			continue
+		}
+		full := filepath.Join(abs, d.Name())
+		en := uiEntry{Name: d.Name(), Path: full, Dir: info.IsDir(), Kind: "file"}
+		if info.IsDir() {
+			en.Kind = "folder"
+		} else {
+			en.Kind = iconKind(archiveEntry{Name: d.Name()})
+			if info.Mode().IsRegular() && info.Size() >= 0 {
+				en.Size = uint64(info.Size())
+				en.SizeKnown = true
+			}
+		}
+		if !info.ModTime().IsZero() {
+			en.Modified = info.ModTime().Unix()
+			en.DateKnown = true
+		}
+		out.Entries = append(out.Entries, en)
+	}
+	sort.SliceStable(out.Entries, func(i, j int) bool {
+		a, b := out.Entries[i], out.Entries[j]
+		if a.Dir != b.Dir {
+			return a.Dir
+		}
+		return strings.ToLower(a.Name) < strings.ToLower(b.Name)
+	})
+	return out, nil
+}
+
+func uiArchiveEntries(entries []archiveEntry) []uiEntry {
+	out := make([]uiEntry, 0, len(entries))
+	for _, a := range entries {
+		en := uiEntry{Name: a.Name, Dir: a.Directory, Size: a.Size, SizeKnown: a.SizeKnown, Modified: a.Modified, DateKnown: a.DateKnown, Kind: iconKind(a)}
+		out = append(out, en)
+	}
+	return out
+}
+
+func writeUIJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func uiError(w http.ResponseWriter, code int, e error) {
+	writeUIJSON(w, code, map[string]any{"ok": false, "error": e.Error()})
+}
+
+func readUIBody(r *http.Request, v any) error {
+	defer r.Body.Close()
+	b, e := io.ReadAll(io.LimitReader(r.Body, uiMaxBody+1))
+	if e != nil {
+		return e
+	}
+	if len(b) > uiMaxBody {
+		return errors.New("request too large")
+	}
+	dec := json.NewDecoder(strings.NewReader(string(b)))
+	dec.DisallowUnknownFields()
+	if e = dec.Decode(v); e != nil {
+		return errors.New("invalid request")
+	}
+	return nil
+}
+
+func validFormat(f string) bool {
+	switch f {
+	case "faw3", "faw2", "faw1", "zip":
+		return true
+	}
+	return false
+}
+
+func validLevel(l int) bool { return l == 1 || l == 6 || l == 9 }
+
+// uiOwnerReport builds the limited-lines report object sent to the browser.
+type uiReport struct {
+	*avResult
+	State        string `json:"state"`
+	Label        string `json:"label"`
+	Permitted    bool   `json:"permitted"`
+	Summary      string `json:"summary"`
+	CoverageText string `json:"coverage_line"`
+}
+
+func makeUIReport(r avResult) *uiReport {
+	if r.Engine == "" {
+		return nil
+	}
+	return &uiReport{avResult: &r, State: r.state(), Label: r.label(), Permitted: r.permitted(), Summary: r.summary(), CoverageText: avCoverageLine(r.Coverage)}
+}
+
+// ServeHTTP implements token auth for /api/, static embedded assets and the
+// JSON API. The server must only be bound to loopback.
+func (s *uiServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Frame-Options", "DENY")
+	p := r.URL.Path
+	if strings.HasPrefix(p, "/api/") {
+		got := r.Header.Get("X-Fawusk-Token")
+		if subtle.ConstantTimeCompare([]byte(got), []byte(s.token)) != 1 {
+			uiError(w, http.StatusForbidden, errors.New("forbidden"))
+			return
+		}
+		s.api(w, r)
+		return
+	}
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+	switch p {
+	case "/", "/index.html":
+		s.serveAsset(w, "linuxui/index.html", "text/html; charset=utf-8")
+	case "/app.js":
+		s.serveAsset(w, "linuxui/app.js", "text/javascript; charset=utf-8")
+	case "/style.css":
+		s.serveAsset(w, "linuxui/style.css", "text/css; charset=utf-8")
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (s *uiServer) serveAsset(w http.ResponseWriter, name, ctype string) {
+	b, e := uiFiles.ReadFile(name)
+	if e != nil {
+		http.NotFound(w, nil)
+		return
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(b)
+}
+
+func (s *uiServer) api(w http.ResponseWriter, r *http.Request) {
+	switch r.URL.Path {
+	case "/api/state":
+		home, _ := os.UserHomeDir()
+		writeUIJSON(w, 200, map[string]any{"ok": true, "version": appVersion, "language": currentSettings().Language, "settings": currentSettings(), "home": home})
+	case "/api/settings":
+		if r.Method != http.MethodPost {
+			uiError(w, 405, errors.New("method not allowed"))
+			return
+		}
+		var req struct {
+			Language  string `json:"language"`
+			CPU       int    `json:"cpu"`
+			MemoryMiB int    `json:"memory_mib"`
+		}
+		if e := readUIBody(r, &req); e != nil {
+			uiError(w, 400, e)
+			return
+		}
+		cur := currentSettings()
+		next := appSettings{Version: 1, Language: req.Language, CPU: req.CPU, MemoryMiB: req.MemoryMiB}
+		if req.Language == "" {
+			next.Language = cur.Language
+		}
+		if e := validSettings(next); e != nil {
+			uiError(w, 400, e)
+			return
+		}
+		if e := commitSettings(next); e != nil {
+			uiError(w, 500, e)
+			return
+		}
+		writeUIJSON(w, 200, map[string]any{"ok": true, "settings": next})
+	case "/api/fs":
+		l, e := uiFSListing(r.URL.Query().Get("path"))
+		if e != nil {
+			uiError(w, 400, e)
+			return
+		}
+		writeUIJSON(w, 200, map[string]any{"ok": true, "listing": l})
+	case "/api/open":
+		s.apiOpen(w, r)
+	case "/api/pack":
+		s.apiPack(w, r)
+	case "/api/unpack":
+		s.apiUnpack(w, r)
+	case "/api/preview":
+		s.apiPreview(w, r)
+	case "/api/quit":
+		writeUIJSON(w, 200, map[string]any{"ok": true})
+		if s.onQuit != nil {
+			go s.onQuit()
+		}
+	default:
+		uiError(w, 404, errors.New("not found"))
+	}
+}
+
+func (s *uiServer) apiOpen(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		uiError(w, 405, errors.New("method not allowed"))
+		return
+	}
+	var req struct {
+		Path string `json:"path"`
+	}
+	if e := readUIBody(r, &req); e != nil {
+		uiError(w, 400, e)
+		return
+	}
+	if strings.TrimSpace(req.Path) == "" {
+		uiError(w, 400, errors.New(tr("Выберите файл или папку")))
+		return
+	}
+	abs, e := filepath.Abs(req.Path)
+	if e != nil {
+		uiError(w, 400, e)
+		return
+	}
+	st, e := os.Stat(abs)
+	if e != nil {
+		uiError(w, 400, e)
+		return
+	}
+	if st.IsDir() {
+		l, e := uiFSListing(abs)
+		if e != nil {
+			uiError(w, 400, e)
+			return
+		}
+		writeUIJSON(w, 200, map[string]any{"ok": true, "kind": "dir", "path": abs, "listing": l})
+		return
+	}
+	if !st.Mode().IsRegular() {
+		uiError(w, 400, errors.New(tr("Просмотр доступен только для обычного файла")))
+		return
+	}
+	v, e := archiveVersion(abs)
+	if e != nil {
+		uiError(w, 400, e)
+		return
+	}
+	if v == 0 {
+		a := archiveEntry{Name: filepath.Base(abs)}
+		if st.Size() >= 0 {
+			a.Size = uint64(st.Size())
+			a.SizeKnown = true
+		}
+		a.Modified = st.ModTime().Unix()
+		a.DateKnown = !st.ModTime().IsZero()
+		writeUIJSON(w, 200, map[string]any{"ok": true, "kind": "file", "path": abs, "size": a.Size, "size_known": a.SizeKnown, "modified": a.Modified, "date_known": a.DateKnown, "file_kind": iconKind(a)})
+		return
+	}
+	ctx := r.Context()
+	entries, catErr := scanArchive(ctx, abs, nil)
+	av := scanSecurity(ctx, abs, nil)
+	resp := map[string]any{"ok": true, "kind": "archive", "path": abs, "entries": uiArchiveEntries(entries), "av": makeUIReport(av)}
+	if catErr != nil {
+		resp["entries_error"] = catErr.Error()
+	}
+	writeUIJSON(w, 200, resp)
+}
+
+func (s *uiServer) apiPack(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		uiError(w, 405, errors.New("method not allowed"))
+		return
+	}
+	var req struct {
+		Paths    []string `json:"paths"`
+		Format   string   `json:"format"`
+		Level    int      `json:"level"`
+		Output   string   `json:"output"`
+		SkipScan bool     `json:"skip_scan"`
+	}
+	if e := readUIBody(r, &req); e != nil {
+		uiError(w, 400, e)
+		return
+	}
+	if len(req.Paths) == 0 || len(req.Paths) > 1000 {
+		uiError(w, 400, errors.New(tr("Добавьте файлы или папку")))
+		return
+	}
+	if !validFormat(req.Format) {
+		uiError(w, 400, errors.New(tr("Неподдерживаемая версия архива")))
+		return
+	}
+	if !validLevel(req.Level) {
+		uiError(w, 400, errors.New("invalid compression level"))
+		return
+	}
+	inputs := make([]string, 0, len(req.Paths))
+	for _, p := range req.Paths {
+		abs, e := filepath.Abs(p)
+		if e != nil {
+			uiError(w, 400, e)
+			return
+		}
+		if _, e = os.Lstat(abs); e != nil {
+			uiError(w, 400, e)
+			return
+		}
+		inputs = append(inputs, abs)
+	}
+	if strings.TrimSpace(req.Output) == "" {
+		uiError(w, 400, errors.New(tr("Имя архива должно заканчиваться на .%s")))
+		return
+	}
+	out, e := filepath.Abs(req.Output)
+	if e != nil {
+		uiError(w, 400, e)
+		return
+	}
+	ext := ".faw"
+	if req.Format == "zip" {
+		ext = ".zip"
+	}
+	if !strings.EqualFold(filepath.Ext(out), ext) {
+		uiError(w, 400, fmt.Errorf(tr("Имя архива должно заканчиваться на .%s"), strings.TrimPrefix(ext, ".")))
+		return
+	}
+	if _, e = os.Lstat(out); e == nil {
+		uiError(w, 400, errors.New(tr("Файл назначения уже существует; выберите другое имя")))
+		return
+	} else if !os.IsNotExist(e) {
+		uiError(w, 400, e)
+		return
+	}
+	if st, e := os.Stat(filepath.Dir(out)); e != nil || !st.IsDir() {
+		uiError(w, 400, errors.New(tr("Папка назначения недоступна")))
+		return
+	}
+	res, e := packWithScanChoice(r.Context(), inputs, out, req.Format, req.Level, !req.SkipScan, nil)
+	resp := map[string]any{"ok": e == nil, "output": out, "skip_scan": req.SkipScan}
+	if e != nil {
+		resp["error"] = e.Error()
+	}
+	if res != nil {
+		resp["av"] = makeUIReport(*res)
+	}
+	writeUIJSON(w, 200, resp)
+}
+
+func (s *uiServer) apiUnpack(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		uiError(w, 405, errors.New("method not allowed"))
+		return
+	}
+	var req struct {
+		Path     string             `json:"path"`
+		Dest     string             `json:"dest"`
+		Selected []extractionChoice `json:"selected"`
+	}
+	if e := readUIBody(r, &req); e != nil {
+		uiError(w, 400, e)
+		return
+	}
+	abs, e := filepath.Abs(req.Path)
+	if e != nil {
+		uiError(w, 400, e)
+		return
+	}
+	if v, ve := archiveVersion(abs); ve != nil || v == 0 {
+		uiError(w, 400, errors.New(tr("Файл не является архивом")))
+		return
+	}
+	if strings.TrimSpace(req.Dest) == "" {
+		uiError(w, 400, errors.New(tr("Папка назначения недоступна")))
+		return
+	}
+	dest, e := filepath.Abs(req.Dest)
+	if e != nil {
+		uiError(w, 400, e)
+		return
+	}
+	if _, e = os.Lstat(dest); e == nil {
+		uiError(w, 400, errors.New(tr("Папка назначения уже существует; выберите новую")))
+		return
+	} else if !os.IsNotExist(e) {
+		uiError(w, 400, e)
+		return
+	}
+	if st, e := os.Stat(filepath.Dir(dest)); e != nil || !st.IsDir() {
+		uiError(w, 400, errors.New(tr("Папка назначения недоступна")))
+		return
+	}
+	var res avResult
+	if len(req.Selected) > 0 {
+		res, e = secureUnpackSelected(r.Context(), abs, dest, req.Selected, nil, nil)
+	} else {
+		res, e = secureUnpack(r.Context(), abs, dest, nil)
+	}
+	resp := map[string]any{"ok": e == nil, "dest": dest, "av": makeUIReport(res)}
+	if e != nil {
+		resp["error"] = e.Error()
+	}
+	writeUIJSON(w, 200, resp)
+}
+
+var uiPreviewInlineExt = map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".gif": true, ".bmp": true, ".webp": true, ".tif": true, ".tiff": true, ".mp4": true, ".webm": true, ".mp3": true, ".wav": true, ".flac": true, ".ogg": true, ".txt": true, ".md": true, ".csv": true, ".pdf": true}
+
+// apiPreview extracts only the selected entry into a private temp directory,
+// checks that CustomAV permits the archive and that the file passes the safe
+// preview policy, then streams the bytes to the browser for inline viewing or
+// download. The entry is never executed.
+func (s *uiServer) apiPreview(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		uiError(w, 405, errors.New("method not allowed"))
+		return
+	}
+	var req struct {
+		Path string `json:"path"`
+		Name string `json:"name"`
+	}
+	if e := readUIBody(r, &req); e != nil {
+		uiError(w, 400, e)
+		return
+	}
+	if e := previewAllowed(req.Name); e != nil {
+		uiError(w, 403, e)
+		return
+	}
+	abs, e := filepath.Abs(req.Path)
+	if e != nil {
+		uiError(w, 400, e)
+		return
+	}
+	ctx := r.Context()
+	av := scanSecurity(ctx, abs, nil)
+	if !av.permitted() {
+		uiError(w, 403, fmt.Errorf("CustomAV: %s", av.label()))
+		return
+	}
+	root, e := os.MkdirTemp("", "fawusk-view-*")
+	if e != nil {
+		uiError(w, 500, e)
+		return
+	}
+	defer os.RemoveAll(root)
+	content := filepath.Join(root, "content")
+	pctx := context.WithValue(ctx, selectionKey{}, req.Name)
+	if e = unpack(pctx, abs, content, nil); e != nil {
+		uiError(w, 400, e)
+		return
+	}
+	p := filepath.Join(content, filepath.FromSlash(req.Name))
+	if e = validatePreview(p); e != nil {
+		uiError(w, 403, e)
+		return
+	}
+	f, e := os.Open(p)
+	if e != nil {
+		uiError(w, 400, e)
+		return
+	}
+	defer f.Close()
+	ext := strings.ToLower(filepath.Ext(p))
+	ctype := mime.TypeByExtension(ext)
+	if ctype == "" {
+		if ext == ".md" || ext == ".csv" || ext == ".txt" {
+			ctype = "text/plain; charset=utf-8"
+		} else {
+			ctype = "application/octet-stream"
+		}
+	}
+	disposition := "attachment"
+	if uiPreviewInlineExt[ext] {
+		disposition = "inline"
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Content-Disposition", disposition+`; filename="`+strings.NewReplacer(`"`, "", "\r", "", "\n", "").Replace(filepath.Base(p))+`"`)
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Header().Set("Cache-Control", "no-store")
+	if st, e := f.Stat(); e == nil {
+		w.Header().Set("Content-Length", strconv.FormatInt(st.Size(), 10))
+	}
+	_, _ = io.Copy(w, io.LimitReader(f, previewLimit+1))
+}
+
+// serve starts the HTTP server on an already bound listener.
+func (s *uiServer) serve(ln net.Listener) error {
+	srv := &http.Server{Handler: s, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
+	return srv.Serve(ln)
+}
