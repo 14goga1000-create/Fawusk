@@ -13,10 +13,11 @@ import (
 )
 
 type sevenZipExternal struct {
-	rc  *sevenzip.ReadCloser
-	i   int
-	cur *sevenzip.File
-	dir bool
+	r      *sevenzip.Reader
+	closer io.Closer
+	i      int
+	cur    *sevenzip.File
+	dir    bool
 }
 
 func sevenZipError(e error) error {
@@ -39,14 +40,24 @@ func open7zExternal(p string) (externalReader, error) {
 	if e != nil {
 		return nil, sevenZipError(e)
 	}
-	return &sevenZipExternal{rc: rc}, nil
+	return &sevenZipExternal{r: &rc.Reader, closer: rc}, nil
+}
+
+// open7zExternalAt opens a 7z archive from random-access bytes or a private
+// Temp file. Multi-volume .7z.001 series remain handled by open7zExternal.
+func open7zExternalAt(ra io.ReaderAt, size int64) (externalReader, error) {
+	r, e := sevenzip.NewReader(ra, size)
+	if e != nil {
+		return nil, sevenZipError(e)
+	}
+	return &sevenZipExternal{r: r}, nil
 }
 
 func (z *sevenZipExternal) Next() (archiveEntry, error) {
-	if z.i >= len(z.rc.File) {
+	if z.i >= len(z.r.File) {
 		return archiveEntry{}, io.EOF
 	}
-	f := z.rc.File[z.i]
+	f := z.r.File[z.i]
 	z.i++
 	z.cur = f
 	mode := f.Mode()
@@ -81,4 +92,9 @@ func (z *sevenZipExternal) Open() (io.ReadCloser, error) {
 	return rc, nil
 }
 func (z *sevenZipExternal) Random() bool { return true }
-func (z *sevenZipExternal) Close() error { return z.rc.Close() }
+func (z *sevenZipExternal) Close() error {
+	if z.closer != nil {
+		return z.closer.Close()
+	}
+	return nil
+}

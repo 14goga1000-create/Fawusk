@@ -1,4 +1,4 @@
-/* Fawusk alpha 0.12 — local web UI for the Linux build (no external assets). */
+/* Fawusk alpha 0.13 — local web UI for the Linux build (no external assets). */
 (function () {
   'use strict';
 

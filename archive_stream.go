@@ -55,12 +55,18 @@ func openStreamExternal(path string, kind int) (externalReader, error) {
 	if e != nil {
 		return nil, e
 	}
-	closers := closerList{f}
+	return openStreamExternalFromReader(f, kind, path, closerList{f})
+}
+
+// openStreamExternalFromReader is the path-independent core used for ordinary
+// archive opening and for nested container bytes/ReaderAt sources. On failure
+// it closes every closer accumulated so far.
+func openStreamExternalFromReader(src io.Reader, kind int, name string, closers closerList) (externalReader, error) {
 	fail := func(e error) (externalReader, error) {
 		closers.Close()
 		return nil, e
 	}
-	br := bufio.NewReaderSize(f, 128<<10)
+	br := bufio.NewReaderSize(src, 128<<10)
 	magic, _ := br.Peek(6)
 	codec := ""
 	switch {
@@ -120,7 +126,7 @@ func openStreamExternal(path string, kind int) (externalReader, error) {
 	}
 	if codec != "" {
 		// A compressed non-TAR payload is one regular file stream.
-		return &singleStreamExternal{r: dr, name: streamEntryName(path), closers: closers}, nil
+		return &singleStreamExternal{r: dr, name: streamEntryName(name), closers: closers}, nil
 	}
 	if kind == archiveTAR {
 		// Plain TAR whose header lacks ustar (old v7 or empty); tar.Reader

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"path"
+	"regexp"
 	"strings"
 )
 
@@ -49,6 +50,14 @@ type avStream struct {
 	buf     []byte
 	tailLen int
 	low     []byte
+
+	// Real byte immediately before the current window start (when known) for
+	// multiline ^/$ line-boundary decisions, plus a reusable padded window
+	// (one non-newline NUL context byte at a synthetic left/right window edge)
+	// for LineAware regex signatures.
+	winPrev      byte
+	winPrevKnown bool
+	linePad      []byte
 
 	sigHits      []bool
 	highHit      []bool // raw high-risk strings for PE/PDF binaries only
@@ -170,11 +179,70 @@ func (s *avStream) processBuffer(final bool) {
 	if keep > len(window) {
 		keep = len(window)
 	}
+	// Remember the real byte immediately before the next window start. It is
+	// window[len(window)-keep-1] when the next window starts later than this
+	// one; if keep == len(window) the next window starts at the same offset
+	// and the previous byte stays unchanged. Read it before copy() overwrites
+	// the overlapping region.
+	nextPrevIdx := len(window) - keep - 1
+	if nextPrevIdx >= 0 {
+		s.winPrev = window[nextPrevIdx]
+		s.winPrevKnown = true
+	} else if nextPrevIdx < -1 {
+		s.winPrevKnown = false
+	}
 	if keep > 0 {
 		copy(s.buf, window[len(window)-keep:])
 	}
 	s.buf = s.buf[:keep]
 	s.tailLen = keep
+}
+
+// padLineWindow returns a reusable copy of window with a synthetic non-newline
+// (NUL) byte prepended when the window starts mid-line and/or appended when
+// it does not end at EOF. With that padding, regexp's multiline ^/$ cannot
+// treat a synthetic chunk edge as a real line boundary; real '\n' bytes inside
+// the window keep their normal meaning. prefix is 0 or 1 and realLen is the
+// exclusive end of the real window bytes in the returned buffer.
+func (s *avStream) padLineWindow(window []byte, final, leftSafe bool) (buf []byte, prefix, realLen int) {
+	if !leftSafe {
+		prefix = 1
+	}
+	suffix := 0
+	if !final {
+		suffix = 1
+	}
+	total := prefix + len(window) + suffix
+	if cap(s.linePad) < total {
+		s.linePad = make([]byte, total)
+	} else {
+		s.linePad = s.linePad[:total]
+	}
+	buf = s.linePad
+	if prefix == 1 {
+		buf[0] = 0
+	}
+	copy(buf[prefix:], window)
+	if suffix == 1 {
+		buf[prefix+len(window)] = 0
+	}
+	return buf, prefix, prefix + len(window)
+}
+
+// matchLinePadded reports whether re has a match wholly inside the real
+// window bytes [prefix, realLen) of padded. Matches touching the synthetic
+// context NULs are ignored (a right-edge match is re-evaluated in the next
+// overlapping window or at EOF, where real context is available).
+func matchLinePadded(re *regexp.Regexp, padded []byte, prefix, realLen int) bool {
+	// At most one leading sentinel match and one trailing sentinel match can
+	// be invalid; a small bound keeps memory constant even for broad patterns.
+	matches := re.FindAllIndex(padded, 4)
+	for _, m := range matches {
+		if m[0] >= prefix && m[1] <= realLen {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *avStream) markTermHits(low []byte, terms []string, flags []bool) {
@@ -205,6 +273,16 @@ func (s *avStream) fillLow(src []byte) []byte {
 }
 
 func (s *avStream) scanWindow(window []byte, windowStart, newStart, windowEnd uint64, final bool) {
+	// For multiline ^/$ signatures the window's left edge is a real line start
+	// only at file offset 0 or when the real preceding byte is '\n'. If a
+	// LineAware signature needs edge padding, build one reusable padded view
+	// per window; right padding is needed whenever the window does not end at
+	// EOF (final == false).
+	leftSafe := windowStart == 0 || (s.winPrevKnown && s.winPrev == '\n')
+	lineNeedPad := !(leftSafe && final)
+	linePadReady := false
+	var lineBuf []byte
+	var linePrefix, lineRealLen int
 	for i := range s.run.signatures {
 		if s.sigHits[i] {
 			continue
@@ -216,27 +294,53 @@ func (s *avStream) scanWindow(window []byte, windowStart, newStart, windowEnd ui
 				s.sigHits[i] = true
 			}
 		case "regex":
-			// ^/\A anchors are valid only at the true file start and $/\z only
-			// at true EOF. Evaluating them on every overlapping window caused
-			// false positives at synthetic window edges (and missed $ at EOF
-			// when the file length was an exact chunk multiple).
-			switch {
-			case sig.AnchorStart && sig.AnchorEnd:
-				if final && windowStart == 0 && sig.Regex.Match(window) {
-					s.sigHits[i] = true
+			// Multiline ^/$ (OpBeginLine/OpEndLine) must respect real line
+			// boundaries: pad synthetic window edges with non-newline context
+			// so regexp cannot treat a chunk edge as a line start/end. Text
+			// anchors (^/\A, $/\z without multiline mode) are valid only at
+			// the true file start/EOF; evaluating them on every overlapping
+			// window caused false positives at synthetic edges (and missed $
+			// at EOF when the file length was an exact chunk multiple).
+			if sig.LineAware {
+				if (sig.AnchorStart && windowStart != 0) || (sig.AnchorEnd && !final) {
+					continue
 				}
-			case sig.AnchorStart:
-				if windowStart == 0 && sig.Regex.Match(window) {
-					s.sigHits[i] = true
+				if !lineNeedPad {
+					// True line boundary on the left and EOF on the right:
+					// regexp's multiline semantics on this window are exact.
+					if sig.Regex.Match(window) {
+						s.sigHits[i] = true
+					}
+				} else {
+					if !linePadReady {
+						lineBuf, linePrefix, lineRealLen = s.padLineWindow(window, final, leftSafe)
+						linePadReady = true
+					}
+					if matchLinePadded(sig.Regex, lineBuf, linePrefix, lineRealLen) {
+						s.sigHits[i] = true
+					}
 				}
-			case sig.AnchorEnd:
-				if final && sig.Regex.Match(window) {
-					s.sigHits[i] = true
+				continue
+			}
+			if sig.AnchorStart || sig.AnchorEnd {
+				switch {
+				case sig.AnchorStart && sig.AnchorEnd:
+					if final && windowStart == 0 && sig.Regex.Match(window) {
+						s.sigHits[i] = true
+					}
+				case sig.AnchorStart:
+					if windowStart == 0 && sig.Regex.Match(window) {
+						s.sigHits[i] = true
+					}
+				case sig.AnchorEnd:
+					if final && sig.Regex.Match(window) {
+						s.sigHits[i] = true
+					}
 				}
-			default:
-				if sig.Regex.Match(window) {
-					s.sigHits[i] = true
-				}
+				continue
+			}
+			if sig.Regex.Match(window) {
+				s.sigHits[i] = true
 			}
 		}
 	}
@@ -348,12 +452,44 @@ func (s *avStream) finish() {
 		// retained tail so a URL or text line ending exactly at EOF is not
 		// dropped, including an incomplete line in the final tail.
 		tail := s.buf[:s.tailLen]
+		tailStart := s.pos - uint64(s.tailLen)
+		tailLeftSafe := tailStart == 0 || (s.winPrevKnown && s.winPrev == '\n')
 		for i := range s.run.signatures {
 			if s.sigHits[i] {
 				continue
 			}
 			sig := &s.run.signatures[i]
-			if sig.Type == "regex" && sig.AnchorEnd && !sig.AnchorStart && sig.Regex.Match(tail) {
+			if sig.Type != "regex" {
+				continue
+			}
+			if sig.LineAware {
+				// The last full chunk was processed as non-final, so multiline
+				// ^/$ matches ending at its synthetic right edge were deferred.
+				// Re-check the retained tail with EOF as the real right boundary
+				// (left context is the real winPrev). Matches needing the true
+				// file start were already handled in the first window.
+				if sig.AnchorStart && tailStart != 0 {
+					continue
+				}
+				if tailLeftSafe {
+					if sig.Regex.Match(tail) {
+						s.sigHits[i] = true
+					}
+				} else {
+					if cap(s.linePad) < len(tail)+1 {
+						s.linePad = make([]byte, len(tail)+1)
+					} else {
+						s.linePad = s.linePad[:len(tail)+1]
+					}
+					s.linePad[0] = 0
+					copy(s.linePad[1:], tail)
+					if matchLinePadded(sig.Regex, s.linePad, 1, 1+len(tail)) {
+						s.sigHits[i] = true
+					}
+				}
+				continue
+			}
+			if sig.AnchorEnd && !sig.AnchorStart && sig.Regex.Match(tail) {
 				s.sigHits[i] = true
 			}
 		}
@@ -374,6 +510,7 @@ func (s *avStream) release() {
 	s.buf = nil
 	s.low = nil
 	s.mask = nil
+	s.linePad = nil
 	s.pePending = nil
 	s.pePendingSet = nil
 	s.urlHostSeen = nil

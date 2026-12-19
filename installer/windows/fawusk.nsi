@@ -1,4 +1,4 @@
-﻿; Fawusk alpha 0.12 — Windows installer (NSIS 3 / Modern UI 2)
+﻿; Fawusk alpha 0.13 — Windows installer (NSIS 3 / Modern UI 2)
 ; Per-user installation (no administrator rights), Russian + English UI.
 ; The file is stored as UTF-8 with BOM: NSIS needs the BOM for Unicode strings.
 ; Build from the repository root (or installer/windows):
@@ -12,10 +12,10 @@ ManifestDPIAware true
 !include "FileFunc.nsh"
 
 !ifndef VERSION
-  !define VERSION "0.12"
+  !define VERSION "0.13"
 !endif
 !ifndef VERSION_FULL
-  !define VERSION_FULL "alpha 0.12"
+  !define VERSION_FULL "alpha 0.13"
 !endif
 !ifndef EXE_PATH
   !define EXE_PATH "..\..\dist\Fawusk-alpha-${VERSION}.exe"
@@ -109,7 +109,7 @@ ShowUnInstDetails nevershow
 ; ---------- Russian ----------
 LangString CaptionText ${LANG_RUSSIAN} "Установка Fawusk ${VERSION_FULL}"
 LangString WelTitle ${LANG_RUSSIAN} "Установка Fawusk ${VERSION_FULL}"
-LangString WelText ${LANG_RUSSIAN} "Fawusk — лёгкий архиватор для Windows и Linux с нативным чтением FAW, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ и ZST, выборочной распаковкой и статической проверкой CustomAV.$\r$\n$\r$\nВ этой версии: ускоренная упаковка FAW 2 и FAW 3, обновлённые установщики для Windows и Linux, исправления архиватора и CustomAV, улучшенный интерфейс.$\r$\n$\r$\nУстановка выполняется для текущего пользователя и не требует прав администратора. Если Fawusk уже установлен, он будет обновлён.$\r$\n$\r$\nНажмите «Далее», чтобы продолжить."
+LangString WelText ${LANG_RUSSIAN} "Fawusk — лёгкий архиватор для Windows и Linux с нативным чтением FAW, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ и ZST, выборочной распаковкой и статической проверкой CustomAV.$\r$\n$\r$\nВ этой версии: CustomAV нативно сканирует вложенные RAR/7z/ISO/TAR/gzip/bzip2/xz/zstd и крупные вложенные ZIP/FAW, исправлены (?m)-якоря регулярных выражений на файлах больше 16 МиБ, обновлены тесты и документация.$\r$\n$\r$\nУстановка выполняется для текущего пользователя и не требует прав администратора. Если Fawusk уже установлен, он будет обновлён.$\r$\n$\r$\nНажмите «Далее», чтобы продолжить."
 LangString LicTop ${LANG_RUSSIAN} "Лицензионное соглашение (MIT)"
 LangString LicBottom ${LANG_RUSSIAN} "Fawusk распространяется по лицензии MIT: гарантии и ответственность ограничены, исходный код открыт."
 LangString LicNext ${LANG_RUSSIAN} "Принимаю"
@@ -138,7 +138,7 @@ LangString AlreadyInst ${LANG_RUSSIAN} "Найдена установленна�
 ; ---------- English ----------
 LangString CaptionText ${LANG_ENGLISH} "Install Fawusk ${VERSION_FULL}"
 LangString WelTitle ${LANG_ENGLISH} "Install Fawusk ${VERSION_FULL}"
-LangString WelText ${LANG_ENGLISH} "Fawusk is a lightweight archiver for Windows and Linux with native FAW, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ and ZST readers, selective extraction and static CustomAV scanning.$\r$\n$\r$\nNew in this version: faster FAW 2 and FAW 3 packing, refreshed Windows and Linux installers, archiver and CustomAV bug fixes, and interface improvements.$\r$\n$\r$\nSetup installs for the current user and does not require administrator rights. If Fawusk is already installed it will be updated.$\r$\n$\r$\nClick Next to continue."
+LangString WelText ${LANG_ENGLISH} "Fawusk is a lightweight archiver for Windows and Linux with native FAW, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ and ZST readers, selective extraction and static CustomAV scanning.$\r$\n$\r$\nNew in this version: CustomAV now natively scans nested RAR/7z/ISO/TAR/gzip/bzip2/xz/zstd containers and large nested ZIP/FAW archives, multiline (?m) regex anchors are fixed for files over 16 MiB, and tests/documentation are updated.$\r$\n$\r$\nSetup installs for the current user and does not require administrator rights. If Fawusk is already installed it will be updated.$\r$\n$\r$\nClick Next to continue."
 LangString LicTop ${LANG_ENGLISH} "License agreement (MIT)"
 LangString LicBottom ${LANG_ENGLISH} "Fawusk is distributed under the MIT License: warranties and liability are limited, the source code is open."
 LangString LicNext ${LANG_ENGLISH} "I Agree"

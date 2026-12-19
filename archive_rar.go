@@ -11,9 +11,15 @@ import (
 	"github.com/nwaples/rardecode/v2"
 )
 
+type rarStream interface {
+	io.Reader
+	Next() (*rardecode.FileHeader, error)
+}
+
 type rarExternal struct {
-	rc  *rardecode.ReadCloser
-	cur archiveEntry
+	rc     rarStream
+	closer io.Closer
+	cur    archiveEntry
 }
 
 func rarError(e error) error {
@@ -28,6 +34,21 @@ func rarError(e error) error {
 
 func openRARExternal(p string) (externalReader, error) {
 	rc, e := rardecode.OpenReader(p, rardecode.MaxDictionarySize(1<<30), rardecode.BufferSize(128<<10))
+	if e != nil {
+		return nil, rarError(e)
+	}
+	return &rarExternal{rc: rc, closer: rc}, nil
+}
+
+// openRARExternalAt opens a single-volume RAR archive from random-access bytes
+// or a private Temp file without requiring a path. Multi-volume RAR series
+// remain supported by the path-based openRARExternal used for top-level files.
+func openRARExternalAt(ra io.ReaderAt, size int64) (externalReader, error) {
+	if size < 0 {
+		return nil, externalReadError(errors.New("negative RAR size"))
+	}
+	src := io.NewSectionReader(ra, 0, size)
+	rc, e := rardecode.NewReader(src, rardecode.MaxDictionarySize(1<<30), rardecode.BufferSize(128<<10))
 	if e != nil {
 		return nil, rarError(e)
 	}
@@ -74,4 +95,9 @@ func (r *rarExternal) Open() (io.ReadCloser, error) {
 	return io.NopCloser(r.rc), nil
 }
 func (r *rarExternal) Random() bool { return false }
-func (r *rarExternal) Close() error { return r.rc.Close() }
+func (r *rarExternal) Close() error {
+	if r.closer != nil {
+		return r.closer.Close()
+	}
+	return nil
+}

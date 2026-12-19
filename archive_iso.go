@@ -447,10 +447,10 @@ func (v *isoImage) walkDir(dir isoDirRec, prefix string, depth int, seen map[uin
 }
 
 type isoExternal struct {
-	f   *os.File
-	img *isoImage
-	i   int
-	cur *isoEntry
+	img    *isoImage
+	closer io.Closer
+	i      int
+	cur    *isoEntry
 }
 
 func openISOExternal(p string) (externalReader, error) {
@@ -468,7 +468,17 @@ func openISOExternal(p string) (externalReader, error) {
 		f.Close()
 		return nil, e
 	}
-	return &isoExternal{f: f, img: img}, nil
+	return &isoExternal{img: img, closer: f}, nil
+}
+
+// openISOExternalAt parses an ISO 9660 image from random-access bytes or a
+// private Temp file without requiring a filesystem path.
+func openISOExternalAt(ra io.ReaderAt, size int64) (externalReader, error) {
+	img, e := parseISOVolume(ra, size)
+	if e != nil {
+		return nil, e
+	}
+	return &isoExternal{img: img}, nil
 }
 
 func (x *isoExternal) Next() (archiveEntry, error) {
@@ -495,4 +505,9 @@ func (x *isoExternal) Open() (io.ReadCloser, error) {
 	return io.NopCloser(x.cur.reader(x.img.ra)), nil
 }
 func (x *isoExternal) Random() bool { return true }
-func (x *isoExternal) Close() error { return x.f.Close() }
+func (x *isoExternal) Close() error {
+	if x.closer != nil {
+		return x.closer.Close()
+	}
+	return nil
+}

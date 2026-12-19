@@ -199,7 +199,26 @@ func externalReadError(e error) error {
 }
 
 func encryptedArchiveError() error {
-	return errors.New(tr("Архив с паролем пока не поддерживается"))
+	return &nestedReasonError{reason: "nested_container_unsupported", err: errors.New(tr("Архив с паролем пока не поддерживается"))}
+}
+
+// openExternalReaderAt opens a native external container from random-access
+// bytes or a private Temp file (nested-container streaming API).
+func openExternalReaderAt(ra io.ReaderAt, size int64, name string, kind int) (externalReader, error) {
+	if size < 0 || size > int64(maxTotal)+(1<<30) {
+		return nil, nestedLimitErr(errors.New(tr("Слишком большой или неподдерживаемый файл")))
+	}
+	switch kind {
+	case archiveRAR:
+		return openRARExternalAt(ra, size)
+	case archive7z:
+		return open7zExternalAt(ra, size)
+	case archiveISO:
+		return openISOExternalAt(ra, size)
+	case archiveTAR, archiveGZ, archiveBZ2, archiveXZ, archiveZST:
+		return openStreamExternalFromReader(io.NewSectionReader(ra, 0, size), kind, name, nil)
+	}
+	return nil, errors.New(tr("Неподдерживаемая версия архива"))
 }
 
 func openExternalReader(p string, kind int, progress report) (externalReader, error) {

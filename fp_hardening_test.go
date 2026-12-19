@@ -223,14 +223,15 @@ func TestFPHardeningRepoArchiveClear(t *testing.T) {
 		t.Fatalf("EICAR not blocked: state=%s test=%d", er.state(), er.TestSignal)
 	}
 
-	// Nested RAR/7z/gzip magic bytes inside an ordinary file remain
-	// incomplete (structural container limits are untouched).
+	// Truncated/corrupt nested RAR/7z/gzip magic bytes are claimed containers:
+	// decoding fails with parse_error and the file stays incomplete (never a
+	// silent full/clear row).
 	for _, magic := range [][]byte{[]byte("Rar!\x1a\x07"), []byte("7z\xbc\xaf\x27\x1c"), []byte("\x1f\x8b")} {
 		nr := avScanBytes(t, "nested.dat", magic, nil)
 		if nr.Complete || nr.permitted() || nr.state() != "incomplete" {
 			t.Fatalf("nested container magic no longer incomplete: %+v", nr)
 		}
-		if nr.Files[0].Coverage.Status != "partial" || nr.Files[0].Coverage.SkippedType != "nested_container_unsupported" {
+		if nr.Files[0].Coverage.Status != "partial" || nr.Files[0].Coverage.SkippedType != "parse_error" {
 			t.Fatalf("nested container coverage: %+v", nr.Files[0].Coverage)
 		}
 	}

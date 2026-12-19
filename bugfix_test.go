@@ -212,6 +212,100 @@ func TestBugRegexTextAnchorsLargeFile(t *testing.T) {
 	}
 }
 
+// Bug: multiline (?m) ^/$ anchors were evaluated directly on each overlapping
+// streaming window, so a synthetic chunk edge looked like a real line start or
+// line end. They must be evaluated with the real bytes before/after the window
+// (including the retained tail when the file size is an exact chunk multiple).
+func TestBugRegexMultilineLineAnchorsLargeFile(t *testing.T) {
+	const streamSize = 17 << 20 // exact chunk multiple and above the 16 MiB sample
+	db := []byte(`{"version":1,"signatures":[` +
+		`{"id":"M_START","type":"regex","pattern":"(?m)^LINE-START","classification":"malware"},` +
+		`{"id":"M_END","type":"regex","pattern":"(?m)END$","classification":"malware"},` +
+		`{"id":"M_FULL","type":"regex","pattern":"(?m)^WHOLE-END$","classification":"malware"}]}`)
+	hasSig := func(r avResult, id string) bool {
+		for _, f := range r.Findings {
+			if f.Rule == "KNOWN_SIGNATURE" && strings.HasPrefix(f.Detail, id+": ") {
+				return true
+			}
+		}
+		return false
+	}
+	blank := func(n int) []byte { return bytes.Repeat([]byte(" "), n) }
+	const markerStart = "LINE-START"
+	const markerEnd = "LINE-END"
+	const markerFull = "WHOLE-END" // also ends with "END", so M_END matches it
+
+	// Negative scan: synthetic window edges in the middle of a real line.
+	// - LINE-START at the start of the second stream window (overlap tail) and
+	//   in the newly read part of that window: (?m)^ must not match.
+	// - WHOLE-END ending exactly at the end of the first window, with leading
+	//   newline and a real following space (not newline/EOF): (?m)$ and
+	//   (?m)^...$ must not match at the synthetic chunk edge.
+	edge := avChunkSize - avStreamOverlap
+	d := blank(streamSize)
+	copy(d[edge:], markerStart)
+	mid := avChunkSize + 4096
+	copy(d[mid:], markerStart)
+	be := avChunkSize - len(markerFull)
+	d[be-1] = '\n'
+	copy(d[be:], markerFull)
+	r := avScanBytes(t, "big.txt", d, db)
+	if hasSig(r, "M_START") || hasSig(r, "M_END") || hasSig(r, "M_FULL") || r.blocked() || !r.Complete || r.state() != "clear" {
+		t.Fatalf("(?m) anchor false positive at synthetic window edge: %+v", r.Findings)
+	}
+
+	// Positive scan (streaming exact chunk multiple, finish re-checks the
+	// retained tail): real line starts/ends at a window start/end, mid-window,
+	// and at EOF. Both ^...$ and $ are tested on the line ending at a boundary.
+	d = blank(streamSize)
+	d[edge-1] = '\n'
+	copy(d[edge:], markerStart) // real newline just before window start
+	d[mid-1] = '\n'
+	copy(d[mid:], markerStart) // real line start in freshly read window bytes
+	d[be-1] = '\n'
+	copy(d[be:], markerFull)
+	d[avChunkSize] = '\n'                      // real line end after the chunk boundary
+	copy(d[len(d)-len(markerEnd):], markerEnd) // $ at exact chunk-multiple EOF
+	r = avScanBytes(t, "big.txt", d, db)
+	if !hasSig(r, "M_START") || !hasSig(r, "M_END") || !hasSig(r, "M_FULL") || !r.blocked() || r.MalwareSignal < 100 || !r.Complete {
+		t.Fatalf("(?m) anchors missed real line boundaries (exact-multiple EOF): score=%d complete=%v findings=%+v", r.MalwareSignal, r.Complete, r.Findings)
+	}
+
+	// Positive scan with a final partial chunk: line after a real newline in
+	// freshly read bytes, and a whole line at partial EOF (both ^...$ and $).
+	n := streamSize + 12345
+	d = blank(n)
+	off := n - 5000
+	d[off-1] = '\n'
+	copy(d[off:], markerStart)
+	copy(d[n-len(markerFull):], markerFull)
+	d[n-len(markerFull)-1] = '\n'
+	r = avScanBytes(t, "big.txt", d, db)
+	if !hasSig(r, "M_START") || !hasSig(r, "M_END") || !hasSig(r, "M_FULL") || !r.blocked() || r.MalwareSignal < 100 || !r.Complete {
+		t.Fatalf("(?m) anchors missed real line boundaries (partial EOF): score=%d complete=%v findings=%+v", r.MalwareSignal, r.Complete, r.Findings)
+	}
+
+	for _, tc := range []struct {
+		pattern string
+		line    bool
+	}{
+		{"(?m)^foo", true},
+		{"(?m)foo$", true},
+		{"(?m:^foo)", true},
+		{"(?m)^foo|bar$", true},
+		{"^foo", false},
+		{"foo$", false},
+		{"(?m)foo", false},
+		{`\A(?m:^foo)`, true},
+		{`(?m)\^foo`, false},
+	} {
+		_, _, line := avRegexAnchorInfo("(?is)" + tc.pattern)
+		if line != tc.line {
+			t.Fatalf("avRegexAnchorInfo(%q) lineAware=%v want %v", tc.pattern, line, tc.line)
+		}
+	}
+}
+
 // Bug: script download-capability regex required a space directly after curl,
 // so curl.exe/wget.exe were not recognised as download commands.
 func TestBugScriptCurlExeAndWgetExe(t *testing.T) {
@@ -347,35 +441,47 @@ func TestBugCLIEmptyReportPath(t *testing.T) {
 	}
 }
 
-// Bug: nested zstd frames were not recognised as a container and were scanned
-// as ordinary data with coverage full/clear even though they were not unpacked.
-func TestBugNestedZstdRecognisedUnsupported(t *testing.T) {
-	zst := []byte{0x28, 0xb5, 0x2f, 0xfd, 0x00, 0x01, 0x02, 0x03}
-	r := avScanBytes(t, "nested.dat", zst, nil)
-	f := r.Files[0]
-	if f.Format != "zstd" || f.Coverage.Status != "partial" || f.Coverage.SkippedType != "nested_container_unsupported" {
-		t.Fatalf("nested zstd coverage/format: %+v format=%q", f.Coverage, f.Format)
+// Nested zstd is now a first-class decoded container (#4): a valid frame is
+// unpacked and fully covered, while a corrupt frame is parse_error/incomplete
+// instead of being scanned as ordinary data or mislabelled.
+func TestBugNestedZstdDecodedAndCorrupt(t *testing.T) {
+	zst := zstdBytes(t, []byte("ordinary nested zstd payload\n"))
+	r := avScanBytes(t, "nested.zst", zst, nil)
+	if len(r.Files) != 2 || r.Coverage.Status != "full" || r.Coverage.FilesFull != 2 || !r.Complete || r.state() != "clear" || !r.permitted() {
+		t.Fatalf("valid nested zstd not decoded: rows=%d coverage=%+v state=%s findings=%+v", len(r.Files), r.Coverage, r.state(), r.Findings)
 	}
-	if f.Complete || f.ScanComplete || f.State != "incomplete" || r.Complete || r.ScanComplete || r.permitted() || r.state() != "incomplete" {
-		t.Fatalf("nested zstd not marked incomplete: %+v", r)
-	}
-	if r.Coverage.Status != "partial" || r.Coverage.SkippedTypes["nested_container_unsupported"] != 1 {
-		t.Fatalf("nested zstd aggregate: %+v", r.Coverage)
+	for _, row := range r.Files {
+		if row.Coverage.Status != "full" || row.Coverage.ContentRules != "all_bytes" || row.Coverage.SkippedType != "" || row.Coverage.BytesAnalyzed != row.Coverage.BytesTotal {
+			t.Fatalf("valid nested zstd row %s: %+v", row.Path, row.Coverage)
+		}
 	}
 
+	// Valid zstd inside a ZIP: the member and its exposed single-stream entry
+	// are decoded and fully covered.
 	r = avScanBytes(t, "bundle.zip", avZipBytes(t, "inner.zst", zst), nil)
+	if len(r.Files) != 3 || r.Coverage.Status != "full" || r.Coverage.FilesFull != 3 || !r.Complete || r.state() != "clear" || !r.permitted() {
+		t.Fatalf("nested zstd in ZIP not decoded: rows=%d coverage=%+v state=%s findings=%+v", len(r.Files), r.Coverage, r.state(), r.Findings)
+	}
 	byPath := map[string]avFile{}
 	for _, row := range r.Files {
 		byPath[row.Path] = row
 	}
-	for _, path := range []string{"bundle.zip", "bundle.zip!/inner.zst"} {
-		row, ok := byPath[path]
-		if !ok || row.Coverage.Status != "partial" || row.Coverage.SkippedType != "nested_container_unsupported" || row.State == "clear" {
-			t.Fatalf("nested zstd in ZIP row %s: ok=%v %+v state=%s", path, ok, row.Coverage, row.State)
-		}
+	if _, ok := byPath["bundle.zip!/inner.zst!/inner"]; !ok {
+		t.Fatalf("single-stream zstd member entry missing: %+v", byPath)
 	}
-	if r.Complete || r.permitted() || r.state() != "incomplete" || r.Coverage.Status != "partial" {
-		t.Fatalf("ZIP with nested zstd not incomplete: %+v complete=%v state=%s", r.Coverage, r.Complete, r.state())
+
+	// Corrupt/truncated zstd magic is a claimed container: parse_error/partial.
+	bad := []byte{0x28, 0xb5, 0x2f, 0xfd, 0x00, 0x01, 0x02, 0x03}
+	r = avScanBytes(t, "nested.dat", bad, nil)
+	f := r.Files[0]
+	if f.Format != "zstd" || f.Coverage.Status != "partial" || f.Coverage.SkippedType != "parse_error" {
+		t.Fatalf("corrupt nested zstd coverage/format: %+v format=%q", f.Coverage, f.Format)
+	}
+	if f.Complete || f.ScanComplete || f.State != "incomplete" || r.Complete || r.ScanComplete || r.permitted() || r.state() != "incomplete" {
+		t.Fatalf("corrupt nested zstd not marked incomplete: %+v", r)
+	}
+	if r.Coverage.Status != "partial" || r.Coverage.SkippedTypes["parse_error"] != len(r.Files) {
+		t.Fatalf("corrupt nested zstd aggregate: %+v rows=%d", r.Coverage, len(r.Files))
 	}
 }
 

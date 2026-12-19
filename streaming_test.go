@@ -142,7 +142,7 @@ func TestStreamPatternAcrossChunkBoundary(t *testing.T) {
 	}
 }
 
-func TestLargeNestedZipStillIncomplete(t *testing.T) {
+func TestLargeNestedZipAndFawSpooledCorrupt(t *testing.T) {
 	size := avSampleLimit + 4096
 	for _, tc := range []struct {
 		name   string
@@ -156,8 +156,11 @@ func TestLargeNestedZipStillIncomplete(t *testing.T) {
 		copy(b, tc.magic)
 		r := avScanBytes(t, tc.name, b, nil)
 		f := r.Files[0]
+		// Containers over 16 MiB are now spooled to a bounded private Temp
+		// file and decoded; corrupt bytes fail decoding with parse_error (not
+		// a silent clear and no longer the old unconditional over-limit label).
 		if f.Format != tc.format || f.Coverage.Status != "partial" || f.Coverage.ContentRules != "all_bytes" ||
-			f.Coverage.SkippedType != "nested_archive_over_limit" {
+			f.Coverage.SkippedType != "parse_error" {
 			t.Fatal(tc.name, f.Coverage, f.Format)
 		}
 		if f.Coverage.BytesTotal != uint64(size) || f.Coverage.BytesAnalyzed != uint64(size) {
@@ -166,7 +169,7 @@ func TestLargeNestedZipStillIncomplete(t *testing.T) {
 		if f.Complete || f.ScanComplete || f.State != "incomplete" || r.Complete || r.ScanComplete || r.permitted() || r.state() != "incomplete" {
 			t.Fatal(tc.name, r)
 		}
-		if r.Coverage.Status != "partial" || r.Coverage.FilesPartial != 1 || r.Coverage.SkippedTypes["nested_archive_over_limit"] != 1 {
+		if r.Coverage.Status != "partial" || r.Coverage.FilesPartial != 1 || r.Coverage.SkippedTypes["parse_error"] != 1 {
 			t.Fatal(tc.name, r.Coverage)
 		}
 	}
@@ -361,7 +364,7 @@ func TestReportJSONCoverage(t *testing.T) {
 		}
 	}
 	skipped, ok := cov["skipped_types"].(map[string]any)
-	if !ok || skipped["pe_structure_prefix"] != float64(1) || skipped["nested_archive_over_limit"] != float64(1) {
+	if !ok || skipped["pe_structure_prefix"] != float64(1) || skipped["parse_error"] != float64(1) {
 		t.Fatal(cov["skipped_types"])
 	}
 	files, ok := raw["files"].([]any)

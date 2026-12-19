@@ -129,8 +129,8 @@ func TestRiskHardChecks071(t *testing.T) {
 	}
 }
 func TestRiskCoverageIncomplete071(t *testing.T) {
-	// A >16 MiB nested archive is still not decoded (nested_archive_over_limit),
-	// so the archive scan remains incomplete and needs an explicit override.
+	// A corrupt >16 MiB nested archive is spooled/decoded and fails with
+	// parse_error, so the archive scan remains incomplete and needs an explicit override.
 	large := make([]byte, 17<<20)
 	copy(large, "PK\x03\x04")
 	p := fixture071(t, "large.bin", large, "faw3")

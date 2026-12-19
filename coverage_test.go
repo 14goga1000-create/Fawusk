@@ -76,7 +76,9 @@ func TestCoverageZeroByteFile(t *testing.T) {
 }
 
 func TestCoverageNestedContainerUnsupported(t *testing.T) {
-	r := avScanBytes(t, "nested.rar", []byte("Rar!\x1a\x07"), nil)
+	// Encrypted nested RAR is recognised and decoded as far as possible, but
+	// remains an unsupported nested container (no silent green).
+	r := avScanBytes(t, "nested.rar", mustB64(t, rar5HEncB64), nil)
 	f := r.Files[0]
 	if f.Coverage.Status != "partial" || f.Coverage.ContentRules != "all_bytes" || f.Coverage.SkippedType != "nested_container_unsupported" {
 		t.Fatal(f.Coverage)
@@ -90,10 +92,24 @@ func TestCoverageNestedContainerUnsupported(t *testing.T) {
 }
 
 func TestCoverageLargeNestedZipReason(t *testing.T) {
-	// A ZIP over 16 MiB is byte-scanned completely but its nested entries are
-	// not decoded; the structural reason must win and keep it incomplete.
+	// A valid nested ZIP whose container bytes exceed the 16 MiB sample is
+	// spooled to a bounded private Temp file and decoded natively: both the
+	// container and its member are fully covered.
+	big := zipStoredBytes(t, "big.txt", []byte(strings.Repeat("x", (17<<20)+10)))
+	r := avScanBytes(t, "big.zip", big, nil)
+	if len(r.Files) != 2 || r.Coverage.Status != "full" || r.Coverage.FilesFull != 2 || !r.Complete || r.state() != "clear" || !r.permitted() {
+		t.Fatalf("large nested ZIP not decoded fully: files=%d coverage=%+v state=%s findings=%+v", len(r.Files), r.Coverage, r.state(), r.Findings)
+	}
+	for _, f := range r.Files {
+		if f.Coverage.Status != "full" || f.Coverage.ContentRules != "all_bytes" || f.Coverage.SkippedType != "" || f.Coverage.BytesAnalyzed != f.Coverage.BytesTotal || f.Coverage.BytesTotal != f.Size {
+			t.Fatalf("%s coverage: %+v", f.Path, f.Coverage)
+		}
+	}
+
+	// A corrupt ZIP over 16 MiB is spooled and fails decoding: the structural
+	// reason is parse_error, never a silent full/clear row.
 	a := newAVRun(context.Background(), avBuiltinDB, nil)
-	w, _ := a.file("big.zip", 0)
+	w, _ := a.file("bad.zip", 0)
 	if _, e := w.Write([]byte("PK\x03\x04")); e != nil {
 		t.Fatal(e)
 	}
@@ -106,23 +122,23 @@ func TestCoverageLargeNestedZipReason(t *testing.T) {
 	if e := w.Close(); e != nil {
 		t.Fatal(e)
 	}
-	r := a.finish()
-	f := r.Files[0]
-	if f.Coverage.Status != "partial" || f.Coverage.ContentRules != "all_bytes" || f.Coverage.SkippedType != "nested_archive_over_limit" {
-		t.Fatal(f.Coverage)
+	br := a.finish()
+	bf := br.Files[0]
+	if bf.Coverage.Status != "partial" || bf.Coverage.ContentRules != "all_bytes" || bf.Coverage.SkippedType != "parse_error" {
+		t.Fatal(bf.Coverage)
 	}
-	if f.Coverage.BytesAnalyzed != f.Size || f.Coverage.BytesTotal != f.Size {
-		t.Fatal(f.Coverage)
+	if bf.Coverage.BytesAnalyzed != bf.Size || bf.Coverage.BytesTotal != bf.Size {
+		t.Fatal(bf.Coverage)
 	}
-	if r.Complete || r.permitted() || r.state() != "incomplete" || r.Coverage.SkippedTypes["nested_archive_over_limit"] != 1 {
-		t.Fatal(r)
+	if br.Complete || br.permitted() || br.state() != "incomplete" || br.Coverage.SkippedTypes["parse_error"] != 1 {
+		t.Fatal(br)
 	}
 }
 
 func TestCoverageAncestorPropagation(t *testing.T) {
 	// A small ZIP containing an unsupported nested container: the outer ZIP
 	// must not stay "full" when its member was not decoded.
-	r := avScanBytes(t, "outer.zip", avZipBytes(t, "inner.rar", []byte("Rar!\x1a\x07")), nil)
+	r := avScanBytes(t, "outer.zip", avZipBytes(t, "inner.rar", mustB64(t, rar5HEncB64)), nil)
 	byPath := map[string]avCoverage{}
 	for _, f := range r.Files {
 		byPath[f.Path] = f.Coverage
@@ -292,7 +308,7 @@ func TestCoverageLocalized(t *testing.T) {
 	}
 	for skipped, want := range map[string]string{
 		"pe_structure_prefix":          "PE structure parsed from the first 16 MiB only",
-		"nested_archive_over_limit":    "nested archive over 16 MiB was not unpacked",
+		"nested_archive_over_limit":    "nested archive exceeds the safe limit and was not unpacked",
 		"nested_container_unsupported": "nested container was not unpacked",
 	} {
 		if got := avSkippedText(skipped); got != want {
@@ -351,7 +367,7 @@ func TestCoverageAggregateCounts(t *testing.T) {
 	if c.Status != "partial" || c.FilesTotal != 3 || c.FilesFull != 2 || c.FilesPartial != 1 || c.FilesNone != 0 {
 		t.Fatal(c)
 	}
-	if c.SkippedTypes["nested_archive_over_limit"] != 1 {
+	if c.SkippedTypes["parse_error"] != 1 {
 		t.Fatal(c)
 	}
 	if c.BytesTotal != 17<<20+4+6 || c.BytesAnalyzed != 17<<20+4+6 {

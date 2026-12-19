@@ -48,16 +48,22 @@ func (a *avRun) scanPEWith(name string, b []byte, quiet bool) {
 	}
 }
 func (a *avRun) scanNestedZIP(name string, b []byte, depth int) {
+	a.scanNestedZIPFrom(bytes.NewReader(b), int64(len(b)), name, depth)
+}
+
+// scanNestedZIPFrom decodes a nested ZIP from an in-memory sample or from a
+// bounded private-Temp spool file (each implements io.ReaderAt). Decoded
+// members stream through avWriter exactly like top-level archive entries.
+func (a *avRun) scanNestedZIPFrom(r io.ReaderAt, size int64, name string, depth int) {
 	if depth >= avDepthLimit {
 		a.incomplete("NESTED_DEPTH_LIMIT", name, tr("Глубина вложенных контейнеров ограничена 3"))
 		return
 	}
-	r := bytes.NewReader(b)
-	if e := inspectDirectory(r, int64(len(b))); e != nil {
+	if e := inspectDirectory(r, size); e != nil {
 		a.incomplete("BAD_NESTED_ZIP", name, e.Error())
 		return
 	}
-	z, e := zip.NewReader(r, int64(len(b)))
+	z, e := zip.NewReader(r, size)
 	if e != nil && !(e == zip.ErrInsecurePath && z != nil) {
 		a.incomplete("BAD_NESTED_ZIP", name, e.Error())
 		return
@@ -186,6 +192,17 @@ func (a *avRun) scanNestedFAW(name string, b []byte, depth int) {
 	p := filepath.Join(root, "container.faw")
 	if e = os.WriteFile(p, b, 0600); e != nil {
 		a.incomplete("NESTED_TEMP_ERROR", name, e.Error())
+		return
+	}
+	a.scanNestedFAWPath(name, p, depth)
+}
+
+// scanNestedFAWPath decodes a nested FAW already materialised as an inert
+// private-Temp file (either copied from the <=16 MiB sample above or spooled
+// from a larger nested container). Entries remain streams.
+func (a *avRun) scanNestedFAWPath(name, p string, depth int) {
+	if depth >= avDepthLimit {
+		a.incomplete("NESTED_DEPTH_LIMIT", name, tr("Глубина вложенных контейнеров ограничена 3"))
 		return
 	}
 	reader, e := NewFawReader(p)

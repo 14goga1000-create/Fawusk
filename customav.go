@@ -159,7 +159,7 @@ func (r avResult) label() string {
 }
 func (r avResult) summary() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, tr("%s\n\nCustomAV Faw Edition · alpha 0.12\nSHA-256 архива: %s\nРазмер архива: %d байт\nПроверено записей файлов: %d\n\n"), r.label(), r.ArchiveSHA256, r.ArchiveSize, len(r.Files))
+	fmt.Fprintf(&b, tr("%s\n\nCustomAV Faw Edition · alpha 0.13\nSHA-256 архива: %s\nРазмер архива: %d байт\nПроверено записей файлов: %d\n\n"), r.label(), r.ArchiveSHA256, r.ArchiveSize, len(r.Files))
 	if line := avCoverageLine(r.Coverage); line != "" {
 		b.WriteString(line)
 		b.WriteString("\n\n")
@@ -303,7 +303,7 @@ func avSkippedText(skipped string) string {
 	case "pe_structure_prefix":
 		return tr("структура PE разобрана только в первых 16 МиБ")
 	case "nested_archive_over_limit":
-		return tr("вложенный архив больше 16 МиБ не раскрыт")
+		return tr("вложенный архив превышает безопасный лимит и не раскрыт")
 	case "nested_container_unsupported":
 		return tr("вложенный контейнер не раскрыт")
 	case "script_prefix":
@@ -374,7 +374,10 @@ type avSig struct {
 	// ^/\A (beginning of text) or ends with $/\z (end of text), without
 	// multiline mode. Such anchors must only be evaluated at the true file
 	// start/EOF when a large file is scanned window by window.
-	AnchorStart, AnchorEnd bool
+	// LineAware marks regexes containing multiline ^/$ (OpBeginLine/OpEndLine):
+	// their matches at synthetic window edges need one-byte non-line context
+	// padding so a chunk boundary is not mistaken for a real line boundary.
+	AnchorStart, AnchorEnd, LineAware bool
 }
 type avRun struct {
 	ctx              context.Context
@@ -433,7 +436,7 @@ type avContextKey struct{}
 func avFromContext(ctx context.Context) *avRun { r, _ := ctx.Value(avContextKey{}).(*avRun); return r }
 func newAVRun(ctx context.Context, db []byte, progress report) *avRun {
 	a := &avRun{ctx: ctx, seen: map[string]bool{}, globalSkipped: map[string]bool{}, rowPaths: map[string]bool{}, progress: progress}
-	a.result = avResult{Engine: "CustomAV", Version: "Faw Edition / native integration alpha 0.12", Complete: true, ScanScope: "all_entries", CheckedAt: time.Now().UTC().Format(time.RFC3339), Findings: []avFinding{}, Files: []avFile{}, Limitations: []string{"Static rules only; targets are never executed. Unknown threats can evade detection; heuristic false positives are possible.", "Native adapted port, not the Python reference runtime. PE/JAR/PDF/script/name rules and signature layer are bounded.", "Text and script capability rules are contextual: bare keywords, comments, source string/definition tables and ordinary URLs do not score; strong command combinations (encoded/hidden interpreters, download-and-execute chains, persistence with remote execution) or a script download command with a URL do. This is bounded static heuristic analysis, not a commercial antivirus or sandbox.", "Byte rules stream over all bytes with bounded memory; nested archives over 16 MiB and non-FAW/ZIP containers are not unpacked and mark the scan incomplete; PE structure is parsed from the first 16 MiB only. Nested FAW/ZIP up to depth 3 and 1 GiB decoded total.", "No cloud, sandbox, commercial reputation or signature update service. Default database contains EICAR only.", "Entropy/packer scoring and Minecraft manifest/allowlist reputation from the reference are not ported."}}
+	a.result = avResult{Engine: "CustomAV", Version: "Faw Edition / native integration alpha 0.13", Complete: true, ScanScope: "all_entries", CheckedAt: time.Now().UTC().Format(time.RFC3339), Findings: []avFinding{}, Files: []avFile{}, Limitations: []string{"Static rules only; targets are never executed. Unknown threats can evade detection; heuristic false positives are possible.", "Native adapted port, not the Python reference runtime. PE/JAR/PDF/script/name rules and signature layer are bounded.", "Text and script capability rules are contextual: bare keywords, comments, source string/definition tables and ordinary URLs do not score; strong command combinations (encoded/hidden interpreters, download-and-execute chains, persistence with remote execution) or a script download command with a URL do. This is bounded static heuristic analysis, not a commercial antivirus or sandbox.", "Byte rules stream over all bytes with bounded memory; nested ZIP/FAW and external RAR/7z/ISO/TAR/gzip/bzip2/xz/zstd containers are decoded natively up to depth 3, 1 GiB decoded total and a 1 GiB raw nested-container spool limit, and encrypted, unsupported, corrupt or over-limit nested containers mark the scan incomplete; PE structure is parsed from the first 16 MiB only.", "No cloud, sandbox, commercial reputation or signature update service. Default database contains EICAR only.", "Entropy/packer scoring and Minecraft manifest/allowlist reputation from the reference are not ported."}}
 	if e := a.loadSignatures(avBuiltinDB); e != nil {
 		a.incomplete("BUILTIN_SIGNATURE_ERROR", "[signature-db]", e.Error())
 	}
@@ -545,7 +548,7 @@ func (a *avRun) loadSignatures(data []byte) error {
 			if e != nil {
 				return e
 			}
-			s.AnchorStart, s.AnchorEnd = avRegexAnchors("(?is)" + r.Pattern)
+			s.AnchorStart, s.AnchorEnd, s.LineAware = avRegexAnchorInfo("(?is)" + r.Pattern)
 		default:
 			return errors.New(tr("Неизвестный тип сигнатуры"))
 		}
@@ -569,15 +572,37 @@ func (a *avRun) loadSignatures(data []byte) error {
 // begin at the very start of the text (^ or \A without multiline mode) and/or
 // end at the very end of the text ($ or \z without multiline mode). The AST
 // is used so escaped literals, character classes and inline flags are handled
-// correctly. Multiline ^/$ (OpBeginLine/OpEndLine) are intentionally not
-// treated as text anchors: they are line anchors and keep window semantics.
+// correctly. Multiline ^/$ (OpBeginLine/OpEndLine) are not text anchors; they
+// are reported separately by LineAware/avRegexAnchorInfo.
 func avRegexAnchors(expr string) (start, end bool) {
+	start, end, _ = avRegexAnchorInfo(expr)
+	return start, end
+}
+
+func avRegexAnchorInfo(expr string) (start, end, lineAware bool) {
 	re, err := syntax.Parse(expr, syntax.Perl)
 	if err != nil {
-		return false, false
+		return false, false, false
 	}
 	re = re.Simplify()
-	return avRegexStartAnchored(re), avRegexEndAnchored(re)
+	return avRegexStartAnchored(re), avRegexEndAnchored(re), avRegexHasLineAnchors(re)
+}
+
+// avRegexHasLineAnchors reports whether the parsed expression contains a
+// multiline ^ or $ anywhere (including inside alternations/groups).
+func avRegexHasLineAnchors(re *syntax.Regexp) bool {
+	if re == nil {
+		return false
+	}
+	if re.Op == syntax.OpBeginLine || re.Op == syntax.OpEndLine {
+		return true
+	}
+	for _, sub := range re.Sub {
+		if avRegexHasLineAnchors(sub) {
+			return true
+		}
+	}
+	return false
 }
 
 func avRegexUnwrap(re *syntax.Regexp) *syntax.Regexp {
@@ -779,6 +804,19 @@ type avWriter struct {
 	closed          bool
 	containerFormat string
 	failedReason    string
+
+	// Bounded private-Temp spool for nested containers larger than the 16 MiB
+	// sample (see customav_nested.go). spoolFormat/spoolKind/etc are retained
+	// even after an over-limit/error cleanup so Close can report the reason.
+	spool         *avNestedSpool
+	spoolTried    bool
+	spoolOver     bool
+	spoolErr      error
+	spoolFormat   string
+	spoolKind     int
+	spoolExternal bool
+	spoolZIP      bool
+	spoolFAW      bool
 }
 
 func (a *avRun) file(name string, depth int) (io.WriteCloser, error) {
@@ -810,10 +848,13 @@ func (w *avWriter) Write(p []byte) (int, error) {
 	}
 	w.size += uint64(len(p))
 	w.sum.Write(p)
+	sampleAdded := 0
 	if left := avSampleLimit - len(w.sample); left > 0 {
-		w.sample = append(w.sample, p[:min(left, len(p))]...)
+		sampleAdded = min(left, len(p))
+		w.sample = append(w.sample, p[:sampleAdded]...)
 	}
 	w.streamWrite(p)
+	w.spoolWrite(p, sampleAdded)
 	return len(p), nil
 }
 func (w *avWriter) Close() error {
@@ -821,6 +862,8 @@ func (w *avWriter) Close() error {
 		return nil
 	}
 	w.closed = true
+	// The inert spool file stays open until analyze() finishes reading it.
+	defer w.cleanupSpool()
 	if w.stream == nil {
 		w.stream = newAVStream(w.run, w.name, avMagic(w.sample), strings.ToLower(path.Ext(w.name)))
 	}
@@ -848,7 +891,7 @@ func (w *avWriter) Close() error {
 		w.run.result.Files[idx].Complete = false
 		w.run.result.Files[idx].markCoverage(w.failedReason)
 	}
-	w.run.analyze(w.name, w.sample, full, w.depth, w.stream)
+	w.run.analyze(w.name, w.sample, full, w.depth, w.stream, w.nestedInfo(full))
 	state := "clear"
 	if s := w.run.truncated[w.name]; avStatePriority[s] > avStatePriority[state] {
 		state = s
@@ -961,7 +1004,7 @@ func (a *avRun) nameSignals(name string) {
 		a.add("high", "BIDI_FILENAME", name, tr("Направление текста маскирует имя"), "malware", 55)
 	}
 }
-func (a *avRun) analyze(name string, b []byte, full bool, depth int, s *avStream) {
+func (a *avRun) analyze(name string, b []byte, full bool, depth int, s *avStream, nest *avNestedInfo) {
 	if e := check(a.ctx); e != nil {
 		a.incomplete("SCAN_CANCELLED", name, e.Error())
 		return
@@ -1076,20 +1119,20 @@ func (a *avRun) analyze(name string, b []byte, full bool, depth int, s *avStream
 			}
 			a.urlSignalHosts(name, s.urlHosts, "UNEXPECTED_URL")
 		}
-	case "zip":
-		if full {
-			a.scanNestedZIP(name, b, depth)
-		} else {
-			a.incomplete("NESTED_ARCHIVE_LIMIT", name, tr("Большой вложенный ZIP не декодирован"))
+	}
+	// Native nested-container scanning: ZIP/FAW via the existing decoders
+	// (sample or bounded Temp spool above 16 MiB) and RAR/7z/ISO/TAR/compressed
+	// streams through walkNestedArchive. Structural failures mark this row and
+	// its container ancestors partial/incomplete with the precise reason.
+	if nest != nil {
+		switch {
+		case nest.external:
+			a.scanNestedExternal(name, b, full, depth, nest)
+		case nest.zip:
+			a.scanNestedBuiltinZIP(name, b, full, depth, nest)
+		case nest.faw:
+			a.scanNestedBuiltinFAW(name, b, full, depth, nest)
 		}
-	case "faw":
-		if full {
-			a.scanNestedFAW(name, b, depth)
-		} else {
-			a.incomplete("NESTED_ARCHIVE_LIMIT", name, tr("Большой вложенный FAW не декодирован"))
-		}
-	case "rar", "7z", "gzip", "bzip2", "xz", "zstd":
-		a.incomplete("NESTED_CONTAINER_NOT_SCANNED", name, tr("Вложенный ")+kind+tr(" не декодирован"))
 	}
 	// A bounded sample is still checked directly, as before streaming was
 	// added. The stream additionally reports embedded PEs found in other
@@ -1105,9 +1148,6 @@ func (a *avRun) analyze(name string, b []byte, full bool, depth int, s *avStream
 				}
 			}
 		}
-	}
-	if ext == ".tar" || ext == ".tgz" || ext == ".tbz2" || ext == ".txz" || (len(b) > 262 && string(b[257:262]) == "ustar") {
-		a.incomplete("NESTED_CONTAINER_NOT_SCANNED", name, tr("TAR-контейнер не декодирован"))
 	}
 }
 
