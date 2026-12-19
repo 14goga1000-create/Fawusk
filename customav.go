@@ -19,6 +19,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"regexp/syntax"
 	"strings"
 	"time"
 	"unicode"
@@ -158,7 +159,7 @@ func (r avResult) label() string {
 }
 func (r avResult) summary() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, tr("%s\n\nCustomAV Faw Edition · alpha 0.11\nSHA-256 архива: %s\nРазмер архива: %d байт\nПроверено записей файлов: %d\n\n"), r.label(), r.ArchiveSHA256, r.ArchiveSize, len(r.Files))
+	fmt.Fprintf(&b, tr("%s\n\nCustomAV Faw Edition · alpha 0.12\nSHA-256 архива: %s\nРазмер архива: %d байт\nПроверено записей файлов: %d\n\n"), r.label(), r.ArchiveSHA256, r.ArchiveSize, len(r.Files))
 	if line := avCoverageLine(r.Coverage); line != "" {
 		b.WriteString(line)
 		b.WriteString("\n\n")
@@ -239,8 +240,8 @@ func avSkippedType(rule string) string {
 	case "PE_PARSE_LIMITED", "PE_IMPORTS_LIMITED", "JAVA_PARSE_LIMITED",
 		"BAD_NESTED_ZIP", "NESTED_ZIP_UNSUPPORTED", "NESTED_READ_ERROR",
 		"NESTED_CRC_OR_SIZE_ERROR", "NESTED_FAW_ERROR", "NESTED_TEMP_ERROR",
-		"ARCHIVE_READ_ERROR", "ARCHIVE_SCAN_ERROR", "BUILTIN_SIGNATURE_ERROR",
-		"SIGNATURE_DB_ERROR":
+		"ARCHIVE_READ_ERROR", "ARCHIVE_SCAN_ERROR", "ARCHIVE_CATALOGUE_ERROR",
+		"BUILTIN_SIGNATURE_ERROR", "SIGNATURE_DB_ERROR":
 		return "parse_error"
 	}
 	return ""
@@ -369,6 +370,11 @@ type avSig struct {
 	ID, Type, Classification, Description string
 	Pattern                               []byte
 	Regex                                 *regexp.Regexp
+	// AnchorStart/AnchorEnd mark regexes whose every alternative begins with
+	// ^/\A (beginning of text) or ends with $/\z (end of text), without
+	// multiline mode. Such anchors must only be evaluated at the true file
+	// start/EOF when a large file is scanned window by window.
+	AnchorStart, AnchorEnd bool
 }
 type avRun struct {
 	ctx              context.Context
@@ -379,13 +385,55 @@ type avRun struct {
 	seen             map[string]bool
 	globalSkipped    map[string]bool
 	progress         report
+	rowPaths         map[string]bool   // rows already created (closing or closed)
+	truncated        map[string]string // row path -> worst state of dropped findings
 }
+
+func avFindingCandidate(category string, points int) string {
+	switch category {
+	case "malware":
+		return "blocked"
+	case "test":
+		return "test"
+	}
+	if points > 0 {
+		return "review"
+	}
+	return "incomplete"
+}
+
+// markTruncated remembers the worst finding that could not be stored because
+// the 2000-finding report limit was reached. Without this, a file whose only
+// finding was dropped (for example an EICAR test signature after 2000 other
+// findings) would render as clear/complete while the report itself said
+// blocked/truncated. Ancestor container rows are updated too because their
+// state is derived from descendant finding paths.
+func (a *avRun) markTruncated(p, candidate string) {
+	if a.truncated == nil {
+		a.truncated = map[string]string{}
+	}
+	mark := func(path string) {
+		if path == "" || !a.rowPaths[path] {
+			return
+		}
+		if avStatePriority[candidate] > avStatePriority[a.truncated[path]] {
+			a.truncated[path] = candidate
+		}
+	}
+	mark(p)
+	for i := 0; i+2 <= len(p); i++ {
+		if p[i] == '!' && p[i+1] == '/' {
+			mark(p[:i])
+		}
+	}
+}
+
 type avContextKey struct{}
 
 func avFromContext(ctx context.Context) *avRun { r, _ := ctx.Value(avContextKey{}).(*avRun); return r }
 func newAVRun(ctx context.Context, db []byte, progress report) *avRun {
-	a := &avRun{ctx: ctx, seen: map[string]bool{}, globalSkipped: map[string]bool{}, progress: progress}
-	a.result = avResult{Engine: "CustomAV", Version: "Faw Edition / native integration alpha 0.11", Complete: true, ScanScope: "all_entries", CheckedAt: time.Now().UTC().Format(time.RFC3339), Findings: []avFinding{}, Files: []avFile{}, Limitations: []string{"Static rules only; targets are never executed. Unknown threats can evade detection; heuristic false positives are possible.", "Native adapted port, not the Python reference runtime. PE/JAR/PDF/script/name rules and signature layer are bounded.", "Text and script capability rules are contextual: bare keywords, comments, source string/definition tables and ordinary URLs do not score; strong command combinations (encoded/hidden interpreters, download-and-execute chains, persistence with remote execution) or a script download command with a URL do. This is bounded static heuristic analysis, not a commercial antivirus or sandbox.", "Byte rules stream over all bytes with bounded memory; nested archives over 16 MiB and non-FAW/ZIP containers are not unpacked and mark the scan incomplete; PE structure is parsed from the first 16 MiB only. Nested FAW/ZIP up to depth 3 and 1 GiB decoded total.", "No cloud, sandbox, commercial reputation or signature update service. Default database contains EICAR only.", "Entropy/packer scoring and Minecraft manifest/allowlist reputation from the reference are not ported."}}
+	a := &avRun{ctx: ctx, seen: map[string]bool{}, globalSkipped: map[string]bool{}, rowPaths: map[string]bool{}, progress: progress}
+	a.result = avResult{Engine: "CustomAV", Version: "Faw Edition / native integration alpha 0.12", Complete: true, ScanScope: "all_entries", CheckedAt: time.Now().UTC().Format(time.RFC3339), Findings: []avFinding{}, Files: []avFile{}, Limitations: []string{"Static rules only; targets are never executed. Unknown threats can evade detection; heuristic false positives are possible.", "Native adapted port, not the Python reference runtime. PE/JAR/PDF/script/name rules and signature layer are bounded.", "Text and script capability rules are contextual: bare keywords, comments, source string/definition tables and ordinary URLs do not score; strong command combinations (encoded/hidden interpreters, download-and-execute chains, persistence with remote execution) or a script download command with a URL do. This is bounded static heuristic analysis, not a commercial antivirus or sandbox.", "Byte rules stream over all bytes with bounded memory; nested archives over 16 MiB and non-FAW/ZIP containers are not unpacked and mark the scan incomplete; PE structure is parsed from the first 16 MiB only. Nested FAW/ZIP up to depth 3 and 1 GiB decoded total.", "No cloud, sandbox, commercial reputation or signature update service. Default database contains EICAR only.", "Entropy/packer scoring and Minecraft manifest/allowlist reputation from the reference are not ported."}}
 	if e := a.loadSignatures(avBuiltinDB); e != nil {
 		a.incomplete("BUILTIN_SIGNATURE_ERROR", "[signature-db]", e.Error())
 	}
@@ -396,6 +444,9 @@ func newAVRun(ctx context.Context, db []byte, progress report) *avRun {
 }
 func (a *avRun) add(severity, rule, p, detail, category string, points int) {
 	key := rule + "\x00" + p + "\x00" + detail
+	if a.seen == nil {
+		a.seen = map[string]bool{}
+	}
 	if a.seen[key] {
 		return
 	}
@@ -411,6 +462,11 @@ func (a *avRun) add(severity, rule, p, detail, category string, points int) {
 	if len(a.result.Findings) >= avFindingLimit {
 		a.result.Complete = false
 		a.result.ReportTruncated = true
+		// Mark the key as seen even though its finding is not stored; without
+		// this an identical finding reported again (for example an embedded PE
+		// seen again in an overlapping window) would add its points twice.
+		a.seen[key] = true
+		a.markTruncated(p, avFindingCandidate(category, points))
 		return
 	}
 	a.seen[key] = true
@@ -489,6 +545,7 @@ func (a *avRun) loadSignatures(data []byte) error {
 			if e != nil {
 				return e
 			}
+			s.AnchorStart, s.AnchorEnd = avRegexAnchors("(?is)" + r.Pattern)
 		default:
 			return errors.New(tr("Неизвестный тип сигнатуры"))
 		}
@@ -507,6 +564,88 @@ func (a *avRun) loadSignatures(data []byte) error {
 	}
 	return nil
 }
+
+// avRegexAnchors reports whether every match of a compiled expression must
+// begin at the very start of the text (^ or \A without multiline mode) and/or
+// end at the very end of the text ($ or \z without multiline mode). The AST
+// is used so escaped literals, character classes and inline flags are handled
+// correctly. Multiline ^/$ (OpBeginLine/OpEndLine) are intentionally not
+// treated as text anchors: they are line anchors and keep window semantics.
+func avRegexAnchors(expr string) (start, end bool) {
+	re, err := syntax.Parse(expr, syntax.Perl)
+	if err != nil {
+		return false, false
+	}
+	re = re.Simplify()
+	return avRegexStartAnchored(re), avRegexEndAnchored(re)
+}
+
+func avRegexUnwrap(re *syntax.Regexp) *syntax.Regexp {
+	for re != nil && re.Op == syntax.OpCapture && len(re.Sub) == 1 {
+		re = re.Sub[0]
+	}
+	return re
+}
+
+func avRegexStartAnchored(re *syntax.Regexp) bool {
+	re = avRegexUnwrap(re)
+	if re == nil {
+		return false
+	}
+	switch re.Op {
+	case syntax.OpBeginText:
+		return true
+	case syntax.OpConcat:
+		for _, sub := range re.Sub {
+			if sub.Op == syntax.OpEmptyMatch {
+				continue
+			}
+			return avRegexStartAnchored(sub)
+		}
+	case syntax.OpAlternate:
+		if len(re.Sub) == 0 {
+			return false
+		}
+		for _, sub := range re.Sub {
+			if !avRegexStartAnchored(sub) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+func avRegexEndAnchored(re *syntax.Regexp) bool {
+	re = avRegexUnwrap(re)
+	if re == nil {
+		return false
+	}
+	switch re.Op {
+	case syntax.OpEndText:
+		return true
+	case syntax.OpConcat:
+		for i := len(re.Sub) - 1; i >= 0; i-- {
+			sub := re.Sub[i]
+			if sub.Op == syntax.OpEmptyMatch {
+				continue
+			}
+			return avRegexEndAnchored(sub)
+		}
+	case syntax.OpAlternate:
+		if len(re.Sub) == 0 {
+			return false
+		}
+		for _, sub := range re.Sub {
+			if !avRegexEndAnchored(sub) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
 func runtimeSignatureDB() ([]byte, error) {
 	exe, e := os.Executable()
 	if e != nil {
@@ -704,24 +843,19 @@ func (w *avWriter) Close() error {
 		f.Coverage = avCoverage{Status: "full", Identity: "sha256_full", ContentRules: "all_bytes", BytesTotal: w.size, BytesAnalyzed: w.size}
 	}
 	w.run.result.Files = append(w.run.result.Files, f)
+	w.run.rowPaths[w.name] = true
 	if w.failedReason != "" {
 		w.run.result.Files[idx].Complete = false
 		w.run.result.Files[idx].markCoverage(w.failedReason)
 	}
 	w.run.analyze(w.name, w.sample, full, w.depth, w.stream)
 	state := "clear"
-	priority := map[string]int{"clear": 1, "review": 2, "incomplete": 3, "test": 4, "blocked": 5}
+	if s := w.run.truncated[w.name]; avStatePriority[s] > avStatePriority[state] {
+		state = s
+	}
 	for _, f := range w.run.result.Findings {
 		if f.Path == w.name || strings.HasPrefix(f.Path, w.name+"!/") {
-			candidate := "incomplete"
-			if f.Category == "malware" {
-				candidate = "blocked"
-			} else if f.Category == "test" {
-				candidate = "test"
-			} else if f.Points > 0 {
-				candidate = "review"
-			}
-			if priority[candidate] > priority[state] {
+			if candidate := avFindingCandidate(f.Category, f.Points); avStatePriority[candidate] > avStatePriority[state] {
 				state = candidate
 			}
 		}
@@ -767,6 +901,8 @@ func avMagic(b []byte) string {
 		return "bzip2"
 	case bytes.HasPrefix(b, []byte("\xfd7zXZ")):
 		return "xz"
+	case bytes.HasPrefix(b, []byte{0x28, 0xb5, 0x2f, 0xfd}):
+		return "zstd"
 	}
 	if !bytes.Contains(b[:min(512, len(b))], []byte{0}) {
 		return "text"
@@ -780,7 +916,10 @@ var avPE = map[string]bool{".exe": true, ".dll": true, ".scr": true, ".sys": tru
 var avArchiveExt = map[string]bool{".faw": true, ".zip": true, ".jar": true, ".apk": true, ".xpi": true, ".docx": true, ".xlsx": true, ".pptx": true, ".docm": true, ".xlsm": true, ".pptm": true, ".rar": true, ".7z": true, ".tar": true, ".gz": true, ".bz2": true, ".xz": true, ".tgz": true}
 var avDisguise = regexp.MustCompile(`(?i)\.(txt|pdf|jpg|png|doc|mp3)\.(exe|scr|bat|cmd|js|vbs|dll)$`)
 var avLongB64 = regexp.MustCompile(`[A-Za-z0-9+/]{160,}={0,2}`)
-var avURL = regexp.MustCompile(`(?i)https?://(\[[0-9a-f:.]+\]|[a-z0-9.-]+)`)
+
+// avURL captures the real host. Optional userinfo (user:pass@) is skipped so
+// that http://example.com@203.0.113.9/x reports 203.0.113.9, not example.com.
+var avURL = regexp.MustCompile(`(?i)https?://(?:[^/\s@"'<>()]+@)?(\[[0-9a-f:.]+\]|[a-z0-9.-]+)`)
 
 func avHits(b []byte, terms []string) []string {
 	var hits []string
@@ -795,11 +934,19 @@ func avHits(b []byte, terms []string) []string {
 func (a *avRun) nameSignals(name string) {
 	base := path.Base(name)
 	ext := strings.ToLower(path.Ext(name))
-	invisible, nonascii, bidi := false, false, false
+	invisible, bidi := false, false
 	for _, c := range name {
 		invisible = invisible || unicode.IsControl(c) || unicode.Is(unicode.Cf, c) || c == 0x115f || c == 0x1160
-		nonascii = nonascii || c > 127
 		bidi = bidi || c == 0x202e || c == 0x2066 || c == 0x2067 || c == 0x2068
+	}
+	// NONASCII_EXECUTABLE_NAME is about the executable/script file name, not
+	// its parent directories: папка/build.sh has an ASCII script name.
+	nonascii := false
+	for _, c := range base {
+		if c > 127 {
+			nonascii = true
+			break
+		}
 	}
 	if invisible {
 		a.add("medium", "UNICODE_HIDDEN_NAME", name, tr("Невидимые управляющие символы в имени"), "review", 4)
@@ -941,7 +1088,7 @@ func (a *avRun) analyze(name string, b []byte, full bool, depth int, s *avStream
 		} else {
 			a.incomplete("NESTED_ARCHIVE_LIMIT", name, tr("Большой вложенный FAW не декодирован"))
 		}
-	case "rar", "7z", "gzip", "bzip2", "xz":
+	case "rar", "7z", "gzip", "bzip2", "xz", "zstd":
 		a.incomplete("NESTED_CONTAINER_NOT_SCANNED", name, tr("Вложенный ")+kind+tr(" не декодирован"))
 	}
 	// A bounded sample is still checked directly, as before streaming was

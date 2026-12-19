@@ -57,13 +57,13 @@ def make_header():
     d = ImageDraw.Draw(im)
     draw_logo(im, 6, 11, 36)
     d.text((50, 9), 'Fawusk', font=bold(19), fill=(32, 44, 57))
-    d.text((51, 33), 'alpha 0.11', font=reg(11), fill=(106, 118, 131))
+    d.text((51, 33), 'alpha 0.12', font=reg(11), fill=(106, 118, 131))
     im.save(os.path.join(OUT, 'header.bmp'), format='BMP')
 
 
 def make_welcome():
     W, H = 164, 314
-    top, bot = (39, 131, 222), (22, 82, 150)
+    top, bot = (44, 142, 236), (20, 76, 142)
     im = Image.new('RGB', (W, H))
     px = im.load()
     for y in range(H):
@@ -73,23 +73,29 @@ def make_welcome():
             px[x, y] = c
     d = ImageDraw.Draw(im, 'RGBA')
     # soft decorative circles
-    d.ellipse([-60, -50, 90, 100], fill=(255, 255, 255, 16))
-    d.ellipse([96, 230, 230, 364], fill=(255, 255, 255, 14))
-    d.ellipse([70, 92, 150, 172], outline=(255, 255, 255, 26), width=2)
+    d.ellipse([-62, -54, 94, 102], fill=(255, 255, 255, 16))
+    d.ellipse([92, 232, 232, 372], fill=(255, 255, 255, 14))
+    d.ellipse([68, 90, 152, 174], outline=(255, 255, 255, 28), width=2)
+    d.ellipse([18, 168, 54, 204], outline=(255, 255, 255, 20), width=1)
     # logo tile
-    tile = 76
-    x0, y0 = (W - tile) // 2, 46
-    d.rounded_rectangle([x0 - 5, y0 - 5, x0 + tile + 5, y0 + tile + 5], radius=24, fill=(255, 255, 255, 34))
+    tile = 78
+    x0, y0 = (W - tile) // 2, 42
+    d.rounded_rectangle([x0 - 6, y0 - 6, x0 + tile + 6, y0 + tile + 6], radius=26, fill=(255, 255, 255, 38))
     draw_logo(im, x0, y0, tile, blue=(255, 255, 255), white=(29, 111, 196), dot=(29, 111, 196))
     def center(text, fnt, y, fill):
         b = d.textbbox((0, 0), text, font=fnt)
         d.text(((W - (b[2] - b[0])) / 2 - b[0], y), text, font=fnt, fill=fill)
-    center('Fawusk', black(31), 146, (255, 255, 255))
-    center('alpha 0.11', bold(14), 186, (207, 227, 250))
-    d.line([34, 216, W - 34, 216], fill=(255, 255, 255, 70), width=1)
-    center('Архиватор', reg(13), 228, (232, 242, 254))
-    center('Windows · Linux', reg(12), 246, (207, 227, 250))
-    center('FAW · ZIP · RAR · 7z · ISO', reg(10), 286, (190, 216, 245))
+    center('Fawusk', black(32), 144, (255, 255, 255))
+    # version pill
+    label = 'alpha 0.12'
+    b = d.textbbox((0, 0), label, font=bold(14))
+    tw = b[2] - b[0]
+    d.rounded_rectangle([(W - tw) / 2 - 12, 184, (W + tw) / 2 + 12, 210], radius=13, fill=(255, 255, 255, 36))
+    center(label, bold(14), 189, (232, 242, 254))
+    d.line([34, 226, W - 34, 226], fill=(255, 255, 255, 64), width=1)
+    center('Архиватор', reg(13), 236, (232, 242, 254))
+    center('Windows · Linux', reg(12), 254, (207, 227, 250))
+    center('FAW · ZIP · RAR · 7z · ISO', reg(10), 290, (190, 216, 245))
     im.save(os.path.join(OUT, 'welcome.bmp'), format='BMP')
 
 

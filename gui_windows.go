@@ -237,11 +237,11 @@ func layout() {
 		if currentSettings().Language == "EN" {
 			riskWidth = 142
 		}
-		move(idSecurity, m, 185, full-riskWidth-122, 48)
+		move(idSecurity, m+bannerIconCol, 185, full-riskWidth-122-bannerIconCol, 48)
 		move(idSecurityReport, w-m-riskWidth-114, 189, 106, 40)
 		move(idRisk, w-m-riskWidth, 189, riskWidth, 40)
 	} else {
-		move(idSecurity, m, 185, full-136, 48)
+		move(idSecurity, m+bannerIconCol, 185, full-136-bannerIconCol, 48)
 		move(idSecurityReport, w-m-128, 189, 128, 40)
 	}
 	move(idFiles, m, 245, full, h-415)
@@ -782,6 +782,9 @@ func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 		label(idStatus, tr("Откройте один путь · дополнительные окна доступны в меню «…»"))
 		send.Call(controls[idStatus], 0x30, smallFont, 1)
 		proc(shell, "DragAcceptFiles").Call(hwnd, 1)
+		for _, id := range []int{idAdd, idMore, idUp, idSecurityReport, idRisk, idPack, idUnpack, idCancel} {
+			installButtonHover(controls[id])
+		}
 		setBusy(false)
 		layout()
 		return 0
@@ -1070,6 +1073,20 @@ func main() {
 		}
 		if m.Message == 0x100 && m.Wparam == 0x0d && m.Hwnd == controls[idFiles] && !busy {
 			activateRow()
+			continue
+		}
+		if m.Message == 0x100 && m.Wparam == 0x4f && !busy { // Ctrl+O: open file or archive
+			ctrl, _, _ := proc(user, "GetKeyState").Call(0x11)
+			if int16(ctrl) < 0 {
+				p := fileDialog(false, false, tr("Все файлы|*.*|Архивы (FAW, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ, ZST)|*.faw;*.zip;*.rar;*.7z;*.iso;*.tar;*.gz;*.tgz;*.bz2;*.tbz2;*.xz;*.txz;*.zst;*.tzst||"), tr("Открыть файл или архив"), "", "")
+				if len(p) > 0 {
+					openPath(p[0])
+				}
+				continue
+			}
+		}
+		if m.Message == 0x100 && m.Wparam == 0x08 && m.Hwnd == controls[idFiles] && !busy { // Backspace: up
+			goUp()
 			continue
 		}
 		handled, _, _ := proc(user, "IsDialogMessageW").Call(mainWindow, uintptr(unsafe.Pointer(&m)))

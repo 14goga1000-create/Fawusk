@@ -77,12 +77,21 @@ func avCommandPosition(low []byte, start int) bool {
 	if len(prefix) == 0 {
 		return true
 	}
-	prompt := true
+	prompt := false
 	for _, c := range prefix {
-		if c != '$' && c != '>' && c != '#' && c != '%' {
-			prompt = false
-			break
+		// Spaces/tabs after a prompt are allowed ("$ cmd", "> cmd"); prose
+		// prefixes fail here because they contain letters/punctuation. '#'
+		// is deliberately not a prompt: "# command" is a Markdown heading or
+		// a comment line and should stay a mention in documentation.
+		if c == ' ' || c == '\t' {
+			continue
 		}
+		if c == '$' || c == '>' || c == '%' {
+			prompt = true
+			continue
+		}
+		prompt = false
+		break
 	}
 	if prompt {
 		return true
@@ -101,9 +110,9 @@ func avCommandPosition(low []byte, start int) bool {
 
 // avTextCmdRules are evaluated on lowercased lines of text files and scripts.
 var avTextCmdRules = []avCmdRule{
-	// PowerShell encoded command: powershell/pwsh ... -enc / -encodedcommand / -ec.
+	// PowerShell encoded command: powershell/pwsh ... -enc / -encodedcommand / -ec / -e.
 	avCmdRuleOf([]string{"powershell/pwsh", "encodedcommand"}, []string{"powershell", "pwsh"},
-		`\b(powershell|pwsh)(\.exe)?\b[^\n]{0,64}[-/](encodedcommand|enc|ec)\b`),
+		`\b(powershell|pwsh)(\.exe)?\b[^\n]{0,64}[-/](encodedcommand|enc|ec|e)\b`),
 	// PowerShell with a command-line switch combined with download/expression
 	// keywords. The switch is required so that prose lists of keywords
 	// ("powershell encodedcommand, certutil, ... Invoke-WebRequest ...") do
@@ -153,9 +162,9 @@ var avTextCmdRules = []avCmdRule{
 	// Downloader output piped into Invoke-Expression.
 	avCmdRuleOf([]string{"download", "invoke-expression"}, []string{"downloadstring", "downloadfile", "invoke-webrequest", "start-bitstransfer"},
 		`\b(downloadstring|downloadfile|invoke-webrequest|start-bitstransfer)\b[^\n]{0,200}\|[ \t]*(iex|invoke-expression)\b`),
-	// cmd.exe /c wrapping a script interpreter or downloader.
+	// cmd.exe /c or /k wrapping a script interpreter or downloader.
 	avCmdRuleOf([]string{"cmd.exe", "nested command"}, []string{"cmd"},
-		`\bcmd(\.exe)?\b[^\n]{0,12}/c\b[^\n]{0,140}(powershell|pwsh|certutil|bitsadmin|mshta|curl|wget|reg\s+add|schtasks|wmic|wscript|cscript)\b`),
+		`\bcmd(\.exe)?\b[^\n]{0,12}/(c|k)\b[^\n]{0,140}(powershell|pwsh|certutil|bitsadmin|mshta|curl|wget|reg\s+add|schtasks|wmic|wscript|cscript)\b`),
 	// regsvr32 scriptlet (Squiblydoo).
 	avCmdRuleOf([]string{"regsvr32", "remote scriptlet"}, []string{"regsvr32"},
 		`\bregsvr32(\.exe)?\b[^\n]{0,180}/i:https?://`),
@@ -178,7 +187,7 @@ var avTextCmdRules = []avCmdRule{
 // followed by an argument, cmdlets, .NET WebClient, bitsadmin/certutil
 // switches), so ordinary identifiers such as a JS function named
 // downloadFile(url) are not mistaken for a downloader.
-var avScriptDownloadRe = regexp.MustCompile(`(\b(curl|wget)[ \t]+|\b(invoke-webrequest|invoke-restmethod|start-bitstransfer)\b|\biwr[ \t]+|net\.webclient\b|\bbitsadmin(\.exe)?[^\n]{0,24}/transfer\b|\bcertutil(\.exe)?[^\n]{0,40}-urlcache\b)`)
+var avScriptDownloadRe = regexp.MustCompile(`(\b(curl|wget)(\.exe)?[ \t]+|\b(invoke-webrequest|invoke-restmethod|start-bitstransfer)\b|\biwr[ \t]+|net\.webclient\b|\bbitsadmin(\.exe)?[^\n]{0,24}/transfer\b|\bcertutil(\.exe)?[^\n]{0,40}-urlcache\b)`)
 
 // avCodeExts lists source-code extensions whose comments and string literals
 // are data/tables, not commands. The files are still scanned (signatures, URLs
@@ -196,6 +205,17 @@ var avCodeExts = map[string]bool{
 // avHashCodeExts use '#' line comments; the others use '//' and inline /* */.
 var avHashCodeExts = map[string]bool{
 	".py": true, ".pyw": true, ".rb": true, ".pl": true, ".pm": true, ".r": true, ".jl": true, ".nim": true, ".ex": true, ".exs": true, ".cr": true,
+}
+
+// avConfigExts are declarative configuration/manifest files (CI workflows,
+// JSON schemas, project/build settings). They are still fully byte-scanned
+// for signatures, hashes, coverage and URL host classification, but embedded
+// commands in values or multiline blocks are configuration data, not a
+// payload executed by opening an archive. This avoids blocking ordinary
+// repositories whose CI workflow downloads a build tool with iwr/curl.
+var avConfigExts = map[string]bool{
+	".yml": true, ".yaml": true, ".json": true, ".toml": true, ".ini": true, ".cfg": true, ".conf": true,
+	".xml": true, ".csproj": true, ".props": true, ".targets": true, ".plist": true,
 }
 
 // avCodeState carries multi-line comment/raw-string state between complete
@@ -367,31 +387,73 @@ func (s *avStream) addEvidence(terms ...string) {
 	}
 }
 
-// collectLineURLs records URLs from a non-comment text/script line. On a
-// non-final chunk of a very long line a match touching the chunk end is
-// deferred: the next window (with overlap) or EOF will see the whole host.
-func (s *avStream) collectLineURLs(text []byte, absStart uint64, complete bool) {
-	if s.urlCount >= avURLFindingLimit {
+// collectURLs records unique structurally suspicious URL hosts from a
+// non-comment text/script line chunk or a PDF window chunk. The 64-finding
+// cap applies to suspicious hosts only: ordinary documentation URLs are not
+// counted, so 64+ links to example.org/github.com can no longer hide a later
+// malicious IP-literal URL. Matches are scanned in batches because a single
+// FindAllSubmatchIndex(text, 64) call would never see match #65 on one line.
+// On a non-final chunk a match touching the chunk end is deferred: the next
+// window (with overlap) or EOF will see the whole host.
+func (s *avStream) collectURLs(text []byte, _ uint64, complete bool) {
+	if len(s.urlHosts) >= avURLFindingLimit {
 		return
 	}
-	matches := avURL.FindAllSubmatchIndex(text, avURLFindingLimit)
-	for _, m := range matches {
-		if s.urlCount >= avURLFindingLimit {
+	off := 0
+	for off < len(text) && len(s.urlHosts) < avURLFindingLimit {
+		matches := avURL.FindAllSubmatchIndex(text[off:], 64)
+		if len(matches) == 0 {
 			break
 		}
-		if !complete && m[1] == len(text) {
+		advance := 0
+		for _, m := range matches {
+			advance = m[1]
+			if !complete && off+m[1] == len(text) {
+				continue
+			}
+			host := strings.ToLower(string(text[off+m[2] : off+m[3]]))
+			if !avURLSuspicious(host) {
+				continue
+			}
+			if s.urlHostSeen == nil {
+				s.urlHostSeen = map[string]bool{}
+			}
+			if s.urlHostSeen[host] {
+				continue
+			}
+			s.urlHostSeen[host] = true
+			s.urlHosts = append(s.urlHosts, host)
+			if len(s.urlHosts) >= avURLFindingLimit {
+				break
+			}
+		}
+		if advance == 0 {
+			break
+		}
+		off += advance
+	}
+}
+
+// collectURLsDoc ignores URLs inside `inline code` spans of documentation and
+// plain text: a quoted example such as `http://example.com@203.0.113.9/x` in a
+// journal or README is a mention, not a live link. URLs outside backticks
+// still go through collectURLs (which applies the suspicious-host cap).
+func (s *avStream) collectURLsDoc(text []byte, complete bool) {
+	start := 0
+	inCode := false
+	for i := 0; i < len(text); i++ {
+		if text[i] != '`' {
 			continue
 		}
-		start := absStart + uint64(m[0])
-		if s.urlStarts != nil && s.urlStarts[start] {
-			continue
+		if !inCode && i > start {
+			// The segment ends at a backtick, so a URL in it is complete.
+			s.collectURLs(text[start:i], 0, true)
 		}
-		if s.urlStarts == nil {
-			s.urlStarts = map[uint64]bool{}
-		}
-		s.urlStarts[start] = true
-		s.urlCount++
-		s.urlHosts = append(s.urlHosts, strings.ToLower(string(text[m[2]:m[3]])))
+		inCode = !inCode
+		start = i + 1
+	}
+	if !inCode && start < len(text) {
+		s.collectURLs(text[start:], 0, complete)
 	}
 }
 
@@ -457,13 +519,16 @@ func (s *avStream) analyzeContextLine(lowLine []byte, absStart uint64, lineStart
 	// prose sentence or a list of terms/indicators is a mention, not a payload.
 	// Scripts use the same patterns unanchored; source files were masked above.
 	docText := !s.isScript && !s.srcCode
-	for i := range avTextCmdRules {
-		if pos, ok := avTextCmdRules[i].match(text); ok {
-			if docText && !avCommandPosition(text, pos) {
-				continue
+	configData := docText && avConfigExts[s.ext]
+	if !configData {
+		for i := range avTextCmdRules {
+			if pos, ok := avTextCmdRules[i].match(text); ok {
+				if docText && !avCommandPosition(text, pos) {
+					continue
+				}
+				s.evStrong = true
+				s.addEvidence(avTextCmdRules[i].terms...)
 			}
-			s.evStrong = true
-			s.addEvidence(avTextCmdRules[i].terms...)
 		}
 	}
 	if s.isScript {
@@ -478,7 +543,11 @@ func (s *avStream) analyzeContextLine(lowLine []byte, absStart uint64, lineStart
 			s.addEvidence("remote download", "url")
 		}
 	}
-	s.collectLineURLs(text, absStart, complete)
+	if docText {
+		s.collectURLsDoc(text, complete)
+	} else {
+		s.collectURLs(text, absStart, complete)
+	}
 }
 
 // scanContext walks complete lines of a window. A line is assigned to the

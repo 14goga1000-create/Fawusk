@@ -12,7 +12,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/klauspost/compress/zstd"
@@ -62,30 +64,128 @@ func packFAW2(ctx context.Context, inputs []string, output string, level int, pr
 	if level == 9 {
 		quality = zstd.SpeedBestCompression
 	}
-	enc, e := zstd.NewWriter(nil, zstd.WithEncoderConcurrency(1), zstd.WithEncoderLevel(quality), zstd.WithWindowSize(fawBlockSize), zstd.WithLowerEncoderMem(true))
-	if e != nil {
-		return e
-	}
-	defer enc.Close()
+	window := zstdWindowFor(uint64(total), fawBlockSize)
 	tmp, e := os.CreateTemp(filepath.Dir(output), ".fawusk-*.tmp")
 	if e != nil {
 		return e
 	}
 	tempName := tmp.Name()
 	defer func() { tmp.Close(); os.Remove(tempName) }()
-	buffered := bufio.NewWriterSize(tmp, 128*1024)
+	buffered := bufio.NewWriterSize(tmp, 256*1024)
 	digest := sha256.New()
 	writer := io.MultiWriter(buffered, digest)
 	if _, e = writer.Write(faw2Header(uint64(total), len(entries))); e != nil {
 		return e
 	}
-	raw := make([]byte, fawBlockSize)
-	encoded := make([]byte, 0, fawBlockSize+65536)
 	counter := &copying{ctx: ctx, total: total, report: progress}
 	emitWorkProgress(ctx, "pack", 0, total)
+
+	// Blocks are compressed and CRC-checked by a bounded pool of zstd workers,
+	// while the writer emits them in the original order. The FAW 2 wire format
+	// is unchanged.
+	workers := resourceWorkers(runtime.GOMAXPROCS(0), int((total+fawBlockSize-1)/fawBlockSize), currentSettings())
+	if workers < 1 {
+		workers = 1
+	}
+	type blockBuf struct{ raw, payload []byte }
+	type blockResult struct {
+		buf     blockBuf
+		rawSize int
+		payload []byte
+		codec   byte
+		crc     uint32
+		err     error
+	}
+	type blockJob struct {
+		buf     blockBuf
+		rawSize int
+		done    chan blockResult
+	}
+	jobs := make(chan blockJob, workers)
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			enc, ee := zstd.NewWriter(nil, zstd.WithEncoderConcurrency(1), zstd.WithEncoderLevel(quality), zstd.WithWindowSize(window), zstd.WithLowerEncoderMem(true))
+			for job := range jobs {
+				res := blockResult{buf: job.buf, rawSize: job.rawSize}
+				if ee != nil {
+					res.err = ee
+				} else {
+					encoded := enc.EncodeAll(job.buf.raw[:job.rawSize], job.buf.payload[:0])
+					res.payload = encoded
+					res.codec = 1
+					if len(encoded) >= job.rawSize {
+						res.codec = 0
+						res.payload = job.buf.raw[:job.rawSize]
+					}
+					res.crc = crc32.ChecksumIEEE(job.buf.raw[:job.rawSize])
+				}
+				job.done <- res
+			}
+			if enc != nil {
+				enc.Close()
+			}
+		}()
+	}
+	var pending []chan blockResult
+	pool := make(chan blockBuf, workers)
+	defer func() {
+		close(jobs)
+		wg.Wait()
+	}()
+	consumeBlock := func() error {
+		ch := pending[0]
+		pending = pending[1:]
+		res := <-ch
+		if res.err != nil {
+			return res.err
+		}
+		if res.codec == 0 {
+			res.buf.payload = res.buf.payload[:0]
+		} else {
+			res.buf.payload = res.payload[:0]
+		}
+		block := [13]byte{}
+		binary.LittleEndian.PutUint32(block[:4], uint32(res.rawSize))
+		binary.LittleEndian.PutUint32(block[4:8], uint32(len(res.payload)))
+		block[8] = res.codec
+		binary.LittleEndian.PutUint32(block[9:13], res.crc)
+		if _, e := writer.Write(block[:]); e != nil {
+			return e
+		}
+		if _, e := writer.Write(res.payload); e != nil {
+			return e
+		}
+		if _, e := counter.Write(res.buf.raw[:res.rawSize]); e != nil {
+			return e
+		}
+		res.buf.raw = res.buf.raw[:0]
+		select {
+		case pool <- res.buf:
+		default:
+		}
+		return nil
+	}
+	nextBuf := func() blockBuf {
+		select {
+		case b := <-pool:
+			return b
+		default:
+			return blockBuf{raw: make([]byte, fawBlockSize), payload: make([]byte, 0, fawBlockSize+65536)}
+		}
+	}
 	for _, it := range entries {
 		if e = check(ctx); e != nil {
 			return e
+		}
+		// Metadata of the next entry must follow all blocks of the previous
+		// entry, so finish the in-flight blocks before writing it.
+		for len(pending) > 0 {
+			if e = consumeBlock(); e != nil {
+				return e
+			}
 		}
 		name := strings.TrimSuffix(it.name, "/")
 		kind := byte(2)
@@ -127,34 +227,22 @@ func packFAW2(ctx context.Context, inputs []string, output string, level int, pr
 				if e = check(ctx); e != nil {
 					return e
 				}
-				size := len(raw)
+				size := fawBlockSize
 				if remaining < int64(size) {
 					size = int(remaining)
 				}
-				if _, e = io.ReadFull(f, raw[:size]); e != nil {
+				if len(pending) >= workers {
+					if e = consumeBlock(); e != nil {
+						return e
+					}
+				}
+				buf := nextBuf()
+				if _, e = io.ReadFull(f, buf.raw[:size]); e != nil {
 					return e
 				}
-				encoded = enc.EncodeAll(raw[:size], encoded[:0])
-				codec := byte(1)
-				payload := encoded
-				if len(payload) >= size {
-					codec = 0
-					payload = raw[:size]
-				}
-				block := [13]byte{}
-				binary.LittleEndian.PutUint32(block[:4], uint32(size))
-				binary.LittleEndian.PutUint32(block[4:8], uint32(len(payload)))
-				block[8] = codec
-				binary.LittleEndian.PutUint32(block[9:13], crc32.ChecksumIEEE(raw[:size]))
-				if _, e = writer.Write(block[:]); e != nil {
-					return e
-				}
-				if _, e = writer.Write(payload); e != nil {
-					return e
-				}
-				if _, e = counter.Write(raw[:size]); e != nil {
-					return e
-				}
+				ch := make(chan blockResult, 1)
+				pending = append(pending, ch)
+				jobs <- blockJob{buf: buf, rawSize: size, done: ch}
 				remaining -= int64(size)
 			}
 			var extra [1]byte
@@ -172,6 +260,11 @@ func packFAW2(ctx context.Context, inputs []string, output string, level int, pr
 			return nil
 		}()
 		if e != nil {
+			return e
+		}
+	}
+	for len(pending) > 0 {
+		if e = consumeBlock(); e != nil {
 			return e
 		}
 	}

@@ -191,10 +191,15 @@ func (a *avRun) scanNestedFAW(name string, b []byte, depth int) {
 	reader, e := NewFawReader(p)
 	if e == nil {
 		e = reader.ReadAll(context.WithValue(a.ctx, avMetadataVisitorKey{}, entryVisitor(func(entry archiveEntry) { a.nameSignals(name + "!/" + entry.Name) })), func(entry archiveEntry) (io.WriteCloser, error) {
+			rel := name + "!/" + entry.Name
 			if entry.Size > avNestedLimit-a.nested {
+				// Record the precise reason before returning the error:
+				// otherwise ReadAll's generic failure below would classify
+				// the limit as NESTED_FAW_ERROR/parse_error.
+				a.incomplete("NESTED_SIZE_LIMIT", rel, tr("Вложенный файл превышает общий лимит 1 ГиБ"))
 				return nil, fmt.Errorf("%s", tr("Превышен лимит вложенных данных"))
 			}
-			return a.fileInContainer(name+"!/"+entry.Name, depth+1, "faw")
+			return a.fileInContainer(rel, depth+1, "faw")
 		}, nil)
 	}
 	if e != nil {

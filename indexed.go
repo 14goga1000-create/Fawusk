@@ -71,7 +71,7 @@ func packFAW3(ctx context.Context, inputs []string, output string, level int, pr
 		quality = zstd.SpeedBestCompression
 	}
 	workers := archiveWorkers(uint64(total))
-	enc, e := zstd.NewWriter(nil, zstd.WithEncoderConcurrency(workers), zstd.WithEncoderLevel(quality), zstd.WithWindowSize(faw3Window), zstd.WithLowerEncoderMem(true))
+	enc, e := zstd.NewWriter(nil, zstd.WithEncoderConcurrency(workers), zstd.WithEncoderLevel(quality), zstd.WithWindowSize(zstdWindowFor(uint64(total), faw3Window)), zstd.WithLowerEncoderMem(true))
 	if e != nil {
 		return e
 	}

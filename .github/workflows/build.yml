@@ -46,12 +46,12 @@ jobs:
           Get-Content dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Fawusk-alpha-0-11-windows-linux-x64
+          name: Fawusk-alpha-0-12-windows-linux-x64
           path: |
-            dist/Fawusk-alpha-0.11.exe
-            dist/Fawusk-alpha-0.11-setup.exe
-            dist/Fawusk-alpha-0.11-linux-x64.tar.gz
-            dist/Fawusk-alpha-0.11-linux-x64-installer.run
+            dist/Fawusk-alpha-0.12.exe
+            dist/Fawusk-alpha-0.12-setup.exe
+            dist/Fawusk-alpha-0.12-linux-x64.tar.gz
+            dist/Fawusk-alpha-0.12-linux-x64-installer.run
             dist/SHA256SUMS.txt
             README.md
             LICENSE

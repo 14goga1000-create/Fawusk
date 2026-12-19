@@ -58,6 +58,7 @@ type isoDirRec struct {
 	ident     []byte
 	systemUse []byte
 	multi     bool
+	total     uint64      // exact (64-bit) sum of all segment lengths
 	segs      [][3]uint32 // lba, length, extAttr for each (multi-)extent
 }
 
@@ -69,6 +70,7 @@ func (r *isoDirRec) addSegment(lba, length uint32, ext uint8) {
 	} else {
 		r.size += length
 	}
+	r.total += uint64(length)
 	r.segs = append(r.segs, [3]uint32{lba, length, uint32(ext)})
 }
 
@@ -156,6 +158,13 @@ func stripISOVersion(s string) string {
 // isoSystemUseName scans Rock Ridge SUSP entries for an alternate name (NM),
 // symlink markers (SL/PX symlink) and continuation areas (CE).
 func isoSystemUseName(su []byte, ra io.ReaderAt, block uint32, budget *int64) (name string, isLink bool, ok bool) {
+	return isoSystemUseNameDepth(su, ra, block, budget, 0)
+}
+
+func isoSystemUseNameDepth(su []byte, ra io.ReaderAt, block uint32, budget *int64, depth int) (name string, isLink bool, ok bool) {
+	if depth > 16 {
+		return "", false, false
+	}
 	for len(su) >= 4 {
 		l := int(su[2])
 		if l < 4 || l > len(su) {
@@ -192,7 +201,7 @@ func isoSystemUseName(su []byte, ra io.ReaderAt, block uint32, budget *int64) (n
 					*budget -= int64(ln)
 					buf := make([]byte, ln)
 					if _, e := ra.ReadAt(buf, int64(lba)*int64(block)+int64(off)); e == nil {
-						n2, link2, ok2 := isoSystemUseName(buf, ra, block, budget)
+						n2, link2, ok2 := isoSystemUseNameDepth(buf, ra, block, budget, depth+1)
 						if ok2 {
 							name += n2
 							ok = true
@@ -297,6 +306,9 @@ func isoReadDir(ra io.ReaderAt, dir isoDirRec, block uint32, budget *int64) ([]i
 				if !r.multi {
 					out = append(out, *pending)
 					pending = nil
+					if len(out) > maxFiles {
+						return nil, errors.New("too many directory entries")
+					}
 				}
 				continue
 			}
@@ -419,7 +431,7 @@ func (v *isoImage) walkDir(dir isoDirRec, prefix string, depth int, seen map[uin
 			for _, s := range r.segs {
 				entry.segments = append(entry.segments, isoExtent{lba: s[0], length: s[1], block: v.block, ext: uint8(s[2])})
 			}
-			entry.size = uint64(r.size)
+			entry.size = r.total
 		}
 		v.entries = append(v.entries, entry)
 		if len(v.entries) > v.entryBudget {

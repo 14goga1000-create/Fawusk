@@ -301,7 +301,7 @@ func parseAVCLIArgs(args []string) (avCLIOptions, error) {
 	for i := 2; i < len(args); i++ {
 		switch args[i] {
 		case "--report":
-			if i+1 >= len(args) || o.reportPath != "" || strings.HasPrefix(args[i+1], "--") {
+			if i+1 >= len(args) || o.reportPath != "" || args[i+1] == "" || strings.HasPrefix(args[i+1], "--") {
 				return avCLIOptions{}, errors.New("--report requires a file path")
 			}
 			i++

@@ -78,10 +78,104 @@ func drawMainBackground(hwnd uintptr) {
 			if ok, _, _ := proc(user, "GetWindowRect").Call(h, uintptr(unsafe.Pointer(&r))); ok != 0 {
 				proc(user, "MapWindowPoints").Call(0, hwnd, uintptr(unsafe.Pointer(&r)), 2)
 				_, banner := securityColors()
+				r.Left -= scaled(bannerIconCol)
 				roundFill(hdc, r.Left, r.Top, r.Right, r.Bottom, scaled(10), banner, banner)
+				d := int32(scaled(24))
+				ix := r.Left + int32(scaled(bannerIconCol-24))/2
+				iy := r.Top + (r.Bottom-r.Top-d)/2
+				drawBannerIcon(hdc, ix, iy, d)
 			}
 		}
 	}
+}
+
+// bannerIconCol is the width reserved for the status icon at the left of the
+// rounded CustomAV banner card; the static text control is shifted by it.
+const bannerIconCol = 34
+
+func drawBannerIcon(dc uintptr, x, y, d int32) {
+	state := securityState()
+	fg, _ := securityColors()
+	brush := iconBrush(fg)
+	pen, _, _ := proc(gdi, "CreatePen").Call(0, 1, uintptr(fg))
+	oldB, _, _ := proc(gdi, "SelectObject").Call(dc, brush)
+	oldP, _, _ := proc(gdi, "SelectObject").Call(dc, pen)
+	proc(gdi, "Ellipse").Call(dc, uintptr(x), uintptr(y), uintptr(x+d), uintptr(y+d))
+	proc(gdi, "SelectObject").Call(dc, oldP)
+	proc(gdi, "SelectObject").Call(dc, oldB)
+	proc(gdi, "DeleteObject").Call(pen)
+	if state == "clear" {
+		w := int(max(2, int(scaled(2))))
+		wpen, _, _ := proc(gdi, "CreatePen").Call(0, uintptr(w), 0x00FFFFFF)
+		op, _, _ := proc(gdi, "SelectObject").Call(dc, wpen)
+		proc(gdi, "MoveToEx").Call(dc, uintptr(x+d*30/100), uintptr(y+d*52/100), 0)
+		proc(gdi, "LineTo").Call(dc, uintptr(x+d*44/100), uintptr(y+d*66/100))
+		proc(gdi, "LineTo").Call(dc, uintptr(x+d*70/100), uintptr(y+d*37/100))
+		proc(gdi, "SelectObject").Call(dc, op)
+		proc(gdi, "DeleteObject").Call(wpen)
+		return
+	}
+	glyph := "!"
+	if state == "review" {
+		glyph = "?"
+	}
+	proc(gdi, "SetBkMode").Call(dc, 1)
+	proc(gdi, "SetTextColor").Call(dc, 0x00FFFFFF)
+	f := buttonFont
+	if f == 0 {
+		f = font
+	}
+	of, _, _ := proc(gdi, "SelectObject").Call(dc, f)
+	rc := rect{x, y - int32(scaled(1)), x + d, y + d}
+	proc(user, "DrawTextW").Call(dc, ptr(u(glyph)), ^uintptr(0), uintptr(unsafe.Pointer(&rc)), 0x1|0x4|0x20|0x800)
+	proc(gdi, "SelectObject").Call(dc, of)
+}
+
+var buttonHover = map[uintptr]bool{}
+var buttonOldProc = map[uintptr]uintptr{}
+
+type trackMouseEvent struct {
+	Size, Flags uint32
+	Hwnd        uintptr
+	HoverTime   uint32
+}
+
+// installButtonHover subclasses an owner-drawn button to track mouse hover so
+// drawButton can paint a hover state. All messages are forwarded unchanged.
+func installButtonHover(h uintptr) {
+	if h == 0 || buttonOldProc[h] != 0 {
+		return
+	}
+	old, _, _ := proc(user, "SetWindowLongPtrW").Call(h, ^uintptr(3), syscall.NewCallback(buttonProc))
+	if old != 0 {
+		buttonOldProc[h] = old
+	}
+}
+
+func buttonProc(hwnd uintptr, m uint32, w, l uintptr) uintptr {
+	switch m {
+	case 0x200: // WM_MOUSEMOVE
+		if !buttonHover[hwnd] {
+			buttonHover[hwnd] = true
+			tme := trackMouseEvent{Size: uint32(unsafe.Sizeof(trackMouseEvent{})), Flags: 2, Hwnd: hwnd}
+			proc(user, "TrackMouseEvent").Call(uintptr(unsafe.Pointer(&tme)))
+			proc(user, "InvalidateRect").Call(hwnd, 0, 0)
+		}
+	case 0x2a3: // WM_MOUSELEAVE
+		if buttonHover[hwnd] {
+			buttonHover[hwnd] = false
+			proc(user, "InvalidateRect").Call(hwnd, 0, 0)
+		}
+	case 2: // WM_DESTROY
+		delete(buttonHover, hwnd)
+		delete(buttonOldProc, hwnd)
+	}
+	old := buttonOldProc[hwnd]
+	if old == 0 {
+		return 0
+	}
+	r, _, _ := proc(user, "CallWindowProcW").Call(old, hwnd, uintptr(m), w, l)
+	return r
 }
 
 // drawLogo paints the Fawusk mark (blue rounded square, white F, light dot)
@@ -143,9 +237,11 @@ func drawButton(a drawItem) uintptr {
 	disabled := a.State&0x4 != 0 // ODS_DISABLED
 	pressed := a.State&0x1 != 0  // ODS_SELECTED
 	focused := a.State&0x10 != 0 // ODS_FOCUS
+	hovered := buttonHover[a.Window]
 	const (
 		accent     = uint32(0x00DE8327) // #2783DE
 		accentDown = uint32(0x00BF6B1B) // #1B6BBF
+		accentOver = uint32(0x00EA9032) // #3290EA
 		dark       = uint32(0x00392C20) // #202C39
 		borderLine = uint32(0x00E8DDD3) // #D3DDE8
 	)
@@ -155,6 +251,8 @@ func drawButton(a drawItem) uintptr {
 		fill, border = accent, accent
 		if pressed {
 			fill, border = accentDown, accentDown
+		} else if hovered && !disabled {
+			fill, border = accentOver, accentOver
 		}
 		if disabled {
 			fill, border = uint32(0x00E0D2C4), uint32(0x00E0D2C4) // #C4D2E0
@@ -165,10 +263,12 @@ func drawButton(a drawItem) uintptr {
 		fill, border = 0x00FFFFFF, borderLine
 		if pressed {
 			fill = 0x00F8F1EA // #EAF1F8
+		} else if hovered && !disabled {
+			fill = 0x00FEF8F3 // #F3F8FE
 		}
 		if disabled {
 			fill, border, textColor = 0x00FAF7F4, 0x00F0ECE7, 0x00B4A79A
-		} else if focused {
+		} else if focused || (hovered && !pressed) {
 			border = accent
 		}
 	}

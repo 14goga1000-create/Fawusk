@@ -1,4 +1,4 @@
-/* Fawusk alpha 0.11 — local web UI for the Linux build (no external assets). */
+/* Fawusk alpha 0.12 — local web UI for the Linux build (no external assets). */
 (function () {
   'use strict';
 
@@ -422,7 +422,7 @@
     var findings = av.findings || [];
     var html = '';
     if (extraError) html += '<div class="warn">' + esc(extraError) + '</div>';
-    html += '<div><span class="pill ' + esc(av.state) + '">' + esc(stateLabel(av.state)) + '</span> <b>' + esc(av.label || '') + '</b></div>';
+    html += '<div><span class="pill ' + esc(av.state) + '">' + esc(stateLabel(av.state)) + '</span> <b>' + esc(av.verdict || av.label || '') + '</b></div>';
     html += '<div class="rep-grid">' +
       '<div class="rep-stat"><div class="k">' + esc(t('verdict')) + '</div><div class="v">' + esc(av.verdict || '') + '</div></div>' +
       '<div class="rep-stat"><div class="k">' + esc(t('score')) + '</div><div class="v">' + esc(av.score || 0) + '</div></div>' +
@@ -494,6 +494,9 @@
   function closeModal() { $('modal').classList.add('hidden'); $('modalBody').innerHTML = ''; $('modalFoot').innerHTML = ''; }
   $('modalX').addEventListener('click', closeModal);
   $('modal').addEventListener('mousedown', function (e) { if (e.target === $('modal')) closeModal(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !$('modal').classList.contains('hidden')) { e.preventDefault(); closeModal(); }
+  });
 
   /* ---------------- File browser ---------------- */
   function openBrowser(opts) {
@@ -588,7 +591,12 @@
     busy(true, t('packing'));
     api('/api/pack', { paths: inputs, format: format, level: level, output: output, skip_scan: skip }).then(function (j) {
       busy(false);
-      if (j.ok) { toast(t('packed') + ': ' + j.output, 'ok'); return; }
+      if (j.ok) {
+        toast(t('packed') + ': ' + j.output, 'ok');
+        if (S.kind === 'dir') { openDir(S.path); return; }
+        S.outTouched = false; renderAll();
+        return;
+      }
       toast(j.error || t('errOpen'), 'err');
       if (j.av) { S.av = j.av; showReport(j.error); }
     }).catch(function (e) { busy(false); toast(e.message, 'err'); });

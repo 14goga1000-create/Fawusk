@@ -16,6 +16,14 @@ const avStreamOverlap = 256 << 10
 const avURLFindingLimit = 64
 const avEmbeddedPEOffsetLimit = 4 << 20
 const avLongLineChunk = 64 << 10
+const avPEPendingLimit = 1 << 16
+
+// avPEPending is an embedded-PE candidate whose declared PE header lies past
+// the end of the window where its MZ was seen. It is resolved when a later
+// window reaches hdrAbs; this covers e_lfanew offsets larger than the overlap.
+type avPEPending struct {
+	mz, hdr uint64
+}
 
 var avPDFTerms = []string{"/javascript", "/js", "/openaction", "/aa ", "/launch", "/embeddedfile", "/submitform"}
 var avELFterms = []string{"curl ", "wget ", "bash -c", "/dev/tcp/", "ld_preload", "ptrace", "crontab", "xmrig", "monero"}
@@ -57,9 +65,13 @@ type avStream struct {
 	scrURL      bool
 	scrB64      bool
 
-	urlHosts  []string
-	urlStarts map[uint64]bool
-	urlCount  int
+	// Unique structurally suspicious URL hosts (bounded by avURLFindingLimit).
+	urlHosts    []string
+	urlHostSeen map[string]bool
+
+	// Embedded-PE candidates crossing a window boundary.
+	pePending    []avPEPending
+	pePendingSet map[uint64]bool
 }
 
 func newAVStream(run *avRun, name, kind, ext string) *avStream {
@@ -204,8 +216,27 @@ func (s *avStream) scanWindow(window []byte, windowStart, newStart, windowEnd ui
 				s.sigHits[i] = true
 			}
 		case "regex":
-			if sig.Regex.Match(window) {
-				s.sigHits[i] = true
+			// ^/\A anchors are valid only at the true file start and $/\z only
+			// at true EOF. Evaluating them on every overlapping window caused
+			// false positives at synthetic window edges (and missed $ at EOF
+			// when the file length was an exact chunk multiple).
+			switch {
+			case sig.AnchorStart && sig.AnchorEnd:
+				if final && windowStart == 0 && sig.Regex.Match(window) {
+					s.sigHits[i] = true
+				}
+			case sig.AnchorStart:
+				if windowStart == 0 && sig.Regex.Match(window) {
+					s.sigHits[i] = true
+				}
+			case sig.AnchorEnd:
+				if final && sig.Regex.Match(window) {
+					s.sigHits[i] = true
+				}
+			default:
+				if sig.Regex.Match(window) {
+					s.sigHits[i] = true
+				}
 			}
 		}
 	}
@@ -238,34 +269,39 @@ func (s *avStream) scanWindow(window []byte, windowStart, newStart, windowEnd ui
 }
 
 func (s *avStream) scanURLs(window []byte, windowStart, windowEnd uint64, final bool) {
-	if s.urlCount >= avURLFindingLimit {
-		return
-	}
-	matches := avURL.FindAllSubmatchIndex(window, avURLFindingLimit)
-	for _, m := range matches {
-		if s.urlCount >= avURLFindingLimit {
-			break
-		}
-		start := windowStart + uint64(m[0])
-		end := windowStart + uint64(m[1])
-		// A match touching the end of a non-final window may continue in the
-		// next chunk; wait until it is complete so the host is not truncated.
-		if !final && end == windowEnd {
-			continue
-		}
-		if s.urlStarts != nil && s.urlStarts[start] {
-			continue
-		}
-		if s.urlStarts == nil {
-			s.urlStarts = map[uint64]bool{}
-		}
-		s.urlStarts[start] = true
-		s.urlCount++
-		s.urlHosts = append(s.urlHosts, strings.ToLower(string(window[m[2]:m[3]])))
-	}
+	s.collectURLs(window, windowStart, final)
+}
+
+func (s *avStream) addEmbeddedPE(mz uint64) {
+	s.run.add("medium", "EMBEDDED_PE_SIGNATURE", s.name, fmt.Sprintf(tr("Смещение %d"), mz), "review", 25)
 }
 
 func (s *avStream) scanEmbeddedPE(window []byte, windowStart uint64) {
+	windowEnd := windowStart + uint64(len(window))
+	// Resolve candidates whose PE header arrived in this window. A candidate
+	// is created when MZ is seen more than the remaining window bytes before
+	// its declared header (e_lfanew up to 4 MiB), so with a 256 KiB overlap
+	// the next window could no longer see the MZ.
+	if len(s.pePending) > 0 {
+		kept := s.pePending[:0]
+		for _, c := range s.pePending {
+			if c.hdr+4 <= windowEnd {
+				if c.hdr >= windowStart {
+					at := c.hdr - windowStart
+					if bytes.Equal(window[at:at+4], []byte("PE\x00\x00")) {
+						s.addEmbeddedPE(c.mz)
+					}
+				}
+				delete(s.pePendingSet, c.mz)
+				continue
+			}
+			kept = append(kept, c)
+		}
+		for i := len(kept); i < len(s.pePending); i++ {
+			s.pePending[i] = avPEPending{}
+		}
+		s.pePending = kept
+	}
 	search := 0
 	for search+1 < len(window) {
 		idx := bytes.Index(window[search:], []byte("MZ"))
@@ -278,9 +314,25 @@ func (s *avStream) scanEmbeddedPE(window []byte, windowStart uint64) {
 			continue
 		}
 		off := int(uint32(window[pos+60]) | uint32(window[pos+61])<<8 | uint32(window[pos+62])<<16 | uint32(window[pos+63])<<24)
-		if off > 0 && off < avEmbeddedPEOffsetLimit && pos+off+4 <= len(window) && bytes.Equal(window[pos+off:pos+off+4], []byte("PE\x00\x00")) {
-			s.run.add("medium", "EMBEDDED_PE_SIGNATURE", s.name, fmt.Sprintf(tr("Смещение %d"), windowStart+uint64(pos)), "review", 25)
+		if off <= 0 || off >= avEmbeddedPEOffsetLimit {
+			continue
 		}
+		absMZ := windowStart + uint64(pos)
+		hdrAbs := absMZ + uint64(off)
+		if hdrAbs+4 <= windowEnd {
+			if bytes.Equal(window[pos+off:pos+off+4], []byte("PE\x00\x00")) {
+				s.addEmbeddedPE(absMZ)
+			}
+			continue
+		}
+		if s.pePendingSet[absMZ] || len(s.pePending) >= avPEPendingLimit {
+			continue
+		}
+		if s.pePendingSet == nil {
+			s.pePendingSet = map[uint64]bool{}
+		}
+		s.pePendingSet[absMZ] = true
+		s.pePending = append(s.pePending, avPEPending{mz: absMZ, hdr: hdrAbs})
 	}
 }
 
@@ -295,11 +347,21 @@ func (s *avStream) finish() {
 		// The last full chunk was processed as non-final. Re-check its
 		// retained tail so a URL or text line ending exactly at EOF is not
 		// dropped, including an incomplete line in the final tail.
+		tail := s.buf[:s.tailLen]
+		for i := range s.run.signatures {
+			if s.sigHits[i] {
+				continue
+			}
+			sig := &s.run.signatures[i]
+			if sig.Type == "regex" && sig.AnchorEnd && !sig.AnchorStart && sig.Regex.Match(tail) {
+				s.sigHits[i] = true
+			}
+		}
 		if s.context {
 			s.finishTailContext()
 		}
 		if s.kind == "pdf" {
-			s.scanURLs(s.buf[:s.tailLen], s.pos-uint64(s.tailLen), s.pos, true)
+			s.scanURLs(tail, s.pos-uint64(s.tailLen), s.pos, true)
 		}
 	}
 	s.done = true
@@ -312,6 +374,9 @@ func (s *avStream) release() {
 	s.buf = nil
 	s.low = nil
 	s.mask = nil
+	s.pePending = nil
+	s.pePendingSet = nil
+	s.urlHostSeen = nil
 }
 
 func (s *avStream) hitList(terms []string, flags []bool) []string {

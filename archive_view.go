@@ -176,7 +176,11 @@ func archiveVersion(p string) (int, error) {
 	var h [10]byte
 	n, e := io.ReadFull(f, h[:])
 	if n >= 10 && equalBytes(h[:8], fawMagic[:]) {
-		return int(binary.LittleEndian.Uint16(h[8:10])), nil
+		v := int(binary.LittleEndian.Uint16(h[8:10]))
+		if v < 1 || v > 3 {
+			return 0, errors.New(tr("Неподдерживаемая версия архива"))
+		}
+		return v, nil
 	}
 	ext := strings.ToLower(filepath.Ext(p))
 	if ext == ".faw" {

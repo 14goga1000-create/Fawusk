@@ -32,6 +32,21 @@ func archiveWorkers(total uint64) int {
 	return resourceWorkers(runtime.GOMAXPROCS(0), int((total+faw3Window-1)/faw3Window), currentSettings())
 }
 
+// zstdWindowFor picks the smallest power-of-two zstd window (64 KiB..maxWindow)
+// that still covers the whole input. Smaller archives therefore avoid
+// allocating and initialising multi-megabyte windows while producing valid
+// frames that existing decoders read with their max-window limits.
+func zstdWindowFor(total, maxWindow uint64) int {
+	w := uint64(64 << 10)
+	for w < total && w < maxWindow {
+		w <<= 1
+	}
+	if w > maxWindow {
+		w = maxWindow
+	}
+	return int(w)
+}
+
 type groupReadResult struct {
 	data []byte
 	err  error

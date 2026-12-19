@@ -1,4 +1,4 @@
-# Fawusk for Linux (alpha 0.11)
+# Fawusk for Linux (alpha 0.12)
 
 Fawusk for Linux uses the **same native Go core** as the Windows build: FAW 1/2/3, ZIP, RAR 1.5–5.x, 7z, ISO 9660 (Joliet/Rock Ridge), TAR and gzip/bzip2/xz/zstd readers, staged extraction, selective extraction and the CustomAV scanner. It never starts WinRAR, 7-Zip, UnRAR or other external programs and does not need them.
 
@@ -8,17 +8,17 @@ The user interface is a **local web application** served by the `fawusk` binary 
 
 | File | Purpose |
 |---|---|
-| `Fawusk-alpha-0.11-linux-x64.tar.gz` | Portable build: extract and run `./fawusk`. Contains `fawusk`, `fawusk.desktop`, `fawusk.png`, `README.txt`. |
-| `Fawusk-alpha-0.11-linux-x64-installer.run` | Self-extracting installer (POSIX `sh`, colored output, RU/EN). |
-| `Fawusk-alpha-0.11.exe` | Windows portable build. |
-| `Fawusk-alpha-0.11-setup.exe` | Windows installer (per-user, NSIS Modern UI 2, RU/EN). |
+| `Fawusk-alpha-0.12-linux-x64.tar.gz` | Portable build: extract and run `./fawusk`. Contains `fawusk`, `fawusk.desktop`, `fawusk.png`, `README.txt`. |
+| `Fawusk-alpha-0.12-linux-x64-installer.run` | Self-extracting installer (POSIX `sh`, colored output, RU/EN). |
+| `Fawusk-alpha-0.12.exe` | Windows portable build. |
+| `Fawusk-alpha-0.12-setup.exe` | Windows installer (per-user, NSIS Modern UI 2, RU/EN). |
 | `SHA256SUMS.txt` | SHA-256 of all four artifacts. |
 
 ## Portable use
 
 ```sh
-tar -xzf Fawusk-alpha-0.11-linux-x64.tar.gz
-cd Fawusk-alpha-0.11-linux-x64
+tar -xzf Fawusk-alpha-0.12-linux-x64.tar.gz
+cd Fawusk-alpha-0.12-linux-x64
 ./fawusk                     # starts the local interface and opens the browser
 ./fawusk --no-browser        # print the URL only
 ./fawusk --port 8765 ~/Downloads/archive.rar
@@ -36,12 +36,12 @@ Command-line tools from the Windows build work unchanged:
 ## Installer
 
 ```sh
-chmod +x Fawusk-alpha-0.11-linux-x64-installer.run
-./Fawusk-alpha-0.11-linux-x64-installer.run                 # per-user install
-./Fawusk-alpha-0.11-linux-x64-installer.run --yes           # without questions
-sudo ./Fawusk-alpha-0.11-linux-x64-installer.run --system   # all users (/opt/fawusk)
-./Fawusk-alpha-0.11-linux-x64-installer.run --prefix ~/apps/fawusk
-./Fawusk-alpha-0.11-linux-x64-installer.run --uninstall
+chmod +x Fawusk-alpha-0.12-linux-x64-installer.run
+./Fawusk-alpha-0.12-linux-x64-installer.run                 # per-user install
+./Fawusk-alpha-0.12-linux-x64-installer.run --yes           # without questions
+sudo ./Fawusk-alpha-0.12-linux-x64-installer.run --system   # all users (/opt/fawusk)
+./Fawusk-alpha-0.12-linux-x64-installer.run --prefix ~/apps/fawusk
+./Fawusk-alpha-0.12-linux-x64-installer.run --uninstall
 ```
 
 Default per-user installation:
@@ -49,9 +49,10 @@ Default per-user installation:
 - program: `~/.local/opt/fawusk/fawusk` (plus `README.txt`, `uninstall.sh`);
 - command: `~/.local/bin/fawusk` symlink (add `~/.local/bin` to `PATH` if your distribution does not);
 - menu entry: `~/.local/share/applications/fawusk.desktop`;
+- desktop shortcut: `~/Desktop/Fawusk.desktop` when a desktop folder exists (resolved via `xdg-user-dir DESKTOP`, falling back to `~/Desktop`);
 - icon: `~/.local/share/icons/hicolor/256x256/apps/fawusk.png`.
 
-`--system` installs to `/opt/fawusk`, `/usr/local/bin/fawusk`, `/usr/share/applications/fawusk.desktop` and `/usr/share/icons/hicolor/256x256/apps/fawusk.png`. Uninstall with `~/.local/opt/fawusk/uninstall.sh` (or `/opt/fawusk/uninstall.sh`), which removes the program, symlink, desktop entry and icon. User archives and settings (`~/.config/Fawusk/settings.json`) are never touched.
+`--system` installs to `/opt/fawusk`, `/usr/local/bin/fawusk`, `/usr/share/applications/fawusk.desktop` and `/usr/share/icons/hicolor/256x256/apps/fawusk.png`. Uninstall with `~/.local/opt/fawusk/uninstall.sh` (or `/opt/fawusk/uninstall.sh`), which removes the program, symlink, desktop entry, optional desktop shortcut and icon. User archives and settings (`~/.config/Fawusk/settings.json`) are never touched.
 
 ## Local web interface
 
@@ -75,8 +76,8 @@ python3 installer/build_linux.py          # builds the Linux binary (if needed) 
 
 The Linux installer is a POSIX `sh` script with a `tar.gz` payload appended after the `__FAWUSK_PAYLOAD_BELOW__` marker. Tests in `uisrv_test.go` run the HTTP handlers (authentication, listing, pack, unpack, selective unpack, preview, blocked EICAR archive, settings) on any platform.
 
-## Verification status (alpha 0.11)
+## Verification status (alpha 0.12)
 
-- The Linux binary is cross-compiled on Windows with `GOOS=linux GOARCH=amd64 CGO_ENABLED=0` and the same `go test ./...` suite (including `uisrv_test.go`) passes on the Windows host; the embedded web interface was additionally exercised in a real Chromium browser against the UI server (open folder, open archive with CustomAV clear status, unpack into a new folder, view report modal) with no console errors.
-- The Linux installer payload/offset and embedded ELF binary are validated at build time; a manual run on a real Linux distribution (desktop menu integration, `xdg-open`, path conventions) has **not** been performed in this alpha and should be checked on your distribution. Report issues and try the portable `tar.gz` if the installer misbehaves.
-- The Windows installer and uninstaller were tested silently (`/S`): install, shortcuts, registry uninstall entry, `.faw` "Open with" registration, removal and cleanup all worked; the wizard was also checked visually.
+- The Linux binary is cross-compiled on Windows with `GOOS=linux GOARCH=amd64 CGO_ENABLED=0` and the same `go test ./...` suite (including `uisrv_test.go`) passes on the Windows host. In alpha 0.12 the embedded web interface was exercised in a real Chromium browser against the UI server: folder view, pack into an output outside the source folder (toast + automatic listing refresh + output reset), open a ZIP with the CustomAV clear card, open the report modal (verdict shown without a duplicated state label) and close it with Escape; an attempt to save inside the source folder was rejected with the expected validation toast (a single expected HTTP 400, no uncaught JS errors).
+- The Linux installer payload/offset (`PAYLOAD_LINE=255`) and embedded ELF binary (9 924 768 bytes, mode 0755) are validated at build time; the generated desktop-shortcut block is present in the script. A manual run on a real Linux distribution (desktop menu integration, `xdg-user-dir`, `xdg-open`, path conventions) has **not** been performed in this alpha and should be checked on your distribution. Report issues and try the portable `tar.gz` if the installer misbehaves.
+- The Windows installer and uninstaller (alpha 0.12) were tested silently (`/S`): fresh install, second install as an upgrade, Start menu/desktop shortcuts, uninstall registry entry (DisplayName `Fawusk alpha 0.12`, DisplayVersion `0.12`, EstimatedSize), removal and cleanup all worked; the MIT license page and updated welcome text are part of the wizard, which was also checked visually.

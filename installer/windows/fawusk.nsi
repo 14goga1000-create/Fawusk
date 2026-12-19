@@ -1,39 +1,58 @@
-﻿; Fawusk alpha 0.11 — Windows installer (NSIS 3 / Modern UI 2)
-; Per-user installation (no administrator rights required), Russian + English UI.
-; Build (from the repository root):
+﻿; Fawusk alpha 0.12 — Windows installer (NSIS 3 / Modern UI 2)
+; Per-user installation (no administrator rights), Russian + English UI.
+; The file is stored as UTF-8 with BOM: NSIS needs the BOM for Unicode strings.
+; Build from the repository root (or installer/windows):
 ;   makensis.exe /DEXE_PATH=<abs exe> /DOUT_PATH=<abs setup.exe> installer\windows\fawusk.nsi
 
 Unicode true
+ManifestDPIAware true
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
 
 !ifndef VERSION
-  !define VERSION "0.11"
+  !define VERSION "0.12"
 !endif
 !ifndef VERSION_FULL
-  !define VERSION_FULL "alpha 0.11"
+  !define VERSION_FULL "alpha 0.12"
 !endif
 !ifndef EXE_PATH
-  !define EXE_PATH "..\..\dist\Fawusk-alpha-0.11.exe"
+  !define EXE_PATH "..\..\dist\Fawusk-alpha-${VERSION}.exe"
 !endif
 !ifndef OUT_PATH
-  !define OUT_PATH "..\..\dist\Fawusk-alpha-0.11-setup.exe"
+  !define OUT_PATH "..\..\dist\Fawusk-alpha-${VERSION}-setup.exe"
+!endif
+!ifndef LICENSE_FILE
+  !define LICENSE_FILE "..\..\LICENSE"
 !endif
 
 !define APP_NAME "Fawusk"
 !define APP_EXE "Fawusk.exe"
-!define APP_SRC_EXE "Fawusk-alpha-${VERSION}.exe"
 !define APP_PUBLISHER "Fawusk"
 !define APP_URL "https://github.com/14goga1000-create/Fawusk"
+!define APP_COPYRIGHT "MIT License · Fawusk Contributors"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Fawusk"
 !define APP_PATHS_KEY "Software\Microsoft\Windows\CurrentVersion\App Paths\Fawusk.exe"
 !define PROGID_KEY "Software\Classes\Fawusk.FAW"
 !define OPENWITH_KEY "Software\Classes\.faw\OpenWithProgids"
 
+VIProductVersion "${VERSION}.0.0"
+VIAddVersionKey /LANG=1033 "ProductName" "Fawusk"
+VIAddVersionKey /LANG=1033 "FileDescription" "Fawusk ${VERSION_FULL} setup"
+VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}.0.0"
+VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION_FULL}"
+VIAddVersionKey /LANG=1033 "CompanyName" "${APP_PUBLISHER}"
+VIAddVersionKey /LANG=1033 "LegalCopyright" "${APP_COPYRIGHT}"
+VIAddVersionKey /LANG=1049 "ProductName" "Fawusk"
+VIAddVersionKey /LANG=1049 "FileDescription" "Установщик Fawusk ${VERSION_FULL}"
+VIAddVersionKey /LANG=1049 "FileVersion" "${VERSION}.0.0"
+VIAddVersionKey /LANG=1049 "ProductVersion" "${VERSION_FULL}"
+VIAddVersionKey /LANG=1049 "CompanyName" "${APP_PUBLISHER}"
+VIAddVersionKey /LANG=1049 "LegalCopyright" "${APP_COPYRIGHT}"
+
 Name "Fawusk ${VERSION_FULL}"
-Caption "Установка Fawusk ${VERSION_FULL}"
+Caption "$(CaptionText)"
 BrandingText "Fawusk ${VERSION_FULL} · Windows · Linux"
 OutFile "${OUT_PATH}"
 InstallDir "$LOCALAPPDATA\Programs\Fawusk"
@@ -41,6 +60,8 @@ InstallDirRegKey HKCU "${UNINST_KEY}" "InstallLocation"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 SetOverwrite on
+ShowInstDetails nevershow
+ShowUnInstDetails nevershow
 
 !define MUI_ICON "fawusk.ico"
 !define MUI_UNICON "fawusk.ico"
@@ -53,9 +74,14 @@ SetOverwrite on
 !define MUI_COMPONENTSPAGE_SMALLDESC
 !define MUI_PAGE_HEADER_TEXT "$(HdrInstall)"
 !define MUI_PAGE_HEADER_SUBTEXT "$(HdrInstallSub)"
+!define MUI_LICENSEPAGE_TEXT_TOP "$(LicTop)"
+!define MUI_LICENSEPAGE_TEXT_BOTTOM "$(LicBottom)"
+!define MUI_LICENSEPAGE_BUTTON "$(LicNext)"
 !define MUI_DIRECTORYPAGE_TEXT_TOP "$(DirTop)"
 !define MUI_DIRECTORYPAGE_TEXT "$(DirText)"
 !define MUI_INSTFILESPAGE_PROGRESSBAR colored
+!define MUI_INSTFILESPAGE_FINISHHEADER_TEXT "$(DoneHead)"
+!define MUI_INSTFILESPAGE_FINISHHEADER_SUBTEXT "$(DoneSub)"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "$(FinRun)"
 !define MUI_FINISHPAGE_LINK "$(FinLink)"
@@ -66,6 +92,7 @@ SetOverwrite on
 !define MUI_WELCOMEPAGE_TEXT "$(WelText)"
 
 !insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_LICENSE "${LICENSE_FILE}"
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -80,58 +107,68 @@ SetOverwrite on
 !insertmacro MUI_LANGUAGE "English"
 
 ; ---------- Russian ----------
+LangString CaptionText ${LANG_RUSSIAN} "Установка Fawusk ${VERSION_FULL}"
 LangString WelTitle ${LANG_RUSSIAN} "Установка Fawusk ${VERSION_FULL}"
-LangString WelText ${LANG_RUSSIAN} "Fawusk — лёгкий архиватор для Windows и Linux с нативным чтением FAW, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ и ZST, выборочной распаковкой и статической проверкой CustomAV.$\r$\n$\r$\nУстановка выполняется для текущего пользователя и не требует прав администратора.$\r$\n$\r$\nНажмите «Далее», чтобы продолжить."
+LangString WelText ${LANG_RUSSIAN} "Fawusk — лёгкий архиватор для Windows и Linux с нативным чтением FAW, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ и ZST, выборочной распаковкой и статической проверкой CustomAV.$\r$\n$\r$\nВ этой версии: ускоренная упаковка FAW 2 и FAW 3, обновлённые установщики для Windows и Linux, исправления архиватора и CustomAV, улучшенный интерфейс.$\r$\n$\r$\nУстановка выполняется для текущего пользователя и не требует прав администратора. Если Fawusk уже установлен, он будет обновлён.$\r$\n$\r$\nНажмите «Далее», чтобы продолжить."
+LangString LicTop ${LANG_RUSSIAN} "Лицензионное соглашение (MIT)"
+LangString LicBottom ${LANG_RUSSIAN} "Fawusk распространяется по лицензии MIT: гарантии и ответственность ограничены, исходный код открыт."
+LangString LicNext ${LANG_RUSSIAN} "Принимаю"
 LangString HdrInstall ${LANG_RUSSIAN} "Установка Fawusk"
 LangString HdrInstallSub ${LANG_RUSSIAN} "Архиватор с CustomAV · ${VERSION_FULL}"
 LangString DirTop ${LANG_RUSSIAN} "Выберите папку для установки Fawusk."
 LangString DirText ${LANG_RUSSIAN} "Fawusk будет установлен в указанную папку. Ярлыки и запись об удалении будут созданы для текущего пользователя."
 LangString SecMainTitle ${LANG_RUSSIAN} "Fawusk (обязательно)"
-LangString SecMainDesc ${LANG_RUSSIAN} "Программа Fawusk, ярлык в меню «Пуск» и средство удаления."
+LangString SecMainDesc ${LANG_RUSSIAN} "Программа Fawusk, ярлык в меню «Пуск», средство удаления и запись в «Приложениях»."
 LangString SecDesktopTitle ${LANG_RUSSIAN} "Ярлык на рабочем столе"
 LangString SecDesktopDesc ${LANG_RUSSIAN} "Создать ярлык Fawusk на рабочем столе."
 LangString SecAssocTitle ${LANG_RUSSIAN} "Интеграция с Проводником"
 LangString SecAssocDesc ${LANG_RUSSIAN} "Добавить Fawusk в список «Открыть с помощью» для архивов .faw (приложение по умолчанию не меняется)."
+LangString DoneHead ${LANG_RUSSIAN} "Установка завершена"
+LangString DoneSub ${LANG_RUSSIAN} "Fawusk ${VERSION_FULL} установлен."
 LangString FinRun ${LANG_RUSSIAN} "Запустить Fawusk"
 LangString FinLink ${LANG_RUSSIAN} "Исходный код и релизы на GitHub"
 LangString FinTitle ${LANG_RUSSIAN} "Fawusk установлен"
-LangString FinText ${LANG_RUSSIAN} "Fawusk ${VERSION_FULL} готов к работе.$\r$\n$\r$\nАльфа-версия: тестируйте на копиях важных файлов. EXE не подписан — сверяйте SHA-256 с SHA256SUMS.txt из релиза."
+LangString FinText ${LANG_RUSSIAN} "Fawusk ${VERSION_FULL} готов к работе.$\r$\n$\r$\nУстановлены: программа Fawusk, ярлык в меню «Пуск» и средство удаления. Дополнительно можно было добавить ярлык на рабочем столе и пункт «Открыть с помощью» для .faw.$\r$\n$\r$\nАльфа-версия: тестируйте на копиях важных файлов. EXE не подписан — сверяйте SHA-256 с SHA256SUMS.txt из релиза."
+LangString UninstallShortcut ${LANG_RUSSIAN} "Удалить Fawusk.lnk"
 LangString UnTitle ${LANG_RUSSIAN} "Удаление Fawusk"
 LangString UnText ${LANG_RUSSIAN} "Удалить Fawusk ${VERSION_FULL} из папки:"
 LangString AppRunning ${LANG_RUSSIAN} "Fawusk сейчас запущен. Закройте окно Fawusk и нажмите «Повторить»."
+LangString AlreadyInst ${LANG_RUSSIAN} "Найдена установленная версия Fawusk. Она будет обновлена до ${VERSION_FULL}."
 
 ; ---------- English ----------
+LangString CaptionText ${LANG_ENGLISH} "Install Fawusk ${VERSION_FULL}"
 LangString WelTitle ${LANG_ENGLISH} "Install Fawusk ${VERSION_FULL}"
-LangString WelText ${LANG_ENGLISH} "Fawusk is a lightweight archiver for Windows and Linux with native FAW, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ and ZST readers, selective extraction and static CustomAV scanning.$\r$\n$\r$\nSetup installs for the current user and does not require administrator rights.$\r$\n$\r$\nClick Next to continue."
+LangString WelText ${LANG_ENGLISH} "Fawusk is a lightweight archiver for Windows and Linux with native FAW, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ and ZST readers, selective extraction and static CustomAV scanning.$\r$\n$\r$\nNew in this version: faster FAW 2 and FAW 3 packing, refreshed Windows and Linux installers, archiver and CustomAV bug fixes, and interface improvements.$\r$\n$\r$\nSetup installs for the current user and does not require administrator rights. If Fawusk is already installed it will be updated.$\r$\n$\r$\nClick Next to continue."
+LangString LicTop ${LANG_ENGLISH} "License agreement (MIT)"
+LangString LicBottom ${LANG_ENGLISH} "Fawusk is distributed under the MIT License: warranties and liability are limited, the source code is open."
+LangString LicNext ${LANG_ENGLISH} "I Agree"
 LangString HdrInstall ${LANG_ENGLISH} "Installing Fawusk"
 LangString HdrInstallSub ${LANG_ENGLISH} "Archiver with CustomAV · ${VERSION_FULL}"
 LangString DirTop ${LANG_ENGLISH} "Choose the folder where Fawusk will be installed."
 LangString DirText ${LANG_ENGLISH} "Fawusk will be installed into the folder below. Shortcuts and the uninstall entry are created for the current user."
 LangString SecMainTitle ${LANG_ENGLISH} "Fawusk (required)"
-LangString SecMainDesc ${LANG_ENGLISH} "The Fawusk application, Start menu shortcut and uninstaller."
+LangString SecMainDesc ${LANG_ENGLISH} "The Fawusk application, Start menu shortcut, uninstaller and Apps entry."
 LangString SecDesktopTitle ${LANG_ENGLISH} "Desktop shortcut"
 LangString SecDesktopDesc ${LANG_ENGLISH} "Create a Fawusk shortcut on the desktop."
 LangString SecAssocTitle ${LANG_ENGLISH} "Explorer integration"
 LangString SecAssocDesc ${LANG_ENGLISH} "Add Fawusk to the “Open with” list for .faw archives (the default application is not changed)."
+LangString DoneHead ${LANG_ENGLISH} "Installation complete"
+LangString DoneSub ${LANG_ENGLISH} "Fawusk ${VERSION_FULL} is installed."
 LangString FinRun ${LANG_ENGLISH} "Run Fawusk"
 LangString FinLink ${LANG_ENGLISH} "Source code and releases on GitHub"
 LangString FinTitle ${LANG_ENGLISH} "Fawusk has been installed"
-LangString FinText ${LANG_ENGLISH} "Fawusk ${VERSION_FULL} is ready.$\r$\n$\r$\nAlpha build: test on copies of important files. The EXE is unsigned — compare SHA-256 with SHA256SUMS.txt from the release."
+LangString FinText ${LANG_ENGLISH} "Fawusk ${VERSION_FULL} is ready.$\r$\n$\r$\nInstalled: Fawusk, a Start menu shortcut and the uninstaller. You could also add a desktop shortcut and the “Open with” entry for .faw.$\r$\n$\r$\nAlpha build: test on copies of important files. The EXE is unsigned — compare SHA-256 with SHA256SUMS.txt from the release."
+LangString UninstallShortcut ${LANG_ENGLISH} "Uninstall Fawusk.lnk"
 LangString UnTitle ${LANG_ENGLISH} "Remove Fawusk"
 LangString UnText ${LANG_ENGLISH} "Remove Fawusk ${VERSION_FULL} from:"
 LangString AppRunning ${LANG_ENGLISH} "Fawusk is currently running. Close Fawusk and click Retry."
+LangString AlreadyInst ${LANG_ENGLISH} "An installed version of Fawusk was found. It will be updated to ${VERSION_FULL}."
 
 Function .onInit
-  ; default language follows the Windows UI language: Russian for Russian locales, English otherwise
   ${If} $LANGUAGE == ${LANG_RUSSIAN}
     StrCpy $LANGUAGE ${LANG_RUSSIAN}
   ${Else}
     StrCpy $LANGUAGE ${LANG_ENGLISH}
-  ${EndIf}
-  ; pre-select previous installation folder on upgrade
-  ReadRegStr $0 HKCU "${UNINST_KEY}" "InstallLocation"
-  ${If} $0 != ""
-    StrCpy $INSTDIR $0
   ${EndIf}
 FunctionEnd
 
@@ -174,7 +211,7 @@ Section "$(SecMainTitle)" SecMain
 
   CreateDirectory "$SMPROGRAMS\Fawusk"
   CreateShortCut "$SMPROGRAMS\Fawusk\Fawusk.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
-  CreateShortCut "$SMPROGRAMS\Fawusk\Удалить Fawusk.lnk" "$INSTDIR\Uninstall.exe"
+  CreateShortCut "$SMPROGRAMS\Fawusk\$(UninstallShortcut)" "$INSTDIR\Uninstall.exe"
 
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "Fawusk ${VERSION_FULL}"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
@@ -184,6 +221,8 @@ Section "$(SecMainTitle)" SecMain
   WriteRegStr HKCU "${UNINST_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKCU "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
   WriteRegStr HKCU "${UNINST_KEY}" "URLInfoAbout" "${APP_URL}"
+  WriteRegStr HKCU "${UNINST_KEY}" "URLUpdateInfo" "${APP_URL}/releases"
+  WriteRegStr HKCU "${UNINST_KEY}" "HelpLink" "${APP_URL}"
   WriteRegDWORD HKCU "${UNINST_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINST_KEY}" "NoRepair" 1
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
@@ -213,6 +252,7 @@ Section "Uninstall"
   Delete "$DESKTOP\Fawusk.lnk"
   Delete "$SMPROGRAMS\Fawusk\Fawusk.lnk"
   Delete "$SMPROGRAMS\Fawusk\Удалить Fawusk.lnk"
+  Delete "$SMPROGRAMS\Fawusk\Uninstall Fawusk.lnk"
   Delete "$SMPROGRAMS\Fawusk\Uninstall.lnk"
   RMDir "$SMPROGRAMS\Fawusk"
   DeleteRegKey HKCU "${UNINST_KEY}"

@@ -5,8 +5,8 @@ Usage (from the repository root, works on Windows and Linux):
     python installer/build_linux.py [--binary dist/fawusk-linux-amd64] [--skip-build] [--out dist]
 
 Outputs:
-    dist/Fawusk-alpha-0.11-linux-x64.tar.gz            portable (extract and run ./fawusk)
-    dist/Fawusk-alpha-0.11-linux-x64-installer.run     self-extracting installer (sh)
+    dist/Fawusk-alpha-0.12-linux-x64.tar.gz            portable (extract and run ./fawusk)
+    dist/Fawusk-alpha-0.12-linux-x64-installer.run     self-extracting installer (sh)
 """
 import argparse
 import hashlib
@@ -20,8 +20,8 @@ import tarfile
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-VERSION = '0.11'
-VERSION_FULL = 'alpha 0.11'
+VERSION = '0.12'
+VERSION_FULL = 'alpha 0.12'
 BASE = 'Fawusk-alpha-%s-linux-x64' % VERSION
 
 README = """Fawusk %(vf)s for Linux x64 (portable)
@@ -263,6 +263,21 @@ MimeType=application/x-faw-archive;
 EOF
 chmod 644 "$DESKTOP_DIR/fawusk.desktop"
 
+# Optional desktop shortcut when a desktop folder exists.
+DESKTOP_LINK=""
+DESK_DIR=""
+if command -v xdg-user-dir >/dev/null 2>&1; then
+  DESK_DIR="$(xdg-user-dir DESKTOP 2>/dev/null || true)"
+fi
+if [ -z "$DESK_DIR" ] && [ -d "$HOME/Desktop" ]; then DESK_DIR="$HOME/Desktop"; fi
+if [ -n "$DESK_DIR" ] && [ -d "$DESK_DIR" ] && [ "$DESK_DIR" != "$HOME" ]; then
+  if cp -f "$DESKTOP_DIR/fawusk.desktop" "$DESK_DIR/Fawusk.desktop" 2>/dev/null; then
+    chmod 755 "$DESK_DIR/Fawusk.desktop" 2>/dev/null || true
+    if command -v gio >/dev/null 2>&1; then gio set "$DESK_DIR/Fawusk.desktop" metadata::trusted true >/dev/null 2>&1 || true; fi
+    DESKTOP_LINK="$DESK_DIR/Fawusk.desktop"
+  fi
+fi
+
 say "•" "$(t step_shortcut) $BIN_DIR/fawusk"
 ln -sf "$PREFIX/fawusk" "$BIN_DIR/fawusk"
 
@@ -285,6 +300,7 @@ fi
 rm -f "\$PREFIX/fawusk" "\$PREFIX/README.txt" "\$PREFIX/uninstall.sh"
 rmdir "\$PREFIX" 2>/dev/null || true
 rm -f "\$DESKTOP_FILE" "\$ICON_FILE"
+if [ -n "$DESKTOP_LINK" ]; then rm -f "$DESKTOP_LINK"; fi
 if [ -L "\$LINK" ] || [ -f "\$LINK" ]; then rm -f "\$LINK"; fi
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
 command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t "${XDG_DATA_HOME:-$HOME/.local}/icons/hicolor" >/dev/null 2>&1 || true

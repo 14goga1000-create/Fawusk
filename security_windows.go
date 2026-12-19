@@ -49,12 +49,15 @@ func avCaption() string {
 	}
 	return "  " + avShort(currentAV.label(), 62) + "\n  " + avShort(detail, 65)
 }
-func securityColors() (uint32, uint32) {
+func securityState() string {
 	state := "incomplete"
 	if currentKind == "archive" && currentAV != nil && avPhase == "" {
 		state = currentAV.state()
 	}
-	switch state {
+	return state
+}
+func securityColors() (uint32, uint32) {
+	switch securityState() {
 	case "clear":
 		return 0x00446824, 0x00ECF1E8
 	case "blocked":

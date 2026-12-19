@@ -394,7 +394,11 @@ func (s *uiServer) apiPack(w http.ResponseWriter, r *http.Request) {
 		inputs = append(inputs, abs)
 	}
 	if strings.TrimSpace(req.Output) == "" {
-		uiError(w, 400, errors.New(tr("Имя архива должно заканчиваться на .%s")))
+		ext := ".faw"
+		if req.Format == "zip" {
+			ext = ".zip"
+		}
+		uiError(w, 400, fmt.Errorf(tr("Имя архива должно заканчиваться на .%s"), strings.TrimPrefix(ext, ".")))
 		return
 	}
 	out, e := filepath.Abs(req.Output)
