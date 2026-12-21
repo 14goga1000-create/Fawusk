@@ -4,7 +4,7 @@
 
 Two branches are maintained:
 
-- **`main`** — library-based Fawusk Alpha 0.14 (unchanged, no engine work).
+- **`main`** — library-based Fawusk Alpha 0.15 (CustomAV v2 iteration 3; external decoder libraries kept, no engine work).
 - **`new-engine`** (public/open) — own engine, **zero third-party libraries/modules**.
 
 Delivered in 0.4.0 (working tree):

@@ -27,7 +27,7 @@ require engine v0.4.0
 replace engine => ./engine
 ```
 
-The `new-engine` branch is public/open; `main` stays on the previous library-based alpha 0.14.
+The `new-engine` branch is public/open; `main` carries the library-based alpha 0.15 (CustomAV v2 iteration 3) without the engine.
 
 ## Verification
 

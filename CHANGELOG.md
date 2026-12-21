@@ -1,6 +1,6 @@
 # Changelog
 
-## Alpha 0.15 (branch `new-engine`, WIP; `main` remains library-based alpha 0.14)
+## Alpha 0.15 (branch `new-engine`, WIP; `main` is library-based alpha 0.15 (CustomAV v2 iteration 3))
 - **Own engine 0.4.0 with zero third-party libraries.** All external Go modules (`klauspost/compress`, `ulikunitz/xz`, `rardecode/v2`, `bodgit/sevenzip` and all indirect modules) are removed from Fawusk: `go.mod` contains only the local `require engine v0.4.0` + `replace engine => ./engine`, `go.sum` is gone, and no code or test imports a third-party module.
 - **Own compatibility codecs in `engine/`:** Zstandard RFC 8878 decoder + encoder (`engine/internal/zstd`), LZMA1/LZMA2 + BCJ/Delta + XZ reader/writer (`engine/internal/lzma`, `engine/internal/xz`), 7z reader with Copy/LZMA/LZMA2/BCJ/BCJ2/Delta/Deflate/BZip2/Zstd (`engine/internal/sevenzip`; AES detected as encrypted, PPMd/Brotli/LZ4 return explicit unsupported errors), RAR 1.5-4.x/RAR 5.x decoder (`engine/internal/rar`; stored/LZ, solid, multi-volume, links/encryption detection). All codecs have conformance fixtures, corrupt/truncated/fuzz tests and bounded memory.
 - **Engine layout:** the engine lives in `Fawusk/engine/` (`module engine`), root package `engine` provides unified facades (Zstd, XZ, RAR, 7z) plus FAW/FE1/FAWENG01; `engine/archive`, `engine/av` and `engine/cmd/*` keep their APIs. Fawusk archive/stream/ZIP/FAW2/FAW3/indexed code and tests now call the own engine.
