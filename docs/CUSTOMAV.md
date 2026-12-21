@@ -1,4 +1,4 @@
-# CustomAV 0.5 integration — Fawusk alpha 0.15
+# CustomAV 0.5 integration — Fawusk alpha 0.16
 
 The mandatory user-supplied instruction was read before implementation. This is a **native adapted port of CustomAV 0.5**, not a commercial antivirus, sandbox, neural classifier or an interchangeable second detector. Original reference code and instruction are retained in reference/customav_faw_edition/ and its provenance/ instruction. The Python runtime and its external extraction utilities are not executed by Fawusk.
 
@@ -75,7 +75,7 @@ Opening scans before enabling operations. With the GUI skip checkbox unchecked, 
 ## Report and standalone mode
 The same pipeline can run without opening the GUI:
 ```
-Fawusk-alpha-0.15.exe --scan-customav archive.faw --report new-report.json
+Fawusk-alpha-0.16.exe --scan-customav archive.faw --report new-report.json
 ```
 When invoking it from a program, use an argument array with no shell, wait for process completion, and inspect both exit code and JSON. Code 0 = completed clear/review (read the verdict); 2 = blocking malware/test signal; 3 = incomplete/error; 64 = invalid arguments. Report filenames are not overwritten. Missing report is a failure, never clear. Existing encrypted/unsafe archives are not made readable by this mode.
 

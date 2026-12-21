@@ -277,6 +277,19 @@ func (s *uiServer) api(w http.ResponseWriter, r *http.Request) {
 		s.apiUnpack(w, r)
 	case "/api/preview":
 		s.apiPreview(w, r)
+	case "/api/update-check":
+		startup := r.URL.Query().Get("startup") == "1"
+		writeUIJSON(w, 200, updateCheckResponse(startup))
+	case "/api/update-snooze":
+		var req struct {
+			Version string `json:"version"`
+		}
+		_ = readUIBody(r, &req)
+		if e := apiSnoozeUpdate(req.Version); e != nil {
+			uiError(w, 500, e)
+			return
+		}
+		writeUIJSON(w, 200, map[string]any{"ok": true})
 	case "/api/quit":
 		writeUIJSON(w, 200, map[string]any{"ok": true})
 		if s.onQuit != nil {

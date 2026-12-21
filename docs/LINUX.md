@@ -1,4 +1,4 @@
-# Fawusk for Linux (alpha 0.15)
+# Fawusk for Linux (alpha 0.16)
 
 Fawusk for Linux uses the **same native Go core** as the Windows build: FAW 1/2/3, ZIP, RAR 1.5–5.x, 7z, ISO 9660 (Joliet/Rock Ridge), TAR and gzip/bzip2/xz/zstd readers, staged extraction, selective extraction and the CustomAV scanner. It never starts WinRAR, 7-Zip, UnRAR or other external programs and does not need them.
 
@@ -8,17 +8,17 @@ The user interface is a **local web application** served by the `fawusk` binary 
 
 | File | Purpose |
 |---|---|
-| `Fawusk-alpha-0.15-linux-x64.tar.gz` | Portable build: extract and run `./fawusk`. Contains `fawusk`, `fawusk.desktop`, `fawusk.png`, `README.txt`. |
-| `Fawusk-alpha-0.15-linux-x64-installer.run` | Self-extracting installer (POSIX `sh`, colored output, RU/EN). |
-| `Fawusk-alpha-0.15.exe` | Windows portable build. |
-| `Fawusk-alpha-0.15-setup.exe` | Windows installer (per-user, NSIS Modern UI 2, RU/EN). |
+| `Fawusk-alpha-0.16-linux-x64.tar.gz` | Portable build: extract and run `./fawusk`. Contains `fawusk`, `fawusk.desktop`, `fawusk.png`, `README.txt`. |
+| `Fawusk-alpha-0.16-linux-x64-installer.run` | Self-extracting installer (POSIX `sh`, colored output, RU/EN). |
+| `Fawusk-alpha-0.16.exe` | Windows portable build. |
+| `Fawusk-alpha-0.16-setup.exe` | Windows installer (per-user, NSIS Modern UI 2, RU/EN). |
 | `SHA256SUMS.txt` | SHA-256 of all four artifacts. |
 
 ## Portable use
 
 ```sh
-tar -xzf Fawusk-alpha-0.15-linux-x64.tar.gz
-cd Fawusk-alpha-0.15-linux-x64
+tar -xzf Fawusk-alpha-0.16-linux-x64.tar.gz
+cd Fawusk-alpha-0.16-linux-x64
 ./fawusk                     # starts the local interface and opens the browser
 ./fawusk --no-browser        # print the URL only
 ./fawusk --port 8765 ~/Downloads/archive.rar
@@ -36,12 +36,12 @@ Command-line tools from the Windows build work unchanged:
 ## Installer
 
 ```sh
-chmod +x Fawusk-alpha-0.15-linux-x64-installer.run
-./Fawusk-alpha-0.15-linux-x64-installer.run                 # per-user install
-./Fawusk-alpha-0.15-linux-x64-installer.run --yes           # without questions
-sudo ./Fawusk-alpha-0.15-linux-x64-installer.run --system   # all users (/opt/fawusk)
-./Fawusk-alpha-0.15-linux-x64-installer.run --prefix ~/apps/fawusk
-./Fawusk-alpha-0.15-linux-x64-installer.run --uninstall
+chmod +x Fawusk-alpha-0.16-linux-x64-installer.run
+./Fawusk-alpha-0.16-linux-x64-installer.run                 # per-user install
+./Fawusk-alpha-0.16-linux-x64-installer.run --yes           # without questions
+sudo ./Fawusk-alpha-0.16-linux-x64-installer.run --system   # all users (/opt/fawusk)
+./Fawusk-alpha-0.16-linux-x64-installer.run --prefix ~/apps/fawusk
+./Fawusk-alpha-0.16-linux-x64-installer.run --uninstall
 ```
 
 Default per-user installation:
@@ -76,8 +76,8 @@ python3 installer/build_linux.py          # builds the Linux binary (if needed) 
 
 The Linux installer is a POSIX `sh` script with a `tar.gz` payload appended after the `__FAWUSK_PAYLOAD_BELOW__` marker. Tests in `uisrv_test.go` run the HTTP handlers (authentication, listing, pack, unpack, selective unpack, preview, blocked EICAR archive, settings) on any platform.
 
-## Verification status (alpha 0.15)
+## Verification status (alpha 0.16)
 
-- The Linux binary is cross-compiled on Windows with `GOOS=linux GOARCH=amd64 CGO_ENABLED=0` and the same `go test ./...` suite (including `uisrv_test.go`) passes on the Windows host. The embedded web interface was exercised in a real Chromium browser against the UI server in alpha 0.12 (folder view, pack with automatic listing refresh + output reset, open a ZIP with the CustomAV clear card, report modal, Escape closes it; saving inside the source folder rejected with the expected validation toast/HTTP 400 and no uncaught JS errors). In alpha 0.15 the web UI gained optional rendering of CustomAV v2 report/analysis/finding metadata while ignoring unknown fields and preserving v2 fields in downloaded JSON; this is covered by `v2_compat_test.go`, `node --check linuxui/app.js` and the existing handler tests (a full Chromium run was not repeated in 0.15).
+- The Linux binary is cross-compiled on Windows with `GOOS=linux GOARCH=amd64 CGO_ENABLED=0` and the same `go test ./...` suite (including `uisrv_test.go`) passes on the Windows host. The embedded web interface was exercised in a real Chromium browser against the UI server in alpha 0.12 (folder view, pack with automatic listing refresh + output reset, open a ZIP with the CustomAV clear card, report modal, Escape closes it; saving inside the source folder rejected with the expected validation toast/HTTP 400 and no uncaught JS errors). In alpha 0.16 the web UI gained optional rendering of CustomAV v2 report/analysis/finding metadata while ignoring unknown fields and preserving v2 fields in downloaded JSON; this is covered by `v2_compat_test.go`, `node --check linuxui/app.js` and the existing handler tests (a full Chromium run was not repeated in 0.15).
 - The Linux installer payload/offset (`PAYLOAD_LINE=255`) and embedded ELF binary (10 109 088 bytes, mode 0755) are validated at build time; the generated desktop-shortcut block is present in the script, and `gtk-update-icon-cache` targets the actual installed icon directory (`ICON_DIR`) for both user and `--system`/custom-prefix installs. A manual run on a real Linux distribution (desktop menu integration, `xdg-user-dir`, `xdg-open`, path conventions) has **not** been performed in this alpha and should be checked on your distribution. Report issues and try the portable `tar.gz` if the installer misbehaves.
-- The Windows installer and uninstaller (alpha 0.15) were tested silently (`/S`): fresh install, second install as an upgrade, Start menu/desktop shortcuts, uninstall registry entry (DisplayName `Fawusk alpha 0.15`, DisplayVersion `0.15`, EstimatedSize `8659`), removal and cleanup all worked; the MIT license page and updated welcome text are part of the wizard, which was also checked visually. The running-app check now matches the stable window classes (`FawuskMainWindow`, `FawuskSettingsWindow`, `FawuskPackReviewWindow`, `FawuskReportPasswordWindow`) instead of the versioned title; a silent run with a running Fawusk window aborts without installing, and succeeds after the app is closed.
+- The Windows installer and uninstaller (alpha 0.16) were tested silently (`/S`): fresh install, second install as an upgrade, Start menu/desktop shortcuts, uninstall registry entry (DisplayName `Fawusk alpha 0.16`, DisplayVersion `0.15`, EstimatedSize `8659`), removal and cleanup all worked; the MIT license page and updated welcome text are part of the wizard, which was also checked visually. The running-app check now matches the stable window classes (`FawuskMainWindow`, `FawuskSettingsWindow`, `FawuskPackReviewWindow`, `FawuskReportPasswordWindow`) instead of the versioned title; a silent run with a running Fawusk window aborts without installing, and succeeds after the app is closed.

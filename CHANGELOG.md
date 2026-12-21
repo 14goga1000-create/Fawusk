@@ -1,5 +1,10 @@
 # Changelog
 
+## Alpha 0.16 (main, library-based)
+
+- Update checker: new "Check for updates" tab in Settings; silent startup check prompts "Update Fawusk to <version>?"; "Later" snoozes for 3 days or until a newer release; manual check button in the tab.
+- Library-based build without engine (engine work stays on new-engine branch); external decoder libraries unchanged.
+
 ## Alpha 0.15 (main / library-based branch)
 - **CustomAV v2 iteration 3:** MS-OVBA decompression + CFB/OLE reader scan VBA macros inside legacy OLE documents and OOXML `vbaProject.bin`; PDF object streams (FlateDecode `ObjStm`) and XFA streams add `object_stream`/`xfa_script` signals and hidden-JavaScript findings. No new JSON fields, no new `tr()` strings, no allowlists, no network/telemetry, no new dependencies.
 - **Version bump to alpha 0.15** (this `main` branch keeps the library-based decoder stack; the own-engine rewrite lives on the public `new-engine` branch as engine 0.4.0).

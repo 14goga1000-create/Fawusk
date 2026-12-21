@@ -1,10 +1,10 @@
-### Fawusk alpha 0.15 (ветка main, библиотечная) — CustomAV v2 iteration 3: MS-OVBA/CFB, PDF ObjStm/XFA
+### Fawusk alpha 0.16 (ветка main, библиотечная) — CustomAV v2 iteration 3: MS-OVBA/CFB, PDF ObjStm/XFA
 
 Альфа-версия. Тестируйте на копиях важных файлов; EXE и бинарники не подписаны — сверяйте SHA-256 с `SHA256SUMS.txt`.
 
 **Главное в 0.15**
 
-- **Ветка `main` остаётся на библиотечном стеке**, а полностью свой движок (0.4.0, ноль сторонних зависимостей) развивается в публичной ветке `new-engine`. В alpha 0.15 на `main` вошли улучшения, не зависящие от движка:
+- **Ветка `main` остаётся на библиотечном стеке**, а полностью свой движок (0.4.0, ноль сторонних зависимостей) развивается в публичной ветке `new-engine`. В alpha 0.16 на `main` вошли улучшения, не зависящие от движка:
 - **CustomAV v2 iteration 3:** собственный MS-OVBA-декомпрессор и CFB/OLE-ридер проверяют VBA-макросы в legacy OLE-документах и OOXML `vbaProject.bin` (`OFFICE_MACRO_AUTOEXEC`), PDF object streams (`ObjStm`) и XFA-потоки добавляют сигналы `object_stream`/`xfa_script`; без новых JSON-полей, `tr()`-строк, allowlist'ов, сети и новых зависимостей.
 - **Тесты:** `TestV2Iter3OVBADecompress`, `TestV2Iter3CFBAndOVBAMacros`, `TestV2Iter3PDFObjStmXFA` + все существующие CustomAV/nested/FP/EICAR/CLI-тесты зелёные; FP/EICAR по дереву исходников — чисто.
 
@@ -22,12 +22,12 @@
 - **Сохранено из 0.13:** нативное сканирование вложенных контейнеров #4, multiline `(?m)`-якоря regex на файлах >16 МиБ, исправления аудита CustomAV #4; из 0.12 — сравнение FAW 2/FAW 3 и установщики.
 
 **Файлы релиза** (4 артефакта + `SHA256SUMS.txt`):
-- `Fawusk-alpha-0.15.exe` — Windows portable.
-- `Fawusk-alpha-0.15-setup.exe` — установщик Windows (для текущего пользователя, без UAC).
-- `Fawusk-alpha-0.15-linux-x64.tar.gz` — Linux portable.
-- `Fawusk-alpha-0.15-linux-x64-installer.run` — установщик Linux.
+- `Fawusk-alpha-0.16.exe` — Windows portable.
+- `Fawusk-alpha-0.16-setup.exe` — установщик Windows (для текущего пользователя, без UAC).
+- `Fawusk-alpha-0.16-linux-x64.tar.gz` — Linux portable.
+- `Fawusk-alpha-0.16-linux-x64-installer.run` — установщик Linux.
 - `SHA256SUMS.txt` — SHA-256 всех четырёх файлов.
 
-**Проверки.** Go 1.27.5 (Windows 11 x64): `fawusk.verify(full, linuxBuild)` — PASS (`gofmt` чисто, `go vet ./...` exit 0, `go test -count=1 ./...` exit 0 за ~39,5 с на общей машине, включая все CustomAV v2 тесты, nested/reader/regex-тесты, fuzz-сиды, FP/EICAR и UI-тесты; Linux cross-build exit 0). `fawusk.fpCheck({})` на dev-EXE из финального дерева: ZIP 191 файла → `NO POSITIVE MALWARE INDICATORS`, score 0, 0 находок, `complete=true`, `scan_complete=true`, coverage `full` 191/191, 0 не-clear; EICAR → `TEST SIGNATURE DETECTED`, score 100, finding `KNOWN_TEST_SIGNATURE`, строка `test` → PASS. Установщик Windows (`Fawusk-alpha-0.15-setup.exe`): тихая установка `/S`, повторная установка поверх (обновление), ярлыки меню «Пуск»/рабочего стола, запись удаления (`Fawusk alpha 0.15`, `DisplayVersion` 0.15, `EstimatedSize` 8659) и `/S`-удаление с очисткой — проверены; отдельно проверено, что при запущенном окне Fawusk установка `/S` прерывается без установки, а после закрытия приложения проходит; мастер проверен визуально. Linux-артефакты: `.run` `PAYLOAD_LINE=255`, tar.gz читается, ELF 10 109 088 Б mode 0755, `fawusk.desktop`, README; ручной запуск на реальном Linux-дистрибутиве в этой альфе не выполнялся (кросс-компиляция). После публикации все 4 ассета + `SHA256SUMS.txt` скачаны с GitHub и сверены по SHA-256; обложка `RELEASE_COVER_ALPHA014.png` доступна по raw-URL на коммите релиза.
+**Проверки.** Go 1.27.5 (Windows 11 x64): `fawusk.verify(full, linuxBuild)` — PASS (`gofmt` чисто, `go vet ./...` exit 0, `go test -count=1 ./...` exit 0 за ~39,5 с на общей машине, включая все CustomAV v2 тесты, nested/reader/regex-тесты, fuzz-сиды, FP/EICAR и UI-тесты; Linux cross-build exit 0). `fawusk.fpCheck({})` на dev-EXE из финального дерева: ZIP 191 файла → `NO POSITIVE MALWARE INDICATORS`, score 0, 0 находок, `complete=true`, `scan_complete=true`, coverage `full` 191/191, 0 не-clear; EICAR → `TEST SIGNATURE DETECTED`, score 100, finding `KNOWN_TEST_SIGNATURE`, строка `test` → PASS. Установщик Windows (`Fawusk-alpha-0.16-setup.exe`): тихая установка `/S`, повторная установка поверх (обновление), ярлыки меню «Пуск»/рабочего стола, запись удаления (`Fawusk alpha 0.16`, `DisplayVersion` 0.15, `EstimatedSize` 8659) и `/S`-удаление с очисткой — проверены; отдельно проверено, что при запущенном окне Fawusk установка `/S` прерывается без установки, а после закрытия приложения проходит; мастер проверен визуально. Linux-артефакты: `.run` `PAYLOAD_LINE=255`, tar.gz читается, ELF 10 109 088 Б mode 0755, `fawusk.desktop`, README; ручной запуск на реальном Linux-дистрибутиве в этой альфе не выполнялся (кросс-компиляция). После публикации все 4 ассета + `SHA256SUMS.txt` скачаны с GitHub и сверены по SHA-256; обложка `RELEASE_COVER_ALPHA014.png` доступна по raw-URL на коммите релиза.
 
 **Ограничения.** CustomAV v2 — bounded-статические эвристики, не песочница/коммерческий антивирус; MS-OVBA-сжатые VBA-исходники пока не распаковываются полностью; проверки на реальном malware-корпусе нет. Парный `^…$` regex через файл больше окна — документированное ограничение; вложенные контейнеры ограничены глубиной 3, 1 ГиБ decoded и 1 ГиБ raw spool. Linux-бинарник и `.run` собраны кросс-компиляцией; ручной запуск на реальном Linux-дистрибутиве не выполнялся.

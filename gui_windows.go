@@ -1057,11 +1057,16 @@ func main() {
 			newWindow(p)
 		}
 	}
+	go startupUpdateCheck()
 	var m msg
 	for {
 		r, _, _ := proc(user, "GetMessageW").Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
 		if int32(r) <= 0 {
 			break
+		}
+		if m.Message == wmUpdateCheck {
+			handleStartupUpdatePrompt()
+			continue
 		}
 		if m.Message == 0x100 && m.Wparam == 0x41 && m.Hwnd == controls[idFiles] && !busy {
 			ctrl, _, _ := proc(user, "GetKeyState").Call(0x11)
