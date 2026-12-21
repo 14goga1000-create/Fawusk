@@ -8,12 +8,12 @@ import (
 	"os"
 	"strings"
 
-	"github.com/nwaples/rardecode/v2"
+	"engine"
 )
 
 type rarStream interface {
 	io.Reader
-	Next() (*rardecode.FileHeader, error)
+	Next() (*engine.RARFileHeader, error)
 }
 
 type rarExternal struct {
@@ -26,14 +26,14 @@ func rarError(e error) error {
 	if e == nil {
 		return nil
 	}
-	if errors.Is(e, rardecode.ErrArchiveEncrypted) || errors.Is(e, rardecode.ErrArchivedFileEncrypted) || errors.Is(e, rardecode.ErrBadPassword) || errors.Is(e, rardecode.ErrCorruptEncryptData) {
+	if errors.Is(e, engine.ErrRARArchiveEncrypted) || errors.Is(e, engine.ErrRARArchivedFileEncrypted) || errors.Is(e, engine.ErrRARBadPassword) || errors.Is(e, engine.ErrRARCorruptEncryptData) {
 		return encryptedArchiveError()
 	}
 	return externalReadError(e)
 }
 
 func openRARExternal(p string) (externalReader, error) {
-	rc, e := rardecode.OpenReader(p, rardecode.MaxDictionarySize(1<<30), rardecode.BufferSize(128<<10))
+	rc, e := engine.OpenRARReader(p, engine.RAROptions{MaxDictionarySize: 1 << 30, BufferSize: 128 << 10})
 	if e != nil {
 		return nil, rarError(e)
 	}
@@ -48,7 +48,7 @@ func openRARExternalAt(ra io.ReaderAt, size int64) (externalReader, error) {
 		return nil, externalReadError(errors.New("negative RAR size"))
 	}
 	src := io.NewSectionReader(ra, 0, size)
-	rc, e := rardecode.NewReader(src, rardecode.MaxDictionarySize(1<<30), rardecode.BufferSize(128<<10))
+	rc, e := engine.NewRARReader(src, engine.RAROptions{MaxDictionarySize: 1 << 30, BufferSize: 128 << 10})
 	if e != nil {
 		return nil, rarError(e)
 	}
@@ -63,7 +63,7 @@ func (r *rarExternal) Next() (archiveEntry, error) {
 	if e != nil {
 		return archiveEntry{}, rarError(e)
 	}
-	if h.LinkType != rardecode.LinkTypeNone || h.Mode()&os.ModeSymlink != 0 {
+	if h.LinkType != engine.RARLinkNone || h.UnixMode&os.ModeSymlink != 0 {
 		return archiveEntry{}, errors.New(tr("Архив содержит ссылку или специальный файл"))
 	}
 	mod := int64(0)

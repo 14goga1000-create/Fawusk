@@ -6,8 +6,8 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
+	"engine"
 	"fmt"
-	"github.com/klauspost/compress/zstd"
 	"hash/crc32"
 	"os"
 	"path/filepath"
@@ -91,7 +91,7 @@ func makeFAW3Test(t *testing.T, payload []byte, total uint64, count int) string 
 	var b bytes.Buffer
 	h := faw3Header(total, count)
 	b.Write(h)
-	enc, e := zstd.NewWriter(&b, zstd.WithEncoderConcurrency(1), zstd.WithWindowSize(faw3Window))
+	enc, e := engine.NewZstdWriter(&b, engine.ZstdEncodeOptions{Concurrency: 1, WindowSize: uint64(faw3Window)})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -211,7 +211,7 @@ func TestFAW3HeaderQuotas(t *testing.T) {
 func FuzzFAW3Parser(f *testing.F) {
 	var b bytes.Buffer
 	b.Write(faw3Header(0, 0))
-	enc, _ := zstd.NewWriter(&b, zstd.WithEncoderConcurrency(1))
+	enc, _ := engine.NewZstdWriter(&b, engine.ZstdEncodeOptions{Concurrency: 1})
 	enc.Write([]byte{0})
 	enc.Close()
 	sum := sha256.Sum256(b.Bytes())

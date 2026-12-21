@@ -15,8 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/klauspost/compress/zstd"
-	"github.com/ulikunitz/xz"
+	"engine"
 )
 
 type closerList []io.Closer
@@ -33,9 +32,9 @@ func (c closerList) Close() error {
 	return first
 }
 
-type zstdCloser struct{ d *zstd.Decoder }
+type zstdCloser struct{ d *engine.ZstdDecoder }
 
-func (z zstdCloser) Close() error { z.d.Close(); return nil }
+func (z zstdCloser) Close() error { return z.d.Close() }
 
 // streamEntryName derives the name of a single stream entry from the archive
 // file name by removing the compression suffix.
@@ -105,13 +104,13 @@ func openStreamExternalFromReader(src io.Reader, kind int, name string, closers 
 	case "bzip2":
 		dec = bzip2.NewReader(br)
 	case "xz":
-		xr, xe := xz.NewReader(br)
+		xr, xe := engine.NewXZReader(br)
 		if xe != nil {
 			return fail(externalReadError(xe))
 		}
 		dec = xr
 	case "zstd":
-		zr, ze := zstd.NewReader(br, zstd.WithDecoderConcurrency(1), zstd.WithDecoderLowmem(true), zstd.WithDecoderMaxWindow(128<<20), zstd.WithDecoderMaxMemory(256<<20))
+		zr, ze := engine.NewZstdReader(br, engine.ZstdDecodeOptions{MaxWindow: 128 << 20, MaxMemory: 256 << 20, LowMem: true})
 		if ze != nil {
 			return fail(externalReadError(ze))
 		}

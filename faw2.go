@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/klauspost/compress/zstd"
+	"engine"
 )
 
 const fawBlockSize = 1 << 20
@@ -57,12 +57,12 @@ func packFAW2(ctx context.Context, inputs []string, output string, level int, pr
 			return errors.New(tr("Слишком много данных имён: лимит 16 МиБ"))
 		}
 	}
-	quality := zstd.SpeedFastest
+	quality := engine.ZstdFastest
 	if level == 6 {
-		quality = zstd.SpeedDefault
+		quality = engine.ZstdDefault
 	}
 	if level == 9 {
-		quality = zstd.SpeedBestCompression
+		quality = engine.ZstdBest
 	}
 	window := zstdWindowFor(uint64(total), fawBlockSize)
 	tmp, e := os.CreateTemp(filepath.Dir(output), ".fawusk-*.tmp")
@@ -107,7 +107,7 @@ func packFAW2(ctx context.Context, inputs []string, output string, level int, pr
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			enc, ee := zstd.NewWriter(nil, zstd.WithEncoderConcurrency(1), zstd.WithEncoderLevel(quality), zstd.WithWindowSize(window), zstd.WithLowerEncoderMem(true))
+			enc, ee := engine.NewZstdWriter(nil, engine.ZstdEncodeOptions{Concurrency: 1, Level: quality, WindowSize: uint64(window), LowerEncoderMem: true})
 			for job := range jobs {
 				res := blockResult{buf: job.buf, rawSize: job.rawSize}
 				if ee != nil {
@@ -125,7 +125,7 @@ func packFAW2(ctx context.Context, inputs []string, output string, level int, pr
 				job.done <- res
 			}
 			if enc != nil {
-				enc.Close()
+				_ = enc.Close()
 			}
 		}()
 	}
@@ -383,7 +383,7 @@ func walkFAW2(ctx context.Context, archivePath, dest string, progress report, vi
 	}
 	sink.selected = selectedName(ctx)
 	defer sink.cleanup()
-	decoder, e := zstd.NewReader(nil, zstd.WithDecoderConcurrency(1), zstd.WithDecoderLowmem(true), zstd.WithDecoderMaxMemory(8<<20), zstd.WithDecoderMaxWindow(fawBlockSize), zstd.WithDecodeAllCapLimit(true))
+	decoder, e := engine.NewZstdDecoder(engine.ZstdDecodeOptions{LowMem: true, MaxMemory: 8 << 20, MaxWindow: fawBlockSize})
 	if e != nil {
 		return e
 	}
@@ -513,6 +513,9 @@ func walkFAW2(ctx context.Context, archivePath, dest string, progress report, vi
 					data = stored[:storedSize]
 				} else {
 					data, e = decoder.DecodeAll(stored[:storedSize], raw[:0:rawSize])
+					if e == nil && uint64(len(data)) > uint64(rawSize) {
+						e = engine.ErrZstdSizeExceeded
+					}
 					if e != nil {
 						return fmt.Errorf(tr("Повреждён блок Zstandard: %w"), e)
 					}

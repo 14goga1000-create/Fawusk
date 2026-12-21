@@ -5,9 +5,9 @@ import (
 	"compress/bzip2"
 	"context"
 	"encoding/binary"
+	"engine"
 	"errors"
 	"fmt"
-	"github.com/klauspost/compress/zstd"
 	"hash/crc32"
 	"io"
 	"strings"
@@ -139,11 +139,11 @@ func zipRecords(ctx context.Context, zr *zip.Reader) ([]zipRecord, uint64, error
 func registerZipCodecs(zr *zip.Reader) {
 	zr.RegisterDecompressor(12, func(r io.Reader) io.ReadCloser { return io.NopCloser(bzip2.NewReader(r)) })
 	z := func(r io.Reader) io.ReadCloser {
-		d, e := zstd.NewReader(r, zstd.WithDecoderConcurrency(1), zstd.WithDecoderLowmem(true), zstd.WithDecoderMaxMemory(64<<20), zstd.WithDecoderMaxWindow(64<<20))
+		d, e := engine.NewZstdReader(r, engine.ZstdDecodeOptions{MaxMemory: 64 << 20, MaxWindow: 64 << 20, LowMem: true})
 		if e != nil {
 			return errorZipReader{e}
 		}
-		return d.IOReadCloser()
+		return d
 	}
 	zr.RegisterDecompressor(20, z)
 	zr.RegisterDecompressor(93, z)

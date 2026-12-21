@@ -8,13 +8,14 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
-	"github.com/klauspost/compress/zstd"
 	"hash/crc32"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"engine"
 )
 
 const indexLimit = 32 << 20
@@ -63,15 +64,15 @@ func packFAW3(ctx context.Context, inputs []string, output string, level int, pr
 	if e != nil {
 		return e
 	}
-	quality := zstd.SpeedFastest
+	quality := engine.ZstdFastest
 	if level == 6 {
-		quality = zstd.SpeedDefault
+		quality = engine.ZstdDefault
 	}
 	if level == 9 {
-		quality = zstd.SpeedBestCompression
+		quality = engine.ZstdBest
 	}
 	workers := archiveWorkers(uint64(total))
-	enc, e := zstd.NewWriter(nil, zstd.WithEncoderConcurrency(workers), zstd.WithEncoderLevel(quality), zstd.WithWindowSize(zstdWindowFor(uint64(total), faw3Window)), zstd.WithLowerEncoderMem(true))
+	enc, e := engine.NewZstdWriter(nil, engine.ZstdEncodeOptions{Concurrency: workers, Level: quality, WindowSize: uint64(zstdWindowFor(uint64(total), faw3Window)), LowerEncoderMem: true})
 	if e != nil {
 		return e
 	}
@@ -465,8 +466,8 @@ func readCatalogue(ctx context.Context, p string) (cat catalogue, err error) {
 	}
 	return cat, nil
 }
-func newGroupDecoder() (*zstd.Decoder, error) {
-	return zstd.NewReader(nil, zstd.WithDecoderConcurrency(1), zstd.WithDecoderLowmem(true), zstd.WithDecoderMaxWindow(faw3Window), zstd.WithDecoderMaxMemory(indexLimit), zstd.WithDecodeAllCapLimit(true))
+func newGroupDecoder() (*engine.ZstdDecoder, error) {
+	return engine.NewZstdDecoder(engine.ZstdDecodeOptions{LowMem: true, MaxWindow: faw3Window, MaxMemory: indexLimit})
 }
 func walkIndexed(ctx context.Context, p, dest string, progress report, visit entryVisitor) error {
 	if progress == nil {

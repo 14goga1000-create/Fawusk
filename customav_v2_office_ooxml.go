@@ -42,6 +42,10 @@ func avV2OfficeOOXML(b []byte, p *avOfficeAnalysis, embeddedPE *bool) bool {
 		if isMacro {
 			p.Macros = true
 			auto, calls := avV2OfficeScanMacro(data)
+			if ca, cc := avV2CFBScanMacros(data); ca || len(cc) > 0 {
+				auto = auto || ca
+				calls = append(calls, cc...)
+			}
 			if auto {
 				p.AutoExec = true
 			}

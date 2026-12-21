@@ -14,8 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/klauspost/compress/zstd"
-	"github.com/ulikunitz/xz"
+	"engine"
 )
 
 func extFixture(t *testing.T, dir, name, b64 string) string {
@@ -96,7 +95,7 @@ func gzipBytes(t *testing.T, b []byte) []byte {
 func xzBytes(t *testing.T, b []byte) []byte {
 	t.Helper()
 	var buf bytes.Buffer
-	w, e := xz.NewWriter(&buf)
+	w, e := engine.NewXZWriter(&buf)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -112,7 +111,7 @@ func xzBytes(t *testing.T, b []byte) []byte {
 func zstdBytes(t *testing.T, b []byte) []byte {
 	t.Helper()
 	var buf bytes.Buffer
-	w, e := zstd.NewWriter(&buf, zstd.WithEncoderConcurrency(1))
+	w, e := engine.NewZstdWriter(&buf, engine.ZstdEncodeOptions{Concurrency: 1})
 	if e != nil {
 		t.Fatal(e)
 	}

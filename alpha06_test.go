@@ -5,7 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
-	"github.com/klauspost/compress/zstd"
+	"engine"
 	"hash/crc32"
 	"os"
 	"path/filepath"
@@ -187,7 +187,7 @@ func TestZIPCP437UnicodeAndWindowsPaths(t *testing.T) {
 }
 func TestZIPZstandardAndCRC(t *testing.T) {
 	plain := bytes.Repeat([]byte("Zstandard ZIP data\n"), 10000)
-	enc, _ := zstd.NewWriter(nil)
+	enc, _ := engine.NewZstdWriter(nil, engine.ZstdEncodeOptions{})
 	stored := enc.EncodeAll(plain, nil)
 	enc.Close()
 	for _, method := range []uint16{20, 93} {

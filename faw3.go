@@ -7,13 +7,14 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"github.com/klauspost/compress/zstd"
 	"hash/crc32"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"engine"
 )
 
 const faw3Window = 8 << 20
@@ -70,14 +71,14 @@ func packFAW3Legacy(ctx context.Context, inputs []string, output string, level i
 	if _, e = compressed.Write(faw3Header(uint64(total), len(entries))); e != nil {
 		return e
 	}
-	quality := zstd.SpeedFastest
+	quality := engine.ZstdFastest
 	if level == 6 {
-		quality = zstd.SpeedDefault
+		quality = engine.ZstdDefault
 	}
 	if level == 9 {
-		quality = zstd.SpeedBestCompression
+		quality = engine.ZstdBest
 	}
-	enc, e := zstd.NewWriter(compressed, zstd.WithEncoderConcurrency(1), zstd.WithEncoderLevel(quality), zstd.WithWindowSize(faw3Window), zstd.WithLowerEncoderMem(true))
+	enc, e := engine.NewZstdWriter(compressed, engine.ZstdEncodeOptions{Concurrency: 1, Level: quality, WindowSize: uint64(faw3Window), LowerEncoderMem: true})
 	if e != nil {
 		return e
 	}
@@ -222,7 +223,7 @@ func walkFAW3(ctx context.Context, p, dest string, progress report, visit entryV
 	if totalExpected > maxTotal || countExpected > maxFiles {
 		return errors.New(tr("Превышен безопасный лимит FAW 3"))
 	}
-	decoder, e := zstd.NewReader(container, zstd.WithDecoderConcurrency(1), zstd.WithDecoderLowmem(true), zstd.WithDecoderMaxMemory(32<<20), zstd.WithDecoderMaxWindow(faw3Window))
+	decoder, e := engine.NewZstdReader(container, engine.ZstdDecodeOptions{LowMem: true, MaxMemory: 32 << 20, MaxWindow: faw3Window})
 	if e != nil {
 		return e
 	}

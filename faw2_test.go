@@ -6,8 +6,8 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
+	"engine"
 	"errors"
-	"github.com/klauspost/compress/zstd"
 	"hash/crc32"
 	"os"
 	"path/filepath"
@@ -211,7 +211,7 @@ func TestDeepPathRejected(t *testing.T) {
 }
 
 func TestFAW2ZstdOutputCap(t *testing.T) {
-	enc, e := zstd.NewWriter(nil, zstd.WithEncoderConcurrency(1), zstd.WithWindowSize(fawBlockSize))
+	enc, e := engine.NewZstdWriter(nil, engine.ZstdEncodeOptions{Concurrency: 1, WindowSize: uint64(fawBlockSize)})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -238,7 +238,7 @@ func TestFAW2ZstdOutputCap(t *testing.T) {
 	p := filepath.Join(root, "bomb.faw")
 	os.WriteFile(p, b.Bytes(), 0600)
 	e = unpack(context.Background(), p, filepath.Join(root, "out"), nil)
-	if !errors.Is(e, zstd.ErrDecoderSizeExceeded) {
+	if !errors.Is(e, engine.ErrZstdSizeExceeded) {
 		t.Fatalf("expected decoder capacity rejection, got %v", e)
 	}
 }

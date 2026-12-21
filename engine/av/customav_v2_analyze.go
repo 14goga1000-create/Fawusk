@@ -1,0 +1,45 @@
+package av
+
+// runV2Analyzers fills the additive v2 per-file analysis and runs the bounded
+// static detectors introduced in v2. All analysis is prefix/sample bounded
+// (first 16 MiB of the file, or the whole file when it fits); streaming byte
+// rules and coverage invariants are unchanged.
+// avStreamThreshold is normally the 16 MiB sample limit. Tests may lower it
+// temporarily to force the streaming matcher on small fixtures and compare
+// its results with the single-buffer path.
+var avStreamThreshold uint64 = avSampleLimit
+
+func (a *avRun) runV2Analyzers(name string, b []byte, full bool, ext, kind string, s *avStream, depth int) *avFileAnalysis {
+	if len(b) == 0 && kind == "text" {
+		return nil
+	}
+	scope := "sample_16m"
+	if full {
+		scope = "full"
+	}
+	if len(b) == 0 {
+		scope = ""
+	}
+	an := &avFileAnalysis{EntropyBits: avShannonEntropy(b), EntropyScope: scope}
+	if len(b) > 0 {
+		if lang := avScriptLanguage(ext); lang != "" {
+			if sa, _ := a.analyzeScriptsV2(name, b, ext); sa != nil {
+				an.Scripts = sa
+				a.v2Stages += sa.Stages
+			}
+		}
+		if kind == "pe" {
+			avAnalyzePEv2(a, name, b, an)
+		}
+		if kind == "elf" {
+			avAnalyzeELFv2(a, name, b, an)
+		}
+		if kind == "pdf" {
+			avAnalyzePDFv2(a, name, b, an)
+		}
+		if avV2OfficeExt(ext) {
+			avAnalyzeOfficeV2(a, name, b, ext, an)
+		}
+	}
+	return an
+}

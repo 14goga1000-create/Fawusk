@@ -1,22 +1,22 @@
 package main
 
-// Native 7z reader (LZMA/LZMA2/BCJ/BCJ2/PPMd/Deflate/BZip2/Brotli/LZ4/Zstd
-// coders supported by the pure-Go sevenzip library). No 7-Zip executable is
-// started. Multi-volume archives named .7z.001 are followed automatically.
+// Native 7z reader backed by the own Lawo 7z engine (no third-party modules
+// and no external 7-Zip executable). Multi-volume archives named .7z.001 are
+// followed automatically.
 import (
 	"errors"
 	"io"
 	"io/fs"
 	"strings"
 
-	"github.com/bodgit/sevenzip"
+	"engine"
 )
 
 type sevenZipExternal struct {
-	r      *sevenzip.Reader
+	r      *engine.SevenZipReader
 	closer io.Closer
 	i      int
-	cur    *sevenzip.File
+	cur    *engine.SevenZipFile
 	dir    bool
 }
 
@@ -24,7 +24,7 @@ func sevenZipError(e error) error {
 	if e == nil {
 		return nil
 	}
-	var re *sevenzip.ReadError
+	var re *engine.SevenZipReadError
 	if errors.As(e, &re) && re.Encrypted {
 		return encryptedArchiveError()
 	}
@@ -36,17 +36,17 @@ func sevenZipError(e error) error {
 }
 
 func open7zExternal(p string) (externalReader, error) {
-	rc, e := sevenzip.OpenReader(p)
+	rc, e := engine.OpenSevenZip(p)
 	if e != nil {
 		return nil, sevenZipError(e)
 	}
-	return &sevenZipExternal{r: &rc.Reader, closer: rc}, nil
+	return &sevenZipExternal{r: rc.Reader, closer: rc}, nil
 }
 
 // open7zExternalAt opens a 7z archive from random-access bytes or a private
 // Temp file. Multi-volume .7z.001 series remain handled by open7zExternal.
 func open7zExternalAt(ra io.ReaderAt, size int64) (externalReader, error) {
-	r, e := sevenzip.NewReader(ra, size)
+	r, e := engine.NewSevenZipReader(ra, size)
 	if e != nil {
 		return nil, sevenZipError(e)
 	}
@@ -60,12 +60,11 @@ func (z *sevenZipExternal) Next() (archiveEntry, error) {
 	f := z.r.File[z.i]
 	z.i++
 	z.cur = f
-	mode := f.Mode()
-	dir := mode.IsDir() || strings.HasSuffix(f.Name, "/")
-	if !dir && mode&fs.ModeSymlink != 0 {
+	dir := f.IsDir || strings.HasSuffix(f.Name, "/")
+	if !dir && (f.IsSymlink || f.Mode&fs.ModeSymlink != 0) {
 		return archiveEntry{}, errors.New(tr("Архив содержит ссылку или специальный файл"))
 	}
-	if !dir && mode&(fs.ModeDevice|fs.ModeNamedPipe|fs.ModeSocket|fs.ModeCharDevice) != 0 {
+	if !dir && (f.IsSpecial || f.Mode&(fs.ModeDevice|fs.ModeNamedPipe|fs.ModeSocket|fs.ModeCharDevice) != 0) {
 		return archiveEntry{}, errors.New(tr("Архив содержит ссылку или специальный файл"))
 	}
 	mod := int64(0)
