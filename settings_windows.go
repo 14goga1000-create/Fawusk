@@ -176,9 +176,13 @@ func cfgProc(h uintptr, m uint32, w, l uintptr) uintptr {
 		return 0
 	case 0x4E:
 		if l != 0 {
-			idFrom := *(*uintptr)(unsafe.Pointer(l + 8))
-			code := *(*uint32)(unsafe.Pointer(l + 16))
-			if idFrom == cfgTab && code == tcnSelChange {
+			var nm struct {
+				hwndFrom uintptr
+				idFrom   uintptr
+				code     uint32
+			}
+			kernel.NewProc("RtlMoveMemory").Call(uintptr(unsafe.Pointer(&nm)), l, unsafe.Sizeof(nm))
+			if nm.idFrom == cfgTab && nm.code == tcnSelChange {
 				sel, _, _ := send.Call(cfgControls[int(cfgTab)], tcmGetCurSel, 0, 0)
 				cfgShowTab(int(sel))
 				return 0
