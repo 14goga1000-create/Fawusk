@@ -64,11 +64,20 @@ func (e *Engine) ScanReader(ctx context.Context, in InputReader) (Report, error)
 	st := newSigStream(e.db)
 	cs := &avCtxStream{name: name, isScript: isScript}
 	total := uint64(0)
+	emptyReads := 0
 	for {
 		if err := ctx.Err(); err != nil {
 			return Report{}, err
 		}
 		n, err := in.Reader.Read(buf)
+		if n == 0 && err == nil {
+			emptyReads++
+			if emptyReads >= 100 {
+				return Report{}, io.ErrNoProgress
+			}
+			continue
+		}
+		emptyReads = 0
 		if n > 0 {
 			total += uint64(n)
 			if total > e.opts.MaxBytes {

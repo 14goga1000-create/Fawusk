@@ -1,0 +1,289 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// updateChannel selects which release stream belongs to this build:
+// "new-engine" (own engine branch) or "main" (library-based branch).
+var updateChannel = "new-engine"
+
+var updateAPIURL = "https://api.github.com/repos/14goga1000-create/Fawusk/releases?per_page=30"
+
+var updateHTTPClient = &http.Client{Timeout: 12 * time.Second}
+
+var updateVersionRE = regexp.MustCompile(`(?i)alpha[\s._-]*(\d+)\.(\d+)`)
+
+type updateInfo struct {
+	Tag      string
+	Label    string
+	Major    int
+	Minor    int
+	URL      string
+	AssetURL string
+}
+
+type updateRelease struct {
+	TagName    string `json:"tag_name"`
+	Name       string `json:"name"`
+	HTMLURL    string `json:"html_url"`
+	Draft      bool   `json:"draft"`
+	Prerelease bool   `json:"prerelease"`
+	Assets     []struct {
+		Name               string `json:"name"`
+		BrowserDownloadURL string `json:"browser_download_url"`
+	} `json:"assets"`
+}
+
+type updateState struct {
+	SnoozedUntil   int64  `json:"snoozed_until"`
+	SnoozedVersion string `json:"snoozed_version"`
+}
+
+var updateStateMu sync.Mutex
+
+func parseUpdateVersion(s string) (major, minor int, ok bool) {
+	m := updateVersionRE.FindStringSubmatch(s)
+	if len(m) != 3 {
+		return 0, 0, false
+	}
+	a, e1 := strconv.Atoi(m[1])
+	b, e2 := strconv.Atoi(m[2])
+	if e1 != nil || e2 != nil {
+		return 0, 0, false
+	}
+	return a, b, true
+}
+
+func currentUpdateVersion() (int, int) {
+	a, b, _ := parseUpdateVersion(appVersion)
+	return a, b
+}
+
+func versionNewer(aMajor, aMinor, bMajor, bMinor int) bool {
+	if aMajor != bMajor {
+		return aMajor > bMajor
+	}
+	return aMinor > bMinor
+}
+
+func releaseMatchesChannel(tag, channel string) bool {
+	isMain := strings.Contains(strings.ToLower(tag), "-main")
+	if channel == "main" {
+		return isMain
+	}
+	return !isMain
+}
+
+func updateStatePath() (string, error) {
+	dir := os.Getenv("FAWUSK_CONFIG_DIR")
+	if dir == "" {
+		var e error
+		dir, e = os.UserConfigDir()
+		if e != nil {
+			return "", e
+		}
+		dir = filepath.Join(dir, "Fawusk")
+	}
+	return filepath.Join(dir, "update-state.json"), nil
+}
+
+func loadUpdateState() updateState {
+	updateStateMu.Lock()
+	defer updateStateMu.Unlock()
+	return loadUpdateStateLocked()
+}
+
+func loadUpdateStateLocked() updateState {
+	var st updateState
+	p, e := updateStatePath()
+	if e != nil {
+		return st
+	}
+	f, e := os.Open(p)
+	if e != nil {
+		return st
+	}
+	defer f.Close()
+	raw, e := io.ReadAll(io.LimitReader(f, 2048))
+	if e != nil {
+		return st
+	}
+	_ = json.Unmarshal(raw, &st)
+	return st
+}
+
+func saveUpdateState(st updateState) error {
+	updateStateMu.Lock()
+	defer updateStateMu.Unlock()
+	p, e := updateStatePath()
+	if e != nil {
+		return e
+	}
+	if e = os.MkdirAll(filepath.Dir(p), 0700); e != nil {
+		return e
+	}
+	raw, e := json.Marshal(st)
+	if e != nil {
+		return e
+	}
+	tmp := p + ".tmp"
+	if e = os.WriteFile(tmp, raw, 0600); e != nil {
+		return e
+	}
+	return os.Rename(tmp, p)
+}
+
+// shouldPromptUpdate reports whether the update prompt should be shown now.
+// A deferred ("Later") version is hidden for 3 days; a newer release than the
+// deferred one prompts immediately even inside that window.
+func shouldPromptUpdate(now time.Time, info updateInfo, st updateState) bool {
+	if st.SnoozedUntil == 0 {
+		return true
+	}
+	if now.Unix() >= st.SnoozedUntil {
+		return true
+	}
+	var smaj, smin int
+	if m := updateVersionRE.FindStringSubmatch(st.SnoozedVersion); len(m) == 3 {
+		smaj, _ = strconv.Atoi(m[1])
+		smin, _ = strconv.Atoi(m[2])
+	} else if m := regexp.MustCompile(`^(\d+)\.(\d+)$`).FindStringSubmatch(st.SnoozedVersion); len(m) == 3 {
+		smaj, _ = strconv.Atoi(m[1])
+		smin, _ = strconv.Atoi(m[2])
+	} else if a, b, ok := parseUpdateVersion(st.SnoozedVersion); ok {
+		smaj, smin = a, b
+	}
+	if versionNewer(info.Major, info.Minor, smaj, smin) {
+		return true
+	}
+	if smaj == 0 && smin == 0 && st.SnoozedVersion != "" && st.SnoozedVersion != info.Tag {
+		return true
+	}
+	return false
+}
+
+func snoozeUpdate(now time.Time, info updateInfo) error {
+	return saveUpdateState(updateState{
+		SnoozedUntil:   now.Add(72 * time.Hour).Unix(),
+		SnoozedVersion: fmt.Sprintf("%d.%d", info.Major, info.Minor),
+	})
+}
+
+func fetchLatestRelease(ctx context.Context) ([]updateRelease, error) {
+	req, e := http.NewRequestWithContext(ctx, http.MethodGet, updateAPIURL, nil)
+	if e != nil {
+		return nil, e
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "Fawusk-UpdateCheck/"+strings.ReplaceAll(appVersion, " ", "-"))
+	resp, e := updateHTTPClient.Do(req)
+	if e != nil {
+		return nil, e
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("GitHub API: HTTP %d", resp.StatusCode)
+	}
+	body, e := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	if e != nil {
+		return nil, e
+	}
+	var rels []updateRelease
+	if e = json.Unmarshal(body, &rels); e != nil {
+		return nil, e
+	}
+	return rels, nil
+}
+
+// checkLatestUpdate returns the newest matching release if it is newer than
+// the running build. ok is false when already up to date.
+func checkLatestUpdate(ctx context.Context) (info updateInfo, ok bool, err error) {
+	rels, err := fetchLatestRelease(ctx)
+	if err != nil {
+		return updateInfo{}, false, err
+	}
+	curMaj, curMin := currentUpdateVersion()
+	var best updateInfo
+	for _, r := range rels {
+		if r.Draft || !releaseMatchesChannel(r.TagName, updateChannel) {
+			continue
+		}
+		maj, min, good := parseUpdateVersion(r.TagName)
+		if !good {
+			maj, min, good = parseUpdateVersion(r.Name)
+		}
+		if !good {
+			continue
+		}
+		if !versionNewer(maj, min, curMaj, curMin) {
+			continue
+		}
+		if best.Tag == "" || versionNewer(maj, min, best.Major, best.Minor) {
+			best = updateInfo{
+				Tag:   r.TagName,
+				Label: fmt.Sprintf("alpha %d.%d", maj, min),
+				Major: maj,
+				Minor: min,
+				URL:   r.HTMLURL,
+			}
+			for _, a := range r.Assets {
+				if strings.HasSuffix(strings.ToLower(a.Name), "-setup.exe") || strings.HasSuffix(strings.ToLower(a.Name), "-installer.run") {
+					best.AssetURL = a.BrowserDownloadURL
+					break
+				}
+			}
+			_ = min
+		}
+	}
+	if best.Tag == "" {
+		return updateInfo{}, false, nil
+	}
+	return best, true, nil
+}
+
+// updateCheckResponse builds the JSON payload for /api/update-check.
+func updateCheckResponse(startup bool) map[string]any {
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	info, ok, err := checkLatestUpdate(ctx)
+	res := map[string]any{"ok": true, "current": appVersion, "available": false, "prompt": false, "error": ""}
+	if err != nil {
+		res["error"] = err.Error()
+		return res
+	}
+	if ok {
+		res["available"] = true
+		res["label"] = info.Label
+		res["tag"] = info.Tag
+		res["url"] = info.URL
+		if startup {
+			res["prompt"] = shouldPromptUpdate(time.Now(), info, loadUpdateState())
+		}
+	}
+	return res
+}
+
+// apiSnoozeUpdate stores a 3-day snooze for the given version label.
+func apiSnoozeUpdate(version string) error {
+	maj, min, ok := parseUpdateVersion(version)
+	if !ok {
+		if a, e := time.Parse("0.00", version); e == nil {
+			maj, min = a.Year()*0, 0
+		}
+	}
+	_ = maj
+	_ = min
+	return snoozeUpdate(time.Now(), updateInfo{Tag: version, Major: maj, Minor: min})
+}

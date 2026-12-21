@@ -8,6 +8,19 @@
 
   var I18N = {
     ru: {
+    settingsTabGeneral: 'Основные',
+    settingsTabUpdates: 'Проверить на наличие обновлений',
+    updCurrent: 'Текущая версия: ',
+    updNote: 'Проверка обновлений выполняется при запуске. Если выбрать «Позже», напоминание появится через 3 дня или раньше, если выйдет новая версия.',
+    updCheckBtn: 'Проверить обновления',
+    updChecking: 'Проверка…',
+    updLatest: 'У вас установлена последняя версия: ',
+    updAvailable: 'Доступна новая версия: ',
+    updFailed: 'Не удалось проверить обновления: ',
+    updUpdate: 'Обновить',
+    updLater: 'Позже',
+    updTitle: 'Обновление Fawusk',
+    updPrompt: 'Хотите обновить Fawusk до {v}?',
       settings: 'Настройки', quit: 'Выход', open: 'Открыть…', go: 'Перейти', up: 'Вверх',
       report: 'Отчёт…', format: 'Формат архива', level: 'Сжатие', output: 'Сохранить архив как',
       browse: 'Обзор…', pack: 'Упаковать', dest: 'Куда распаковать (новая папка)', unpackAll: 'Распаковать всё…',
@@ -40,6 +53,19 @@
       entriesErr: 'Каталог архива прочитан с ошибкой: '
     },
     en: {
+    settingsTabGeneral: 'General',
+    settingsTabUpdates: 'Check for updates',
+    updCurrent: 'Current version: ',
+    updNote: 'Updates are checked on startup. If you choose Later, the reminder will appear in 3 days or earlier if a new version is released.',
+    updCheckBtn: 'Check now',
+    updChecking: 'Checking…',
+    updLatest: 'You have the latest version: ',
+    updAvailable: 'New version available: ',
+    updFailed: 'Failed to check for updates: ',
+    updUpdate: 'Update',
+    updLater: 'Later',
+    updTitle: 'Fawusk update',
+    updPrompt: 'Do you want to update Fawusk to {v}?',
       settings: 'Settings', quit: 'Quit', open: 'Open…', go: 'Go', up: 'Up',
       report: 'Report…', format: 'Archive format', level: 'Compression', output: 'Save archive as',
       browse: 'Browse…', pack: 'Pack', dest: 'Extract to (new folder)', unpackAll: 'Extract all…',
@@ -689,12 +715,20 @@
   /* ---------------- Settings / quit ---------------- */
   function showSettings() {
     var s = S.settings || {};
-    var body = '<div class="rowline"><label style="width:170px;color:var(--muted)">' + esc(t('language')) + '</label><select id="stLang" class="sel" style="max-width:220px"><option value="RU">RU</option><option value="EN">EN</option></select></div>' +
+    var body = '<div style="display:flex;gap:8px;margin-bottom:12px">' +
+      '<button type="button" class="btn" id="tabGen">' + esc(t('settingsTabGeneral')) + '</button>' +
+      '<button type="button" class="btn ghost" id="tabUpd">' + esc(t('settingsTabUpdates')) + '</button></div>' +
+      '<div id="paneGen">' +
+      '<div class="rowline"><label style="width:170px;color:var(--muted)">' + esc(t('language')) + '</label><select id="stLang" class="sel" style="max-width:220px"><option value="RU">Русский</option><option value="EN">English</option></select></div>' +
       '<div class="rowline"><label style="width:170px;color:var(--muted)">' + esc(t('cpu')) + '</label><select id="stCpu" class="sel" style="max-width:220px">' +
       '<option value="0">' + esc(t('auto')) + '</option><option value="1">1</option><option value="2">2</option><option value="4">4</option></select></div>' +
       '<div class="rowline"><label style="width:170px;color:var(--muted)">' + esc(t('mem')) + '</label><select id="stMem" class="sel" style="max-width:220px">' +
       '<option value="256">256 MiB</option><option value="512">512 MiB</option><option value="1024">1024 MiB</option><option value="2048">2048 MiB</option></select></div>' +
-      '<div class="note">' + esc(t('noteRes')) + '</div>';
+      '<div class="note">' + esc(t('noteRes')) + '</div></div>' +
+      '<div id="paneUpd" style="display:none"><p>' + esc(t('updCurrent')) + '<b>' + esc(S.version || '') + '</b></p>' +
+      '<p class="note">' + esc(t('updNote')) + '</p>' +
+      '<button type="button" class="btn" id="updCheckBtn">' + esc(t('updCheckBtn')) + '</button> ' +
+      '<span id="updStatus" class="note"></span></div>';
     openModal(t('settingsTitle'), body, [
       { label: t('cancel'), cls: 'ghost', act: closeModal },
       { label: t('saveS'), cls: 'primary', act: function () {
@@ -706,6 +740,29 @@
     $('stLang').value = s.language || S.lang;
     $('stCpu').value = String(s.cpu || 0);
     $('stMem').value = String(s.memory_mib || 512);
+    function selectTab(upd) {
+      $('paneGen').style.display = upd ? 'none' : '';
+      $('paneUpd').style.display = upd ? '' : 'none';
+      $('tabGen').className = upd ? 'btn ghost' : 'btn';
+      $('tabUpd').className = upd ? 'btn' : 'btn ghost';
+    }
+    $('tabGen').onclick = function () { selectTab(false); };
+    $('tabUpd').onclick = function () { selectTab(true); };
+    $('updCheckBtn').onclick = function () {
+      $('updStatus').textContent = t('updChecking');
+      api('/api/update-check', {}).then(function (j) {
+        if (j.error) { $('updStatus').textContent = t('updFailed') + j.error; return; }
+        if (!j.available) { $('updStatus').textContent = t('updLatest') + (j.current || S.version || ''); return; }
+        $('updStatus').textContent = t('updAvailable') + (j.label || '');
+        if (j.url) { var a = document.createElement('a'); a.href = j.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = t('updUpdate'); a.style.marginLeft = '10px'; $('updStatus').appendChild(a); }
+      }).catch(function (e) { $('updStatus').textContent = t('updFailed') + e.message; });
+    };
+  }
+  function showUpdatePrompt(label, url) {
+    openModal(t('updTitle'), '<p>' + esc(t('updPrompt').replace('{v}', label || '')) + '</p>', [
+      { label: t('updLater'), cls: 'ghost', act: function () { api('/api/update-snooze', { version: label || '' }).catch(function () {}); closeModal(); } },
+      { label: t('updUpdate'), cls: 'primary', act: function () { closeModal(); if (url) window.open(url, '_blank', 'noopener'); } }
+    ], false);
   }
   function quitApp() {
     openModal(t('quitTitle'), '<p>' + esc(t('quitText')) + '</p>', [
@@ -804,6 +861,7 @@
     S.version = j.version || ''; S.lang = j.language || 'RU'; S.settings = j.settings || {}; S.home = j.home || '/';
     renderAll();
     if (START_PATH) { var sp = START_PATH; START_PATH = ''; openPath(sp); }
+    api('/api/update-check?startup=1', {}).then(function (j) { if (j && j.prompt && j.available) showUpdatePrompt(j.label, j.url); }).catch(function () {});
   }).catch(function (e) {
     document.body.innerHTML = '<div style="padding:40px;font:16px Segoe UI,system-ui,sans-serif;color:#9d2a22">Fawusk: ' + esc(e.message) + '</div>';
   });

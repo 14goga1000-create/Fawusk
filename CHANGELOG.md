@@ -1,5 +1,11 @@
 # Changelog
 
+## Alpha 0.16 (new-engine)
+
+- Engine 0.5.0: optimization, stability and hardening across the engine packages (see engine/ROADMAP.md).
+- Update checker: new "Check for updates" tab in Settings; silent startup check prompts "Update Fawusk to <version>?"; "Later" snoozes for 3 days or until a newer release; manual check button in the tab.
+- Both branches share the same alpha 0.16 version numbering (new-engine = own engine, main = library-based without engine).
+
 ## Alpha 0.15 (branch `new-engine`, WIP; `main` is library-based alpha 0.15 (CustomAV v2 iteration 3))
 - **Own engine 0.4.0 with zero third-party libraries.** All external Go modules (`klauspost/compress`, `ulikunitz/xz`, `rardecode/v2`, `bodgit/sevenzip` and all indirect modules) are removed from Fawusk: `go.mod` contains only the local `require engine v0.4.0` + `replace engine => ./engine`, `go.sum` is gone, and no code or test imports a third-party module.
 - **Own compatibility codecs in `engine/`:** Zstandard RFC 8878 decoder + encoder (`engine/internal/zstd`), LZMA1/LZMA2 + BCJ/Delta + XZ reader/writer (`engine/internal/lzma`, `engine/internal/xz`), 7z reader with Copy/LZMA/LZMA2/BCJ/BCJ2/Delta/Deflate/BZip2/Zstd (`engine/internal/sevenzip`; AES detected as encrypted, PPMd/Brotli/LZ4 return explicit unsupported errors), RAR 1.5-4.x/RAR 5.x decoder (`engine/internal/rar`; stored/LZ, solid, multi-volume, links/encryption detection). All codecs have conformance fixtures, corrupt/truncated/fuzz tests and bounded memory.

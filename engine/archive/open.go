@@ -36,14 +36,14 @@ func OpenReaderAt(ra io.ReaderAt, size int64) (*Archive, error) {
 		return nil, ErrCorrupt
 	}
 	var hdr [HeaderSize]byte
-	if _, err := ra.ReadAt(hdr[:], 0); err != nil {
+	if err := readAtFull(ra, hdr[:], 0); err != nil {
 		return nil, wrapCorrupt(err)
 	}
 	if _, _, err := parseHeader(hdr[:]); err != nil {
 		return nil, err
 	}
 	var fb [FooterSize]byte
-	if _, err := ra.ReadAt(fb[:], size-int64(FooterSize)); err != nil {
+	if err := readAtFull(ra, fb[:], size-int64(FooterSize)); err != nil {
 		return nil, wrapCorrupt(err)
 	}
 	ft, err := parseFooter(fb[:])
@@ -64,7 +64,7 @@ func OpenReaderAt(ra io.ReaderAt, size int64) (*Archive, error) {
 	}
 	idx := make([]byte, int(ft.indexLength))
 	if len(idx) > 0 {
-		if _, err := ra.ReadAt(idx, int64(ft.indexOffset)); err != nil {
+		if err := readAtFull(ra, idx, int64(ft.indexOffset)); err != nil {
 			return nil, wrapCorrupt(err)
 		}
 	}

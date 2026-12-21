@@ -30,18 +30,29 @@ func (c *avCtxStream) processLine(ctx context.Context, line []byte) error {
 	if len(line) == 0 {
 		return nil
 	}
-	c.low = c.low[:0]
-	for _, b := range line {
+	if len(c.low) < len(line) {
+		if cap(c.low) >= len(line) {
+			c.low = c.low[:len(line)]
+		} else {
+			c.low = make([]byte, len(line))
+		}
+	} else {
+		c.low = c.low[:len(line)]
+	}
+	low := c.low
+	for i, b := range line {
 		if b >= 'A' && b <= 'Z' {
 			b += 'a' - 'A'
 		}
-		c.low = append(c.low, b)
+		low[i] = b
 	}
-	low := c.low
 	var mask uint64
 	pre := avRulePrefilterAC != nil
 	if pre {
-		mask = avRulePrefilterAC.scanLineMask(low, false)
+		mask = avRulePrefilterAC.scanLineMask(line, true)
+		if mask == 0 {
+			return nil
+		}
 	}
 	for ri := range avTextCmdRules {
 		if pre && len(avTextCmdRules[ri].any) > 0 && mask&(uint64(1)<<uint(ri)) == 0 {

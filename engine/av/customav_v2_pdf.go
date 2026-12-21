@@ -57,14 +57,11 @@ func avAnalyzePDFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 	if len(b) < 4 || !bytes.Contains(b[:min(len(b), 1024)], []byte("%PDF-")) {
 		return
 	}
-	low := bytes.ToLower(b)
 	p := &avPDFAnalysis{}
 	p.Objects = len(avV2PDFObjRe.FindAllIndex(b, 2048))
-	p.JavaScript = avV2PDFNamePresent(low, "/javascript") || avV2PDFNamePresent(low, "/js")
-	p.OpenAction = avV2PDFNamePresent(low, "/openaction")
-	p.Launch = avV2PDFNamePresent(low, "/launch")
-	p.XFA = avV2PDFNamePresent(low, "/xfa")
-	p.EmbeddedFiles = bytes.Count(low, []byte("/embeddedfile"))
+	if avV2PDFMarkNames(b, p) {
+		p.Signals = avV2AddSignal(p.Signals, "object_stream")
+	}
 	var strongInds []string
 	strong, embeddedPE, obf := false, false, false
 	from, totalDecoded := 0, 0
@@ -97,9 +94,9 @@ func avAnalyzePDFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 		from = de + 9
 		raw := b[ds:de]
 		dictStart := max(0, pos-512)
-		dict := low[dictStart:pos]
+		dict := b[dictStart:pos]
 		var data []byte
-		if bytes.Contains(dict, []byte("flatedecode")) {
+		if avV2ContainsFold(dict, "flatedecode") {
 			if zr, err := zlib.NewReader(bytes.NewReader(raw)); err == nil {
 				dec, _ := io.ReadAll(io.LimitReader(zr, int64(avV2MaxStageBytes)+1))
 				_ = zr.Close()
@@ -118,23 +115,7 @@ func avAnalyzePDFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 			continue
 		}
 		totalDecoded += len(data)
-		dl := bytes.ToLower(data)
-		if avV2PDFNamePresent(dl, "/javascript") || avV2PDFNamePresent(dl, "/js") {
-			p.JavaScript = true
-		}
-		if avV2PDFNamePresent(dl, "/openaction") || avV2PDFNamePresent(dl, "/aa") {
-			p.OpenAction = true
-		}
-		if avV2PDFNamePresent(dl, "/launch") {
-			p.Launch = true
-		}
-		if avV2PDFNamePresent(dl, "/xfa") {
-			p.XFA = true
-		}
-		if avV2PDFNamePresent(dl, "/embeddedfile") {
-			p.EmbeddedFiles++
-		}
-		if avV2PDFNamePresent(dl, "/objstm") {
+		if avV2PDFMarkNames(data, p) {
 			p.Signals = avV2AddSignal(p.Signals, "object_stream")
 		}
 		if a.stopCtx() {

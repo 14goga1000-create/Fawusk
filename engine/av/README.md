@@ -1,43 +1,32 @@
-# lawo/av — независимый антивирусный движок (v0.3.0)
+# engine/av — независимый антивирусный движок (v0.5.0)
 
-`lawo/av` — собственный статический антивирусный движок без сторонних библиотек и без импортов из Fawusk: только стандартная библиотека Go (и при необходимости `lawo`/`lawo/archive`). Пакет `lawo/av` не исполняет проверяемые файлы, не использует сеть/телеметрию, файловые allowlist’ы или внешние бинарные байткоды.
+`engine/av` (ранее `lawo/av`) — собственный статический антивирусный движок без сторонних библиотек и без импортов из Fawusk: только стандартная библиотека Go и `engine`/`engine/archive`. Проверяемые файлы не исполняются, сеть/телеметрия и файловые allowlist’ы не используются.
 
 ## Публичный API
 
-- `Engine = NewEngine(Options)`; `Engine.Scan(ctx, Input) (Report, error)` и `Scan(ctx, Input, Options) (Report, error)`.
-- `Input{Name string; Data []byte}` — имя важно для расширения (скрипты/Office/PDF), данные сканируются чанками (`MaxSampleBytes=16 MiB` sample + полный SHA-256; `MaxBytes`/`MaxFindings`/`SampleLimit` — bounded-лимиты, отмена через `ctx`).
-- `SignatureDB`: `BuiltinSignatureDB()` (EICAR exact), `NewSignatureDB([]Signature)`, `ParseSignatureDB(json)` — совместимый sidecar `version: 1|2`, типы `exact`/`contains`/`regex`, опциональные `severity/confidence/tags/scope`, base64/hex. Находки: `KNOWN_SIGNATURE` / `KNOWN_TEST_SIGNATURE`.
-- Модель отчёта v2: `report_version: 2`, `engine_version: "lawo-av/0.3.0"`, `ruleset_version`, `stats`, `findings` (`severity/confidence/stage/tags`), `files` с `sha256/format/state/coverage/analysis` (`entropy_bits`, `scripts`, `pe`, `elf`, `pdf`, `office`), агрегированный `coverage`.
-
+- `Engine = NewEngine(Options)`; `Engine.Scan(ctx, Input) (Report, error)`, `Engine.ScanReader(ctx, InputReader) (Report, error)`; `Scan(ctx, Input, Options)`, `ScanReader(...)`, `ScanFAWARC(ctx, path, opts)`, `ScanFAWENG(ctx, path, opts)`.
+- `Input{Name string; Data []byte}`, `InputReader{Name string; Reader io.Reader; Size int64}`; `Options{Signatures *SignatureDB; MaxBytes, SampleLimit, MaxFindings}`; отмена через `ctx`, потоковое чтение чанками по 1 МиБ, полный SHA-256, bounded sample 16 МиБ.
+- `SignatureDB`: `BuiltinSignatureDB()` (EICAR exact), `NewSignatureDB([]Signature)`, `ParseSignatureDB(json)` (sidecar `version: 1|2`, `exact`/`contains`/`regex`, base64/hex, `severity/confidence/tags/scope`); находки `KNOWN_SIGNATURE` / `KNOWN_TEST_SIGNATURE`.
+- Отчёт v2: `report_version: 2`, `engine_version: "lawo-av/0.5.0"`, `ruleset_version`, `stats`, `findings` (`severity/confidence/stage/tags`), `files` (`path/size/sha256/format/state/entry/container_format/scan_complete/verdict/complete/coverage/analysis`), агрегированный `coverage`; поля совместимы с рендером/декодером Fawusk (`archive_sha256`, `archive_size`, `container_format`, `scan_scope`, `outer_integrity_ok`, `user_override`, `report_truncated`, `verdict`, `score`, сигналы, `complete`, `scan_complete`, `checked_at`, `limitations`).
 ## Детекторы и эвристики
 
-- **Контекст/скрипты:** построчный разбор текста/скриптов с AC-префильтром и high-risk командами (`certutil -urlcache`, `powershell -enc`, `vssadmin delete shadows`, `mshta`, `bitsadmin /transfer`, `reg add ...\Run`, `CreateObject(WScript.Shell...)`, `DownloadString`, shell+URL); для скриптов — download+URL; находки `SCRIPT_CAPABILITY` (malware 45) и `HIGH_RISK_TEXT` (review 30).
-- **Stage-деобфускация (bounded, без исполнения):** PowerShell `-EncodedCommand`/base64/UTF-16LE/`FromBase64String`, JS `atob`/`eval`/`unescape`/`String.fromCharCode`/hex, VBScript `Chr`/`StrReverse`, percent-экраны; до 3 стадий, ≤2 MiB/стадия, ≤4 MiB total, 48 blobs, dedup; сильная скрытая стадия → `SCRIPT_OBFUSCATED_STAGE` (malware 55, `confidence: high`, `stage: decoded:N`, tags).
-- **PE/ELF:** PE через stdlib `debug/pe` (machine/sections/imports/энтропия секций/RWX/overlay/packer-маркеры) → review-правила `PE_RWX_SECTION` 20 и `PE_PACKED_OR_OBFUSCATED` 25; ELF (32/64, LE/BE, PT_LOAD/RWX/overlay) → `ELF_STRUCTURAL_ANOMALY` 25; метаданные в `analysis.pe/elf`.
-- **PDF:** bounded-разбор потоков (zlib ≤2 MiB/поток, ≤4 MiB decoded), ObjStm/XFA-имена, decoded/raw JS-стадии; `PDF_OBFUSCATED_JAVASCRIPT` (malware 50), `PDF_EMBEDDED_EXECUTABLE` (malware 55), signals `object_stream`/`xfa_script`.
-- **Office:** OOXML ZIP (`vbaProject.bin`, `.rels` external targets, embeddings с PE-проверкой, activeX), OLE CFB (FAT/MiniFAT/directory streams) + собственный MS-OVBA decompressor (≤8 MiB/поток, raw/compressed chunks, copy-tokens) для legacy OLE и OOXML VBA-модулей; правила `OFFICE_MACRO_AUTOEXEC` 50 (malware), `OFFICE_MACRO_EXTERNAL` 30 (review), `OFFICE_EMBEDDED_EXECUTABLE` 55 (malware); поля `analysis.office` (`kind/macros/auto_exec/external_targets/embedded_objects/activex/suspicious_calls/signals`).
+- **Контекст/скрипты:** построчный разбор текста/скриптов с AC-префильтром (fold-lowercase без копирования строки), high-risk команды (`certutil -urlcache`, `powershell -enc`, `vssadmin delete shadows`, `mshta`, `bitsadmin /transfer`, `reg add ...\Run`, `CreateObject(WScript.Shell...)`, `DownloadString`, shell+URL); находки `SCRIPT_CAPABILITY` (malware 45) и `HIGH_RISK_TEXT` (review 30).
+- **Stage-деобфускация (bounded, без исполнения):** PowerShell `-EncodedCommand`/base64/UTF-16LE/`FromBase64String`, JS `atob`/`eval`/`unescape`/`String.fromCharCode`/hex, VBScript `Chr`/`StrReverse`, percent-экраны; до 3 стадий, ≤2 МиБ/стадия, ≤4 МиБ total, 48 blobs, dedup; сильная скрытая стадия → `SCRIPT_OBFUSCATED_STAGE` (malware 55).
+- **PE/ELF:** PE через stdlib `debug/pe` (machine/sections/imports/энтропия/RWX/overlay/packer-маркеры) → `PE_RWX_SECTION` 20 и `PE_PACKED_OR_OBFUSCATED` 25; ELF32/64 (LE/BE, PT_LOAD/RWX/overlay) → `ELF_STRUCTURAL_ANOMALY` 25.
+- **PDF:** потоки (zlib ≤2 МиБ/поток, ≤4 МиБ decoded), ObjStm/XFA-имена одним проходом без lower-копии, скрытые JS-стадии; `PDF_OBFUSCATED_JAVASCRIPT` (50), `PDF_EMBEDDED_EXECUTABLE` (55), signals `object_stream`/`xfa_script`.
+- **Office:** OOXML ZIP (`vbaProject.bin`, `.rels` external targets, embeddings с PE-проверкой, activeX), OLE CFB (FAT/MiniFAT/directory streams) и собственный MS-OVBA decompressor (≤8 МиБ/поток, raw/compressed chunks, copy-tokens) для legacy OLE и OOXML VBA; `OFFICE_MACRO_AUTOEXEC` (50), `OFFICE_MACRO_EXTERNAL` (30), `OFFICE_EMBEDDED_EXECUTABLE` (55).
+- **Скоринг/вердикты:** сумма баллов malware/test/review; `clear` (`NO POSITIVE MALWARE INDICATORS`), `test` (`TEST SIGNATURE DETECTED`), `review` (`REVIEW REQUIRED`), `blocked` (`MALWARE DETECTED`); EICAR = test 100, clear = 0. Эвристики статические (не sandbox/не commercial AV), неизвестные угрозы могут обходить; глубокий анализ — по sample до 16 МиБ, потоковые SHA-256/сигнатуры/контекст — по всем байтам.
 
-## Скоринг, границы, тесты
+## Контейнеры, лимиты и устойчивость
 
-- Сумма баллов по категориям malware/test/review; состояния `clear` (`NO POSITIVE MALWARE INDICATORS`), `test` (`TEST SIGNATURE DETECTED`), `review` (`REVIEW REQUIRED`), `blocked` (`MALWARE DETECTED`); EICAR = test 100, clear = 0.
-- Глубокий анализ — по sample до 16 MiB; SHA-256/сигнатуры/контекст идут по всем байтам; `MaxBytes/MaxFindings/SampleLimit` и `ctx` — bounded; эвристики статические (не sandbox/не commercial AV), неизвестные угрозы могут обходить. Нет внешних зависимостей/импортов Fawusk/сети/allowlist’ов.
-- Тесты: `go test -count=1 ./av` (EICAR/clear, SignatureDB v2, стадийные скрипты, контекст, отмена/лимиты); бенчмарк `go test -run '^$' -bench BenchmarkScanCleanText64MiB -benchmem ./av`. Версия движка 0.1.0, отчёт v2; интеграция в Fawusk/CustomAV — отдельным адаптером позже.
+- `ScanFAWARC` читает `FAWARC01` через `engine/archive` (`Open`/`Entries`/`WriteEntryContext`) и агрегирует отчёт; `ScanFAWENG` декодирует `FAWENG01` через `engine.OpenIndexedContext` + `ReadAllContext` с ctx-отменой.
+- `ctx` проверяется между чанками и в потоковом контекстном сканере; при отмене возвращается `ctx.Err()`. `Reader` с `(0, nil)` ограничен 100 пустыми чтениями (`io.ErrNoProgress`), бесконечные/битые потоки не зависают.
+- Лимиты: `MaxBytes`, `SampleLimit`, `MaxFindings`, bounded-лимиты PDF/Office/CFB/OVBA/стадий; маленькие известные файлы не занимают 16 МиБ sample/1 МиБ буфер, большие используют `sync.Pool`.
+- Тесты: EICAR/clear, sidecar v2, стадии/контекст, PE/ELF/PDF ObjStm/XFA/Office CFB/MS-OVBA, FAWARC-скан, отмена/лимиты/битая БД, мутации валидных PDF/OLE/OOXML/PE/ELF, 36 случайных corrupt-входов, parallel/pooled-сканы, seed-fuzz `FuzzScanAVInput`; `BenchmarkScanCleanText64MiB`.
+## 0.5.0 (engine 0.5.0 / Fawusk Alpha 0.16)
 
-
-## v0.3 additions (iteration A)
-
-- Streaming input: InputReader{Name string; Reader io.Reader; Size int64}, ScanReader(ctx, InputReader, Options) and Engine.ScanReader; Scan wraps ytes.Reader over the same streaming core (1 MiB chunks, context checks, full SHA-256, bounded sample, streaming contains/regex overlap).
-- Report v2 is compatible with Fawusk JSON fields: eport_version, engine_version (0.3.0), uleset_version, stats, indings (severity/confidence/stage/tags), iles (path/size/sha256/format/state/entry/container_format/scan_complete/verdict/complete/coverage/analysis), coverage (status/bytes_total/bytes_analyzed/files_total/files_full/files_partial/files_none/skipped_types), rchive_sha256/archive_size/container_format/scan_scope/outer_integrity_ok/user_override/report_truncated, erdict/score/malware_signal_score/test_signal_score/review_signal_score. Test: TestIterAReportJSONCompatibility.
-- Context cancellation/limits checked on streaming chunks, context scanner, PDF stream loop, Office OOXML/CFB loops and at PE/ELF/PDF/Office analyzer entry; tests TestCancelAndLimits, TestIterAStreamingContainsAcrossReads, TestIterAVersionAndScanReader; benchmark BenchmarkScanCleanText64MiB.
-
-## Iteration B (0.3.0-tune)
-
-- Allocation tuning: sync.Pool for 1 MiB read buffers and 16 MiB samples; reusable lowercase line buffer in the streaming context scanner (no per-line ytes.ToLower); contains/regex streaming overlap state is disabled when no streaming signatures exist and reuses its window/carry buffers otherwise; exact normalized matching avoids copies for CRLF-free patterns.
-- Benchmark (BenchmarkScanCleanText64MiB, Go 1.27.5, setup excluded from timer): ~0.281 s/op, ~238.5 MB/s, 17.8 MB/op, 34 allocs/op (previous baseline with setup included: 0.335 s, 200.5 MB/s, 306 MB/op, 1.72M allocs; scan-only allocation reduction is >99% in alloc count and the cold per-scan footprint is bounded by sample 16 MiB + 1 MiB read buffer + small analysis state).
-- Fixture tests added: PE (debug/pe RWX/packer), ELF64 RWX/packed, PDF Flate ObjStm + JS + XFA signals, Office OOXML docm with CFB/MS-OVBA VBA module, legacy OLE CFB, direct MS-OVBA compressed/raw chunk decoding; context checks cover streaming chunks, context scanner, PDF stream loop, Office OOXML/CFB loops and analyzer entry points.
-
-## Iteration C (0.3.0-integration)
-
-- lawo/av container scanning: ScanFAWARC(ctx, path, opts) / Engine.ScanFAWARC iterates FAWARC01 file entries via lawo/archive.Open + WriteEntryContext (ctx-aware pipe) and aggregates report/coverage/findings; ScanFAWENG(ctx, path, opts) / Engine.ScanFAWENG streams FAWENG01 raw data via lawo.OpenIndexedContext + ReadAllContext. Archive context wrappers: lawo/archive.OpenReaderAtContext, (*Archive).WriteEntryContext.
-- Pool/concurrency: small known-size inputs avoid borrowing the 16 MiB sample and 1 MiB read buffer; large inputs use sync.Pool; tests TestIterCParallelAndPooledSamples, TestCorruptParsersBoundedNoPanic (deterministic corrupt PDF/OOXML/OLE/PE/ELF/script inputs with timeout), TestIterCFAWARCScan (packed archive EICAR + corrupt archive).
-- Fawusk adapter delivery: Fawusk/antivirus/7_av_v2_iter3_lawo/ adds customav_lawo_adapter.go, customav_lawo_adapter_test.go, and report metadata lawo_version in customav.go; Fawusk/go.mod gets local equire lawo v0.3.0 + eplace lawo => ../lawo (applied by integrator).
+- Версии: `PackageVersion = "0.5.0"`, `EngineVersion = "lawo-av/0.5.0"`; API/JSON-семантика отчёта не менялись.
+- Оптимизация: контекстный сканер использует AC-префильтр с fold-lowercase прямо по исходной строке и не копирует/не понижает регистр строк без кандидатов; переиспользуемые буферы; PDF-анализ больше не делает полную lower-копию 16 МиБ sample (имена PDF/ObjStm/FlateDecode распознаются одним проходом без аллокаций).
+- Бенчмарк `BenchmarkScanCleanText64MiB` (Go 1.27.5, setup вне таймера, `-benchtime=1x -benchmem`): **~0.236 s/op, ~284 MB/s, 17 831 888 B/op, 29 allocs/op** (в 0.3.0: ~0.278 s/op, 241 MB/s, 17 831 952 B/op, 32 allocs/op; baseline 0.3.0 A: 0.335 s, 200.5 MB/s, 306 MB/op, 1.72M allocs).
+- Устойчивость: исправлен бесконечный цикл на `Reader` с `(0, nil)` (`io.ErrNoProgress`); добавлены тесты мутаций валидных PDF/CFB/OOXML/PE/ELF, `FuzzScanAVInput`, отмена посреди потока, parallel/pooled сканы; `engine/archive` получил exact-short-read проверки (`readAtFull`) и тесты мутаций/усечений/ctx/симлинков.
+- Проверки: `go vet ./av ./archive`, `go test -count=1 ./av ./archive` — PASS; FP/EICAR-совместимость подтверждается Fawusk `fawusk.verify`/`fawusk.fpCheck` (EICAR 100, FP clear 0).

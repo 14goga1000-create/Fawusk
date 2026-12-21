@@ -1,0 +1,166 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"syscall"
+	"time"
+	"unsafe"
+)
+
+const wmUpdateCheck = 0x8001
+
+const (
+	updText    = 3001
+	updBtnGo   = 3002
+	updBtnLate = 3003
+)
+
+var (
+	updWindow       uintptr
+	updRegistered   bool
+	updAction       int // 1 update, 2 later
+	updInfoToShow   updateInfo
+	pendingUpdate   updateInfo
+	hasPending      bool
+	pendingUpdateMu sync.Mutex
+)
+
+func openUpdateURL(url string) {
+	if url == "" {
+		return
+	}
+	proc(shell, "ShellExecuteW").Call(mainWindow, ptr(u("open")), ptr(u(url)), 0, 0, 1)
+}
+
+func handleStartupUpdatePrompt() {
+	pendingUpdateMu.Lock()
+	info := pendingUpdate
+	ok := hasPending
+	hasPending = false
+	pendingUpdateMu.Unlock()
+	if !ok {
+		return
+	}
+	// Re-check snooze state in case the user changed it while the check ran.
+	if !shouldPromptUpdate(time.Now(), info, loadUpdateState()) {
+		return
+	}
+	switch showUpdatePrompt(info) {
+	case 1:
+		openUpdateURL(info.URL)
+	case 2:
+		_ = snoozeUpdate(time.Now(), info)
+	}
+}
+
+func startupUpdateCheck() {
+	if hasPending {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	info, ok, err := checkLatestUpdate(ctx)
+	if err != nil || !ok {
+		return
+	}
+	if !shouldPromptUpdate(time.Now(), info, loadUpdateState()) {
+		return
+	}
+	pendingUpdateMu.Lock()
+	pendingUpdate = info
+	hasPending = true
+	pendingUpdateMu.Unlock()
+	proc(user, "PostMessageW").Call(mainWindow, wmUpdateCheck, 0, 0)
+}
+
+func updControl(id int, class, caption string, style uintptr, x, y, w, h int) uintptr {
+	r, _, _ := createWindow.Call(0, ptr(u(class)), ptr(u(caption)), 0x40000000|0x10000000|style, uintptr(scaled(x)), uintptr(scaled(y)), uintptr(scaled(w)), uintptr(scaled(h)), updWindow, uintptr(id), instance, 0)
+	send.Call(r, 0x30, font, 1)
+	return r
+}
+
+func updProc(h uintptr, m uint32, w, l uintptr) uintptr {
+	switch m {
+	case 1:
+		updWindow = h
+		msg := fmt.Sprintf("%s\n\n%s", tr("Доступна новая версия Fawusk."), fmt.Sprintf(tr("Хотите обновить Fawusk до %s?"), updInfoToShow.Label))
+		updControl(updText, "STATIC", msg, 0x1, 24, 20, 392, 92)
+		updControl(updBtnGo, "BUTTON", tr("Обновить"), 0x10000|1, 208, 128, 102, 34)
+		updControl(updBtnLate, "BUTTON", tr("Позже"), 0x10000, 314, 128, 102, 34)
+		return 0
+	case 0x111:
+		switch int(w & 0xffff) {
+		case updBtnGo:
+			updAction = 1
+			proc(user, "DestroyWindow").Call(h)
+		case updBtnLate:
+			updAction = 2
+			proc(user, "DestroyWindow").Call(h)
+		}
+		return 0
+	case 0x10:
+		if updAction == 0 {
+			updAction = 2
+		}
+		proc(user, "DestroyWindow").Call(h)
+		return 0
+	}
+	r, _, _ := defWindow.Call(h, uintptr(m), w, l)
+	return r
+}
+
+// showUpdatePrompt displays the modal update question with Update/Later
+// buttons. Returns 1 for update, 2 for later.
+func showUpdatePrompt(info updateInfo) int {
+	if !updRegistered {
+		cl := wc{Size: uint32(unsafe.Sizeof(wc{})), WndProc: syscall.NewCallback(updProc), Instance: instance, Background: bg, Class: u("FawuskUpdateWindow")}
+		r, _, _ := proc(user, "RegisterClassExW").Call(uintptr(unsafe.Pointer(&cl)))
+		if r == 0 {
+			return 2
+		}
+		updRegistered = true
+	}
+	updInfoToShow = info
+	updAction = 0
+	var parent rect
+	proc(user, "GetWindowRect").Call(mainWindow, uintptr(unsafe.Pointer(&parent)))
+	w := scaled(440)
+	h := scaled(210)
+	x := parent.Left + (parent.Right-parent.Left-w)/2
+	y := parent.Top + (parent.Bottom-parent.Top-h)/2
+	hwnd, _, _ := createWindow.Call(0x1, ptr(u("FawuskUpdateWindow")), ptr(u(tr("Обновление Fawusk"))), 0x00C80000, uintptr(x), uintptr(y), uintptr(w), uintptr(h), mainWindow, 0, instance, 0)
+	if hwnd == 0 {
+		return 2
+	}
+	applyWindowChrome(hwnd)
+	enable.Call(mainWindow, 0)
+	defer func() { enable.Call(mainWindow, 1); proc(user, "SetForegroundWindow").Call(mainWindow) }()
+	proc(user, "ShowWindow").Call(hwnd, 5)
+	for {
+		valid, _, _ := proc(user, "IsWindow").Call(hwnd)
+		if valid == 0 {
+			break
+		}
+		var m msg
+		r, _, _ := proc(user, "GetMessageW").Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
+		if int32(r) <= 0 {
+			break
+		}
+		if m.Message == 0x100 && m.Wparam == 27 {
+			updAction = 2
+			proc(user, "DestroyWindow").Call(hwnd)
+			continue
+		}
+		handled, _, _ := proc(user, "IsDialogMessageW").Call(hwnd, uintptr(unsafe.Pointer(&m)))
+		if handled == 0 {
+			proc(user, "TranslateMessage").Call(uintptr(unsafe.Pointer(&m)))
+			proc(user, "DispatchMessageW").Call(uintptr(unsafe.Pointer(&m)))
+		}
+	}
+	if updAction == 1 {
+		return 1
+	}
+	return 2
+}
