@@ -1,6 +1,6 @@
 # Third-party notices
 
-The executable statically includes portions of the Go runtime and standard library. Their license follows.
+As of Fawusk Alpha 0.15 (branch `new-engine`), Fawusk and the `engine` module contain **no third-party libraries, modules or components**: the Go module graph has no external dependencies and `go.sum` is removed. The executable statically includes portions of the Go runtime and standard library (part of the Go toolchain, not a downloaded module). Their license follows. Removing even the standard library is the target for engine v1.0.
 
 ```text
 Copyright 2009 The Go Authors.

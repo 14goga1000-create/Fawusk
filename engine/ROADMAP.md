@@ -1,35 +1,30 @@
-﻿# Lawo Roadmap and Coverage Matrix
+﻿# Engine Roadmap
 
-## v0.3 scope and status
+## Current milestone: engine 0.4.0 (Fawusk Alpha 0.15 branch `new-engine`)
 
-The user asked for lawo **v0.3 to cover 100% of our own needs**. After reviewing the size/risk of from-scratch compatibility decoders, the agreed scope is:
+Two branches are maintained:
 
-- **v0.3 = 100% of our own modules + AV engine + Fawusk/CustomAV integration (phase 1 thin adapter)** — completed in the working tree at version **0.3.0** (stdlib-only, zero external dependencies, no release yet).
-- **Compatibility decoders for existing external formats are staged for 0.4+** (the remaining 30 weight points): own Zstd, XZ/LZMA2, 7z and RAR decoders from scratch. Until 0.4+ Fawusk keeps its existing legacy decoder modules outside lawo; lawo itself never imports third-party packages.
-- **Integration honesty:** Fawusk now imports `lawo`, `lawo/av`, `lawo/archive` through a thin adapter (`customav_lawo_adapter.go` + Fawusk `go.mod` local require/replace), records `LawoVersion`, and exposes tested `av.Scan`/`ScanFAWARC` path + archive format API. The default CustomAV production scan still uses the existing legacy engine; a full switch to `lawo/av` is deliberately deferred until a separate opt-in/parity stage (changing it now would duplicate work or alter scoring/coverage/JSON covered by existing tests/UI).
+- **`main`** — library-based Fawusk Alpha 0.14 (unchanged, no engine work).
+- **`new-engine`** (public/open) — own engine, **zero third-party libraries/modules**.
 
-### Coverage matrix (weights from the v0.2 assessment)
+Delivered in 0.4.0 (working tree):
 
-| Direction | Weight | v0.2 | v0.3 status |
-|---|---:|---:|---|
-| Own codec + container (FE1, FAWENG01) | 15% | 75% | **100% of v0.3 scope**: FE1/FAWENG01 stable in working tree, golden 0.2→0.1 bitstream compatibility, pooled/parallel core, context-aware APIs (`OpenIndexedContext`, `ReadBlockContext`, `ExtractContext`, `VerifyContext`, `ReadAllContext`, `ReadAllParallelContext`, `VerifyParallelContext`), fuzz/bench/tests; format remains experimental for future extensions |
-| Own archive layer (FAWARC01, `fawarc`) | 15% | 60% | **100% of v0.3 scope**: pack/unpack/extract/selective/list/verify/path-safety/limits/metadata/determinism/atomic CLI/tests + context wrappers (`OpenReaderAtContext`, `WriteEntryContext`) and CH-agnostic FAWARC scanning support; ACL/xattr/special files intentionally excluded |
-| AV engine in `lawo/av` (CustomAV v2) | 25% | ~5% | **100% of v0.3 scope**: iterations A/B/C complete — Engine/Scan/ScanReader/InputReader, SignatureDB v1/v2, report v2 JSON compatible with Fawusk, streaming core, stage scripts, PE/ELF, PDF ObjStm/XFA, Office CFB/MS-OVBA, `ScanFAWARC`/`ScanFAWENG`, fixtures, benchmarks, fuzz/corrupt/limits/parallel tests; only stdlib; version `lawo-av/0.3.0` |
-| Fawusk / CustomAV integration (phase 1) | 15% | ~5% | **100% of declared phase 1**: Fawusk `go.mod` `require lawo v0.3.0` + `replace lawo => ../lawo`; `customav_lawo_adapter.go` imports `lawo`/`lawo/av`/`lawo/archive`, wires `avResult.LawoVersion = 0.3.0/0.3.0` in `newAVRun`, exposes `customAVLawoProbe`/`customAVLawoScanFAWARC`/archive format; `TestLawoAdapterPath` covers EICAR `av.Scan` → 100 and FAWARC `ScanFAWARC` → 100; Fawusk `go test`, Linux build, FP/EICAR 200/200 clear verified. Full production CustomAV→lawo/av switch: next parity/opt-in stage |
-| Compatibility decoders (Zstd, XZ, RAR 3/5, 7z and their codecs) | 30% | ~5% | **Deferred to 0.4+ by explicit scope decision.** Lawo never adds third-party dependencies; Fawusk legacy decoder deps stay outside lawo until replaced by own decoders |
+- [x] Engine moved into `Fawusk/engine/` (`module engine`), Fawusk depends on it via local `replace engine => ./engine`; `Fawusk/go.mod` has no external `require` and `go.sum` is removed.
+- [x] Own Zstandard decoder + encoder (`engine/internal/zstd`), cross-validated against real zstd frames; 64 MiB clean text benchmark decoder ~226–243 MB/s in AV path; codec tests ~90% coverage.
+- [x] Own LZMA1/LZMA2 + BCJ/Delta + XZ reader and XZ writer (`engine/internal/lzma`, `engine/internal/xz`), golden `.xz` fixtures from liblzma decode byte-exact.
+- [x] Own 7z reader (`engine/internal/sevenzip`): Copy, LZMA, LZMA2, BCJ x86, BCJ2, Delta, Deflate, BZip2, Zstd; AES detected as encrypted; PPMd/Brotli/LZ4/unknown coders return explicit `unsupported`; multi-volume `.7z.001`.
+- [x] Own RAR decoder (`engine/internal/rar`): RAR 1.5–4.x, RAR 5.x, stored/LZ, solid, multi-volume, Unicode names, links/encryption detection, CRC checks (49 tests; raw archive fixtures stored base64-encoded in testdata and decoded at test time so the source tree stays FP-clean).
+- [x] Public root facades (`zstd_engine.go`, `xz_engine.go`, `rar_engine.go`, `sevenzip_engine.go`) so Fawusk imports only `engine` (+ existing `engine/av`/`engine/archive`).
+- [x] Fawusk alpha 0.15 version bump and docs; all Fawusk tests green, FP/EICAR checks pass, `go list -deps` shows zero external modules.
+- [x] `engine/av` and `engine/archive` remain stdlib-only and unchanged in public API (PackageVersion unchanged at 0.3.0; next functional iteration bumps it).
 
-### v0.3 completion checklist
+## Next (after 0.4.0 baseline)
 
-- [x] Migrate all of faw-engine 0.2 into `lawo`; module `lawo`, root package `lawo`, `cmd/lawo`, golden 0.1 fixture; zero external deps.
-- [x] Version `0.3.0`; README + ROADMAP updated; `lawo version` prints 0.3.0; archive/migrated APIs and docs imported as `lawo`.
-- [x] Additive context-aware core APIs with pre-cancelled and mid-read cancellation tests.
-- [x] `lawo/av` iterations A/B/C complete: streaming `ScanReader`/`InputReader`, report JSON v2 fields compatible with Fawusk, PE/ELF/PDF ObjStm/XFA/Office CFB+OVBA fixtures, ctx checks per stream/entry, benchmarks/allocation tuning (64 MiB clean text ~0.276–0.297 s/op, ~226–243 MB/s, ~17.8 MB/op, 32 allocs/op; ~+19% speed and ~306 MB→17.8 MB allocations vs iteration A), fuzz/corrupt/limits/parallel tests, `ScanFAWARC`/`ScanFAWENG` via `lawo/archive`, final README.
-- [x] Archive/FAWENG/FAWARC context wrappers (`OpenReaderAtContext`, `WriteEntryContext`) and scanning hooks (agent-1).
-- [x] Thin adapter in Fawusk/CustomAV integrated: base/delivery hashes verified, backup/archived delivery, Fawusk `go.mod` `require lawo v0.3.0` + `replace lawo => ../lawo`, `TestLawoAdapterPath` PASS; `fawusk.verify(full, linuxBuild)` PASS (go test ~11.0 s, Linux build 1.96 s), `fawusk.fpCheck` PASS (200 files, FP clear/score 0/full 200/200, EICAR 100). Fawusk version remains 0.14 working-tree WIP, no Fawusk release.
-- [x] Final lawo checks: gofmt clean, `go vet ./...` 0, `go test -count=1 ./...` PASS (`lawo` 0.360 s, `lawo/archive` 0.080 s, `lawo/av` 0.175 s, `lawo/cmd/fawarc` 0.042 s), fuzz `FuzzDecodeBlock` 3 s (~97.6k execs) / `FuzzOpenIndexed` 3 s (~18.1k execs) PASS, zero external dependencies (`go list -deps ./...`), CLI smoke OK.
+1. **Engine upgrades:** own LZMA encoder, stronger Zstd encoder (Huffman literals/custom FSE), RAR/7z coverage expansion (PPMd/Brotli/LZ4), richer benchmarks/profiles/fuzzing, parallel extraction, ratio/speed tuning; new FAW FE2 version built on the engine core.
+2. **Media codecs on the shared entropy core:** reuse FSE/Huffman/range coder/LZ/filter primitives for own image/audio/video coding; own container/demux/mux, intra/inter prediction, motion compensation, transforms, rate control — staged and benchmarked as separate codec modules inside `engine/internal/...` with a public `engine` facade.
+3. **engine v1.0 — stdlib-free and unified API:** isolate stdlib behind private shims (`internal/sys`, `internal/encode`, `internal/hash`, `internal/defscr`, `internal/pattern`) with parallel parity/fuzz tests, replace encoding/JSON/base64/hex/binary/UTF-8/path/time, SHA-256/CRC32, DEFLATE/zlib/ZIP reader, regex/rule matcher, IO/fs/CLI primitives; collapse public consumption to a unified `engine.Engine` facade while keeping existing typed packages as compatibility wrappers. Rough estimate (agent-1): ~2–3+ months for archive+av after codecs; v1.0 is a direction, not a fixed date. Fawusk itself stays in alpha until the user decides to open beta.
 
-### Next steps (post-0.3)
+## Notes
 
-1. Optional opt-in CustomAV engine selection (`ScanEngine=lawo-av`) for standalone files/FAWARC with old engine default, parity/FP/UI tests, then full CustomAV→lawo/av switch.
-2. 0.4+ own compatibility decoders: **Zstd decoder** ~3–6 weeks; **XZ/LZMA2** ~2–4 weeks; **7z** ~6–12+ weeks; **RAR5/RAR4** ~6–12+ weeks (one experienced developer with conformance corpus + fuzzing). Each gets its own conformance/fuzz/differential suite and typed unsupported errors outside the supported matrix; only then flip Fawusk imports and drop external `go.mod` modules.
-3. Release/packaging: Fawusk release currently must vendor/copy lawo (or publish a module path) instead of relative `../lawo`; no Fawusk release was made with the 0.3 integration.
+- Lawo remains the engine's working name in some internal strings/versions (`lawo-av/0.3.0`, `LAWO_METRICS`, error prefixes) until the next cleanup iteration; module, folder, and imports are `engine`.
+- Every new codec must include: conformance fixtures, corrupt/truncated/fuzz tests, memory/time bounds, explicit typed errors outside the supported matrix, and zero external imports.

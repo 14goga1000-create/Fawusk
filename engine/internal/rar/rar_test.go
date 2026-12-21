@@ -3,6 +3,7 @@ package rar
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -40,7 +41,63 @@ type readEntry struct {
 	err  error
 }
 
-func testdata(name string) string { return filepath.Join("testdata", name) }
+var testdataDir string
+
+// TestMain decodes the base64 fixture files into a temporary directory so no
+// raw RAR archives (or nested executables inside them) are stored in the
+// source tree; tests see real archive files with their original names.
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "rar-testdata-*")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	entries, err := os.ReadDir("testdata")
+	if err != nil {
+		os.RemoveAll(dir)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".b64") {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join("testdata", e.Name()))
+		if err != nil {
+			os.RemoveAll(dir)
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		clean := strings.Map(func(r rune) rune {
+			if r == '\n' || r == '\r' || r == ' ' || r == '\t' {
+				return -1
+			}
+			return r
+		}, string(raw))
+		dec, err := base64.StdEncoding.DecodeString(clean)
+		if err != nil {
+			os.RemoveAll(dir)
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		if err := os.WriteFile(filepath.Join(dir, strings.TrimSuffix(e.Name(), ".b64")), dec, 0644); err != nil {
+			os.RemoveAll(dir)
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
+	testdataDir = dir
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+func testdata(name string) string {
+	if testdataDir != "" {
+		return filepath.Join(testdataDir, name)
+	}
+	return filepath.Join("testdata", name)
+}
 
 // readAllEntries reads every entry and its content; any header error fails the
 // test, while content read errors are recorded per entry.

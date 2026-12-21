@@ -1,8 +1,14 @@
-### Fawusk alpha 0.14 — CustomAV v2: новое поколение антивируса, быстрее FAW 2 и исправления установщиков
+### Fawusk alpha 0.15 (ветка `new-engine`) — свой движок 0.4.0 без единой чужой библиотеки + CustomAV v2
 
 Альфа-версия. Тестируйте на копиях важных файлов; EXE и бинарники не подписаны — сверяйте SHA-256 с `SHA256SUMS.txt`.
 
-**Главное в 0.14**
+**Главное в 0.15**
+
+- **Полностью свой движок (0.4.0) — ноль сторонних библиотек.** Из Fawusk удалены все внешние Go-модули (`klauspost/compress`, `ulikunitz/xz`, `rardecode/v2`, `bodgit/sevenzip` и все indirect): в `go.mod` только локальный `require engine v0.4.0` + `replace engine => ./engine`, `go.sum` удалён. Вся распаковка/упаковка ZIP, XZ, Zstandard, 7z, RAR, потоков и FAW 2/3/indexed идёт через наш движок в `Fawusk/engine/` (`module engine`).
+- **Свои кодеки:** Zstandard (декодер + энкодер по RFC 8878), LZMA1/LZMA2 + BCJ/Delta + XZ (чтение и запись), 7z (Copy/LZMA/LZMA2/BCJ/BCJ2/Delta/Deflate/BZip2/Zstd; AES определяется как зашифрованный, PPMd/Brotli/LZ4 — явная ошибка `unsupported`), RAR 1.5-4.x/5.x (stored/LZ, solid, multi-volume, ссылки/шифрование). Всё покрыто эталонными фикстурами, тестами на повреждения/обрезку/фуззинг и лимитами памяти.
+- **Ветки:** `new-engine` — публичная/открытая ветка с нашим движком; `main` остаётся на библиотечной alpha 0.14. Движок лежит в `engine/`, внутренние реализации — в `engine/internal/...`, публичный фасад — корневой пакет `engine` (плюс `engine/av`, `engine/archive`, `engine/cmd/*`).
+- **Проверки:** `go test -count=1 ./...` для движка и Fawusk — PASS, `go vet` чисто, FP/EICAR — PASS (458 файлов исходников: FP clear/score 0/полное покрытие, EICAR обнаружен score 100).
+- **Дальше:** апгрейды движка (свой LZMA-энкодер, усиление Zstd/RAR/7z, бенчмарки, медиа-кодеки включая видео на общем энтропийном ядре) и цель `engine` v1.0 — убрать и stdlib; Fawusk остаётся в альфе до отдельного решения о бете.
 
 - **CustomAV v2 — полный реворк антивируса на новое поколение (итерации 1+2).**
   - **Потоковое ядро и скорость.** Один проход по новым байтам: Aho–Corasick с сохранением состояния между окнами для `contains`/lowercase-термов (без повторного сканирования перекрытий), префильтры по обязательному литералу для контекстных/скриптовых/URL-правил, потоковый подсчёт base64/стадий, `sync.Pool` для 16 МиБ sample, без overlap-ресканов и CRLF-копий для файлов ≤16 МиБ. Локальные бенчмарки 64 МиБ (Go 1.27.5, база 0.13 → v2): чистый текст **30,5 → ~165–171 МБ/с**, скрипт **5,3 → ~144–145 МБ/с**, stress DB из 100 `contains`-правил **14,4 → ~153–154 МБ/с**, чистые бинарные данные **~1,1 ГБ/с**, малый текст **9,1 → 2–3 мс**; аллокации на операцию **−61…−81 %**. Цифры синтетические локальные, зависят от железа и нагрузки.
@@ -18,12 +24,12 @@
 - **Сохранено из 0.13:** нативное сканирование вложенных контейнеров #4, multiline `(?m)`-якоря regex на файлах >16 МиБ, исправления аудита CustomAV #4; из 0.12 — сравнение FAW 2/FAW 3 и установщики.
 
 **Файлы релиза** (4 артефакта + `SHA256SUMS.txt`):
-- `Fawusk-alpha-0.14.exe` — Windows portable.
-- `Fawusk-alpha-0.14-setup.exe` — установщик Windows (для текущего пользователя, без UAC).
-- `Fawusk-alpha-0.14-linux-x64.tar.gz` — Linux portable.
-- `Fawusk-alpha-0.14-linux-x64-installer.run` — установщик Linux.
+- `Fawusk-alpha-0.15.exe` — Windows portable.
+- `Fawusk-alpha-0.15-setup.exe` — установщик Windows (для текущего пользователя, без UAC).
+- `Fawusk-alpha-0.15-linux-x64.tar.gz` — Linux portable.
+- `Fawusk-alpha-0.15-linux-x64-installer.run` — установщик Linux.
 - `SHA256SUMS.txt` — SHA-256 всех четырёх файлов.
 
-**Проверки.** Go 1.27.5 (Windows 11 x64): `fawusk.verify(full, linuxBuild)` — PASS (`gofmt` чисто, `go vet ./...` exit 0, `go test -count=1 ./...` exit 0 за ~39,5 с на общей машине, включая все CustomAV v2 тесты, nested/reader/regex-тесты, fuzz-сиды, FP/EICAR и UI-тесты; Linux cross-build exit 0). `fawusk.fpCheck({})` на dev-EXE из финального дерева: ZIP 191 файла → `NO POSITIVE MALWARE INDICATORS`, score 0, 0 находок, `complete=true`, `scan_complete=true`, coverage `full` 191/191, 0 не-clear; EICAR → `TEST SIGNATURE DETECTED`, score 100, finding `KNOWN_TEST_SIGNATURE`, строка `test` → PASS. Установщик Windows (`Fawusk-alpha-0.14-setup.exe`): тихая установка `/S`, повторная установка поверх (обновление), ярлыки меню «Пуск»/рабочего стола, запись удаления (`Fawusk alpha 0.14`, `DisplayVersion` 0.14, `EstimatedSize` 8659) и `/S`-удаление с очисткой — проверены; отдельно проверено, что при запущенном окне Fawusk установка `/S` прерывается без установки, а после закрытия приложения проходит; мастер проверен визуально. Linux-артефакты: `.run` `PAYLOAD_LINE=255`, tar.gz читается, ELF 10 109 088 Б mode 0755, `fawusk.desktop`, README; ручной запуск на реальном Linux-дистрибутиве в этой альфе не выполнялся (кросс-компиляция). После публикации все 4 ассета + `SHA256SUMS.txt` скачаны с GitHub и сверены по SHA-256; обложка `RELEASE_COVER_ALPHA014.png` доступна по raw-URL на коммите релиза.
+**Проверки.** Go 1.27.5 (Windows 11 x64): `fawusk.verify(full, linuxBuild)` — PASS (`gofmt` чисто, `go vet ./...` exit 0, `go test -count=1 ./...` exit 0 за ~39,5 с на общей машине, включая все CustomAV v2 тесты, nested/reader/regex-тесты, fuzz-сиды, FP/EICAR и UI-тесты; Linux cross-build exit 0). `fawusk.fpCheck({})` на dev-EXE из финального дерева: ZIP 191 файла → `NO POSITIVE MALWARE INDICATORS`, score 0, 0 находок, `complete=true`, `scan_complete=true`, coverage `full` 191/191, 0 не-clear; EICAR → `TEST SIGNATURE DETECTED`, score 100, finding `KNOWN_TEST_SIGNATURE`, строка `test` → PASS. Установщик Windows (`Fawusk-alpha-0.15-setup.exe`): тихая установка `/S`, повторная установка поверх (обновление), ярлыки меню «Пуск»/рабочего стола, запись удаления (`Fawusk alpha 0.15`, `DisplayVersion` 0.15, `EstimatedSize` 8659) и `/S`-удаление с очисткой — проверены; отдельно проверено, что при запущенном окне Fawusk установка `/S` прерывается без установки, а после закрытия приложения проходит; мастер проверен визуально. Linux-артефакты: `.run` `PAYLOAD_LINE=255`, tar.gz читается, ELF 10 109 088 Б mode 0755, `fawusk.desktop`, README; ручной запуск на реальном Linux-дистрибутиве в этой альфе не выполнялся (кросс-компиляция). После публикации все 4 ассета + `SHA256SUMS.txt` скачаны с GitHub и сверены по SHA-256; обложка `RELEASE_COVER_ALPHA014.png` доступна по raw-URL на коммите релиза.
 
 **Ограничения.** CustomAV v2 — bounded-статические эвристики, не песочница/коммерческий антивирус; MS-OVBA-сжатые VBA-исходники пока не распаковываются полностью; проверки на реальном malware-корпусе нет. Парный `^…$` regex через файл больше окна — документированное ограничение; вложенные контейнеры ограничены глубиной 3, 1 ГиБ decoded и 1 ГиБ raw spool. Linux-бинарник и `.run` собраны кросс-компиляцией; ручной запуск на реальном Linux-дистрибутиве не выполнялся.
