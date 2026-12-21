@@ -1,4 +1,4 @@
-# CustomAV 0.5 integration — Fawusk alpha 0.14
+# CustomAV 0.5 integration — Fawusk alpha 0.15
 
 The mandatory user-supplied instruction was read before implementation. This is a **native adapted port of CustomAV 0.5**, not a commercial antivirus, sandbox, neural classifier or an interchangeable second detector. Original reference code and instruction are retained in reference/customav_faw_edition/ and its provenance/ instruction. The Python runtime and its external extraction utilities are not executed by Fawusk.
 
@@ -75,7 +75,7 @@ Opening scans before enabling operations. With the GUI skip checkbox unchecked, 
 ## Report and standalone mode
 The same pipeline can run without opening the GUI:
 ```
-Fawusk-alpha-0.14.exe --scan-customav archive.faw --report new-report.json
+Fawusk-alpha-0.15.exe --scan-customav archive.faw --report new-report.json
 ```
 When invoking it from a program, use an argument array with no shell, wait for process completion, and inspect both exit code and JSON. Code 0 = completed clear/review (read the verdict); 2 = blocking malware/test signal; 3 = incomplete/error; 64 = invalid arguments. Report filenames are not overwritten. Missing report is a failure, never clear. Existing encrypted/unsafe archives are not made readable by this mode.
 
@@ -128,3 +128,10 @@ Iteration 2 is additive to iteration 1 and keeps the same report v2 fields, cove
 - **Sidecar signature DB v2 metadata (backward compatible).** customav_signatures.json accepts ersion: 2 as well as 1; signatures may add optional severity, confidence, 	ags (<=16, each <=64 bytes) and scope (ny/empty, 	op/	op_level, 
 ested/member; invalid scope is rejected at load). They populate the optional finding fields without changing v1 rule semantics; scope limits KNOWN_SIGNATURE/KNOWN_TEST_SIGNATURE findings to top-level files or nested members. Existing v1 DBs and the built-in EICAR DB are unchanged.
 - **Differential/fuzz tests.** TestV2DifferentialStreamVsFull forces the streaming matcher on small text/script/embedded-PE fixtures via a test-only threshold and requires identical verdict, score, findings, coverage and per-file states versus the single-window path. TestV2ParsersDeterministicNoPanic runs 48 deterministic random inputs across PDF/OOXML/OLE/PE/ELF/script names with magic prefixes and requires well-formed v2 reports. TestV2PDFParsers, TestV2OfficeParsers, TestV2SidecarMetadataAndScope cover the new detectors and metadata. Bounds remain sample-based (first 16 MiB) for deep v2 analysis; streaming byte rules/coverage still inspect all bytes.
+## CustomAV v2 - iteration 3 (MS-OVBA/CFB, PDF object streams/XFA)
+Iteration 3 is additive to iterations 1-2 on the 0.15 schema; no new JSON fields/renames, no new 	r() strings, no external libraries.
+
+- **MS-OVBA decompression (customav_v2_msovba.go).** Bounded decompressor (<=8 MiB per stream) validates the 0x01 container signature, 2-byte chunk headers (0x3000 signature, size bounds, raw/compressed flag), token flag bytes, literal bytes and 2-byte copy tokens (offset 1..4096 within current chunk, length 3..18, overlapping copies). Truncated/corrupt/oversized streams fail safely; no partial output is trusted.
+- **CFB/OLE reader (customav_v2_cfb.go, customav_v2_cfb_scan.go).** Parses CFB headers (512/4096 sectors, byte order), DIFAT/FAT and MiniFAT chains, directory entries and stream data (regular FAT and mini stream; bounded 128 streams, <=8 MiB/stream, <=16 MiB decoded total). vV2CFBScanMacros iterates stream entries, decompresses 0x01 MS-OVBA containers (or scans printable non-compressed streams) and runs the existing Office auto-exec/suspicious-API heuristics on decoded VBA source. It is used for legacy OLE documents and for OOXML baProject.bin entries, in addition to the existing raw/UTF-16LE scan fallback; plaintext fixtures remain compatible. Still bounded: CFB directory tree paths are not reconstructed (all stream entries are inspected), and CFB/OVBA decompression is limited to the 16 MiB sample.
+- **PDF object streams/XFA (customav_v2_pdf.go).** Decoded/raw streams (including FlateDecode ObjStm object streams) now propagate PDF names /JavaScript//JS, /OpenAction//AA, /Launch, /EmbeddedFile, /XFA into nalysis.pdf; an ObjStm marker adds signal object_stream; an XFA stream with strong hidden-stage/command indicators adds signal xfa_script (alongside the existing PDF_OBFUSCATED_JAVASCRIPT/PDF_EMBEDDED_EXECUTABLE findings and bounds: <=64 streams, <=2 MiB/stream, <=4 MiB decoded). Raw/decoded scripts and nested base64 stages remain analyzed by the bounded stage decoders.
+- **Tests:** TestV2Iter3OVBADecompress (compressed/raw chunks, malformed/truncated streams), TestV2Iter3CFBAndOVBAMacros (synthetic CFB/OLE and docm ZIP with compressed-container VBA module -> OFFICE_MACRO_AUTOEXEC, OLE/OOXML analysis), TestV2Iter3PDFObjStmXFA (compressed ObjStm + JS + XFA stream -> object_stream/xfa_script signals, hidden JS finding). Existing iter1/2, UI-compat, differential, deterministic no-panic, nested/FP/EICAR tests stay green.

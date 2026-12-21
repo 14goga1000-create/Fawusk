@@ -92,6 +92,10 @@ func avAnalyzeOfficeV2(a *avRun, name string, b []byte, ext string, an *avFileAn
 	case len(b) >= 8 && bytes.Equal(b[:8], []byte{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1}):
 		p.Kind = "ole"
 		auto, calls := avV2OfficeScanMacro(b)
+		if ca, cc := avV2CFBScanMacros(b); ca || len(cc) > 0 {
+			auto = auto || ca
+			calls = append(calls, cc...)
+		}
 		p.AutoExec = auto
 		p.SuspiciousCalls = avUniqueStrings(append(p.SuspiciousCalls, calls...))
 		p.ActiveX = avV2FoldContains(b, "activex")

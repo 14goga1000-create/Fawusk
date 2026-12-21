@@ -115,6 +115,25 @@ func avAnalyzePDFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 			continue
 		}
 		totalDecoded += len(data)
+		dl := bytes.ToLower(data)
+		if avV2PDFNamePresent(dl, "/javascript") || avV2PDFNamePresent(dl, "/js") {
+			p.JavaScript = true
+		}
+		if avV2PDFNamePresent(dl, "/openaction") || avV2PDFNamePresent(dl, "/aa") {
+			p.OpenAction = true
+		}
+		if avV2PDFNamePresent(dl, "/launch") {
+			p.Launch = true
+		}
+		if avV2PDFNamePresent(dl, "/xfa") {
+			p.XFA = true
+		}
+		if avV2PDFNamePresent(dl, "/embeddedfile") {
+			p.EmbeddedFiles++
+		}
+		if avV2PDFNamePresent(dl, "/objstm") {
+			p.Signals = avV2AddSignal(p.Signals, "object_stream")
+		}
 		js, inds, s, pe := avV2PDFScanStream(data)
 		if js {
 			p.JavaScript = true
@@ -147,6 +166,9 @@ func avAnalyzePDFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 	}
 	if p.DecodedStream > 0 {
 		p.Signals = avV2AddSignal(p.Signals, "decoded_stream")
+	}
+	if p.XFA && strong {
+		p.Signals = avV2AddSignal(p.Signals, "xfa_script")
 	}
 	if strong {
 		p.ObfuscatedJS = true
