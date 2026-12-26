@@ -34,6 +34,10 @@ type avAC struct {
 	denseFold []int32
 	outMask   []uint64
 	fullMask  uint64
+	pairOK    bool
+	pairBits  []uint64
+	pairHeads []uint16
+	pairEnts  []avPairEnt
 }
 
 func avBuildAC(patterns [][]byte, ids []int32) *avAC {
@@ -82,6 +86,7 @@ func avBuildAC(patterns [][]byte, ids []int32) *avAC {
 	}
 	m.buildFail()
 	m.buildDense()
+	m.buildPair(patterns, ids)
 	return m
 }
 
@@ -312,6 +317,9 @@ func (m *avAC) feedFlags(state *int32, data []byte, flags []bool) {
 func (m *avAC) scanLineMask(data []byte, fold bool) uint64 {
 	if m == nil || len(data) == 0 {
 		return 0
+	}
+	if fold && m.pairOK {
+		return m.scanPairMask(data)
 	}
 	if m.dense != nil {
 		table := m.dense

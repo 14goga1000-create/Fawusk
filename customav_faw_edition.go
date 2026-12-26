@@ -27,10 +27,21 @@ func (r *FawReader) Entries(ctx context.Context) ([]fawsecurity.Entry, error) {
 				hashes[a.Name] = hex.EncodeToString(a.Hash[:])
 			}
 		}
+	} else if v, _ := archiveVersion(r.Path); v == 4 {
+		cat, e := readFAW4Catalogue(ctx, r.Path)
+		if e != nil {
+			return nil, e
+		}
+		for _, a := range cat.Entries {
+			if !a.Directory && !a.Symlink {
+				hashes[a.Name] = hex.EncodeToString(a.Hash[:])
+			}
+		}
 	}
+	encrypted := archiveNeedsPassword(r.Path)
 	for _, entry := range entries {
 		a := entry
-		item := fawsecurity.Entry{Path: a.Name, Size: int64(a.Size), Directory: a.Directory, Encrypted: false, SHA256: hashes[a.Name]}
+		item := fawsecurity.Entry{Path: a.Name, Size: int64(a.Size), Directory: a.Directory, Encrypted: encrypted, SHA256: hashes[a.Name]}
 		if !a.Directory {
 			item.Open = func(ctx context.Context) (io.ReadCloser, error) { return r.OpenEntry(ctx, a.Name) }
 		}

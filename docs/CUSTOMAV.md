@@ -1,4 +1,12 @@
-# CustomAV 1.0 (v3) integration - Fawusk alpha 0.17
+# CustomAV v4 integration - Fawusk alpha 0.18
+
+## CustomAV v4 (engine 1.0.1 / Fawusk alpha 0.18)
+
+Additive on top of v3; report format remains `report_version: 2`:
+- New PE detectors: `PE_RESOURCE_HIGH_ENTROPY` (20), `PE_TLS_DIRECTORY` (15, TLS callbacks), `PE_CERTIFICATE_TABLE_INVALID` (20), `PE_SECTION_OUT_OF_BOUNDS` (15), `PE_VIRTUAL_ONLY_EXEC_SECTION` (15); new ELF detector: `ELF_EXEC_STACK` (15).
+- Additive PE fields in `analysis.v3`: resource entropy, TLS directory, signed flag, .NET flag, anomalies; own `pefmt` parser extended with data directories (8-byte entries).
+- Performance: 2-byte pair prefilter for the context Aho-Corasick (`scanLineMask`) with case-fold, bitset/linked entries and dense-DFA fallback for case-sensitive rules: ScanCleanText64MiB ~519 MB/s (was ~383), StreamCleanText64MiB ~519 MB/s, 21 allocs/op.
+- Clean FP score 0, EICAR 100, fuzz/limits/cancel/stream parity tests green.
 
 ## CustomAV v3 (engine 1.0.0 / Fawusk alpha 0.17)
 
@@ -83,7 +91,7 @@ Opening scans before enabling operations. With the GUI skip checkbox unchecked, 
 ## Report and standalone mode
 The same pipeline can run without opening the GUI:
 ```
-Fawusk-alpha-0.17.exe --scan-customav archive.faw --report new-report.json
+Fawusk-alpha-0.18.exe --scan-customav archive.faw --report new-report.json
 ```
 When invoking it from a program, use an argument array with no shell, wait for process completion, and inspect both exit code and JSON. Code 0 = completed clear/review (read the verdict); 2 = blocking malware/test signal; 3 = incomplete/error; 64 = invalid arguments. Report filenames are not overwritten. Missing report is a failure, never clear. Existing encrypted/unsafe archives are not made readable by this mode.
 

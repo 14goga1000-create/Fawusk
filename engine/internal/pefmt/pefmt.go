@@ -36,6 +36,11 @@ type Section struct {
 	Characteristics uint32
 }
 
+type DataDir struct {
+	RVA  uint32
+	Size uint32
+}
+
 type File struct {
 	Machine        uint16
 	Sections       []*Section
@@ -43,6 +48,7 @@ type File struct {
 	is64           bool
 	importRVA      uint32
 	importSize     uint32
+	DataDirs       []DataDir
 	r              ReaderAt
 }
 
@@ -126,11 +132,26 @@ func NewFile(r ReaderAt) (*File, error) {
 	if is64 {
 		dirOff = 112
 	}
-	if sizeOpt >= dirOff+16 {
-		dd := make([]byte, 16)
-		if readExact(r, optOff+int64(dirOff), dd) {
-			f.importRVA = encode.Uint32LE(dd[8:])
-			f.importSize = encode.Uint32LE(dd[12:])
+	count := encode.Uint32LE(opt[dirOff-4:])
+	if count > 16 {
+		count = 16
+	}
+	if count == 0 && sizeOpt >= dirOff+16 {
+		count = 16
+	}
+	dd := make([]byte, 16)
+	for i := 0; i < int(count); i++ {
+		if int(sizeOpt) < dirOff+(i+1)*8 {
+			break
+		}
+		if !readExact(r, optOff+int64(dirOff+i*8), dd[:8]) {
+			break
+		}
+		e := DataDir{RVA: encode.Uint32LE(dd[0:]), Size: encode.Uint32LE(dd[4:])}
+		f.DataDirs = append(f.DataDirs, e)
+		if i == 1 {
+			f.importRVA = e.RVA
+			f.importSize = e.Size
 		}
 	}
 	secOff := optOff + int64(sizeOpt)

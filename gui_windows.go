@@ -261,10 +261,10 @@ func layout() {
 }
 func chooseFormat() string {
 	r, _, _ := send.Call(controls[idFormat], 0x147, 0, 0)
-	if r > 3 {
-		return "faw3"
+	if r > 6 {
+		return "faw4"
 	}
-	return []string{"faw3", "faw2", "faw1", "zip"}[r]
+	return []string{"faw4", "faw4-zstd", "faw4-lzma2", "faw3", "faw2", "faw1", "zip"}[r]
 }
 func outputExt() string {
 	if chooseFormat() == "zip" {
@@ -399,12 +399,23 @@ func openPath(p string) {
 		return
 	}
 	if version != 0 {
+		archivePass := ""
+		if archiveNeedsPassword(absolute) {
+			pw, ok := askArchivePassword()
+			if !ok {
+				return
+			}
+			archivePass = pw
+		}
 		currentKind = "archive"
 		avPhase = tr("Проверка архива CustomAV…")
 		refresh()
 		taskKind = "scan"
 		ctx, cancel := context.WithCancel(context.Background())
 		ctx = startUIWork(ctx, "prepare")
+		if archivePass != "" {
+			ctx = withFAW4Options(ctx, faw4Options{Password: archivePass})
+		}
 		cancelWork = cancel
 		setBusy(true)
 		status(tr("Чтение и проверка архива…"))
@@ -524,6 +535,7 @@ func doPack() {
 		return
 	}
 	format, ext := chooseFormat(), outputExt()
+	baseFormat, codecSel := faw4FormatToken(format)
 	p := fileDialog(true, false, tr("Архив ")+strings.ToUpper(ext)+"|*."+ext+"||", tr("Создать архив"), defaultOutputFor(inputs), ext)
 	if len(p) == 0 {
 		return
@@ -532,6 +544,14 @@ func doPack() {
 	if e != nil {
 		message(tr("Путь"), e.Error(), 0x10)
 		return
+	}
+	var f4 faw4Options
+	if baseFormat == "faw4" {
+		pw, rec, vol, ok := faw4OptionsDialog()
+		if !ok {
+			return
+		}
+		f4 = faw4Options{Codec: codecSel, RecoveryPercent: rec, VolumeSize: int64(vol) << 20, Password: pw}
 	}
 	n, _, _ := send.Call(controls[idLevel], 0x147, 0, 0)
 	level := []int{1, 6, 9}[min(n, 2)]
@@ -543,7 +563,10 @@ func doPack() {
 	status(tr("Подготовка сводки упаковки…"))
 	selectedInput := len(selected) > 0 && currentKind == "dir"
 	go func() {
-		r, e := preparePackReview(ctx, inputs, out, format, level, selectedInput)
+		r, e := preparePackReview(ctx, inputs, out, baseFormat, level, selectedInput)
+		if e == nil && r != nil {
+			r.F4 = f4
+		}
 		mu.Lock()
 		statusUpdates = append(statusUpdates, uiUpdate{done: true, err: e, packPrepared: r})
 		mu.Unlock()
@@ -561,6 +584,9 @@ func launchReviewedPack(r *packReview) {
 	taskKind = "pack"
 	setBusy(true)
 	ctx = startUIWork(ctx, "prepare")
+	if r.Format == "faw4" {
+		ctx = withFAW4Options(ctx, r.F4)
+	}
 	send.Call(controls[idProgress], 0x402, 0, 0)
 	status(tr("Подготовка…"))
 	go func() {
@@ -610,11 +636,22 @@ func doUnpackChoice(onlySelected bool) {
 	}
 	input := currentPath
 	consent := currentConsent
+	var unpackPass string
+	if archiveNeedsPassword(input) {
+		pw, ok := askArchivePassword()
+		if !ok {
+			return
+		}
+		unpackPass = pw
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancelWork = cancel
 	taskKind = "unpack"
 	setBusy(true)
 	ctx = startUIWork(ctx, "prepare")
+	if unpackPass != "" {
+		ctx = withFAW4Options(ctx, faw4Options{Password: unpackPass})
+	}
 	status(tr("Распаковка…"))
 	go func() {
 		var r avResult
@@ -695,7 +732,7 @@ func popup(id int, opening bool) {
 	case 1014:
 		showSettings()
 	case 1009:
-		message("Fawusk "+appVersion, "Fawusk "+appVersion+tr("\n\nОдин путь на окно.\nFAW 3: индексированные solid-группы, SHA-256.\nFAW 2: отдельное сжатие файлов.\nЧтение: FAW 1/2/3, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ, ZST.\n\nПроект развивается как конкурент WinRAR и 7-Zip.\nЭто альфа, превосходство пока не доказано.\nСоздание: FAW и ZIP. RAR, 7z, ISO и TAR читаются нативно, без WinRAR и 7-Zip.\nШифрование архивов не реализовано."), 0x40)
+		message("Fawusk "+appVersion, "Fawusk "+appVersion+tr("\n\nОдин путь на окно.\nFAW 3: индексированные solid-группы, SHA-256.\nFAW 2: отдельное сжатие файлов.\nЧтение: FAW 1/2/3, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ, ZST.\n\nПроект развивается как конкурент WinRAR и 7-Zip.\nЭто альфа, превосходство пока не доказано.\nСоздание: FAW и ZIP. RAR, 7z, ISO и TAR читаются нативно, без WinRAR и 7-Zip.\nFAW 4: выбор кодека (Zstd — скорость, LZMA2 — максимум), шифрование паролем AES-256-GCM, восстановление 1–5% и тома."), 0x40)
 	}
 }
 func pathProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
@@ -766,6 +803,9 @@ func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 		send.Call(controls[idFormatLabel], 0x30, smallFont, 1)
 		send.Call(controls[idLevelLabel], 0x30, smallFont, 1)
 		control(idFormat, "COMBOBOX", "", 0x3|0x10000|0x00200000)
+		for _, s := range []string{"FAW 4 · Авто (макс.)", "FAW 4 · Zstd (быстро)", "FAW 4 · LZMA2 (максимум)"} {
+			send.Call(controls[idFormat], 0x143, 0, ptr(u(s)))
+		}
 		for _, s := range []string{tr("FAW 3 · рекомендуемый"), tr("FAW 2 · классический"), tr("FAW 1 · совместимость"), tr("ZIP · совместимый")} {
 			send.Call(controls[idFormat], 0x143, 0, ptr(u(s)))
 		}

@@ -81,3 +81,8 @@ Delivered in 0.4.0 (working tree):
 - Fawusk Alpha 0.17 mega update shipped from `new-engine`: Engine 1.0.0 (own codecs, zero direct stdlib imports in production `av/archive/fawarc/facade`, root `engine.Engine` facade, FAWENG core in `internal/faweng`), CustomAV v3 (~372-378 MB/s clean 64 MiB, EICAR 100, FP score 0), Windows/Linux UI polish.
 - Verification: `go vet ./...` 0, `go test -count=1 ./...` PASS, `GOOS=linux go build ./...` OK; Fawusk `fawusk.verify(full, linuxBuild)` PASS; `fawusk.fpCheck` on `dist/Fawusk-alpha-0.17.exe`: 696/696 non-clean 0, score 0, EICAR 100.
 - Follow-up: E2 real zero-stdlib backends for boundary seams (`iox/contextx/timex/sys/fmtx/clix`) with public ABI aliases preserved.
+
+## Alpha 0.18 / Engine 1.0.1 (working tree)
+- AV context prefilter pair fast path (~519 MB/s Scan/Stream); CustomAV v4 PE detectors: PE_RESOURCE_HIGH_ENTROPY, PE_TLS_DIRECTORY, PE_CERTIFICATE_TABLE_INVALID, PE_SECTION_OUT_OF_BOUNDS, PE_VIRTUAL_ONLY_EXEC_SECTION; ELF_EXEC_STACK; additive report v2.
+- Real LZMA2 encoder (internal/lzma enc_*.go) + XZ writer compressed LZMA2 chunks (64 KiB dict prop 0x08, uncompressed fallback). Benchmarks: LZMA2 encode 301 MB/s / decode 651 MB/s; XZ encode 184 MB/s / decode 300 MB/s.
+- pefmt exposes DataDirs (8-byte entries, count clamped 16). EICAR 100, clean FP score 0, full engine vet/test/linux build PASS.

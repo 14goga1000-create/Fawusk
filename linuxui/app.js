@@ -125,6 +125,21 @@
     sel: new Set(), sort: { col: 'name', desc: false }, busy: false, outTouched: false, fmtTouched: false
   };
 
+  Object.assign(I18N.ru, {
+    fmtFaw4: 'FAW 4 · авто (лучший из Zstd/LZMA2)', fmtFaw4Zstd: 'FAW 4 · Zstd (быстро)', fmtFaw4Lzma: 'FAW 4 · LZMA2 (максимум)',
+    password: 'Пароль', passSetPh: 'пусто — без шифрования', passOptPh: 'если архив зашифрован',
+    recovery: 'Восстановление', recOff: 'без RR', volume: 'Том, МБ',
+    passNeeded: 'Архив зашифрован: введите пароль', wrongPass: 'Неверный пароль или архив повреждён',
+    f4Enc: 'шифрование AES-256-GCM', f4Rec: 'восстановление', f4Vol: 'том'
+  });
+  Object.assign(I18N.en, {
+    fmtFaw4: 'FAW 4 · auto (best of Zstd/LZMA2)', fmtFaw4Zstd: 'FAW 4 · Zstd (fast)', fmtFaw4Lzma: 'FAW 4 · LZMA2 (maximum)',
+    password: 'Password', passSetPh: 'empty — no encryption', passOptPh: 'if the archive is encrypted',
+    recovery: 'Recovery', recOff: 'no RR', volume: 'Volume, MB',
+    passNeeded: 'Archive is encrypted: enter password', wrongPass: 'Wrong password or corrupted archive',
+    f4Enc: 'AES-256-GCM encryption', f4Rec: 'recovery', f4Vol: 'volume'
+  });
+
   function t(k, vars) {
     var d = I18N[String(S.lang || 'RU').toLowerCase()] || I18N.ru;
     var s = (d[k] !== undefined ? d[k] : (I18N.ru[k] !== undefined ? I18N.ru[k] : k));
@@ -140,7 +155,7 @@
     if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
     return fetch(path, opt).then(function (r) {
       return r.json().catch(function () { return { ok: false, error: r.statusText }; }).then(function (j) {
-        if (!r.ok) { throw new Error(j && j.error ? j.error : r.statusText); }
+        if (!r.ok) { var er = new Error(j && j.error ? j.error : r.statusText); er.code = (j && j.code) || ''; throw er; }
         return j;
       });
     });
@@ -503,16 +518,25 @@
     clearListAlert();
     renderAll();
   }
-  function openPath(path) {
+  function openPath(path, password) {
     if (!path || !path.trim()) { toast(t('errEmpty'), 'err'); return; }
     busy(true, t('reading'));
-    api('/api/open', { path: path.trim() }).then(function (j) { busy(false); applyOpen(j); })
-      .catch(function (e) {
-        busy(false);
-        var msg = t('errOpen') + ': ' + e.message;
-        showListAlert(msg);
-        toast(msg, 'err');
-      });
+    api('/api/open', { path: path.trim(), password: password || '' }).then(function (j) {
+      busy(false);
+      if (j.kind === 'archive' && !password && j.entries_code === 'password_required') {
+        closeModal();
+        var pw = window.prompt(t('passNeeded'));
+        if (pw !== null) { openPath(path, pw); return; }
+      } else if (j.kind === 'archive' && password && j.entries_code === 'wrong_password') {
+        toast(t('wrongPass'), 'err');
+      }
+      applyOpen(j);
+    }).catch(function (e) {
+      busy(false);
+      var msg = t('errOpen') + ': ' + e.message;
+      showListAlert(msg);
+      toast(msg, 'err');
+    });
   }
 
   function goUp() {
@@ -830,17 +854,30 @@
     var cnt = S.kind === 'dir' ? S.sel.size : 0;
     var src = cnt > 0 ? t('sourceSel', { n: cnt }) : (t('sourceCur') + ': ' + S.path);
     var lvlLabel = { 1: t('lvlFast'), 6: t('lvlGood'), 9: t('lvlMax') }[level];
+    var f4 = (format.indexOf('faw4') === 0) ? {
+      password: $('packPassword').value,
+      recovery: parseInt($('packRecovery').value, 10) || 0,
+      volume_mb: parseInt($('packVolume').value, 10) || 0
+    } : null;
+    var extra = '';
+    if (f4) {
+      var codecLabel = format === 'faw4-zstd' ? 'Zstd' : (format === 'faw4-lzma2' ? 'LZMA2' : t('fmtFaw4'));
+      extra = '<div class="rep-stat"><div class="k">' + esc(t('formatW')) + '</div><div class="v">' + esc(codecLabel) + '</div></div>' +
+        '<div class="rep-stat"><div class="k">' + esc(t('password')) + '</div><div class="v">' + (f4.password ? esc(t('f4Enc')) : '—') + '</div></div>' +
+        '<div class="rep-stat"><div class="k">' + esc(t('recovery')) + '</div><div class="v">' + (f4.recovery > 0 ? f4.recovery + '% ' + esc(t('f4Rec')) : '—') + '</div></div>' +
+        '<div class="rep-stat"><div class="k">' + esc(t('volume')) + '</div><div class="v">' + (f4.volume_mb > 0 ? f4.volume_mb + ' MB (' + esc(t('f4Vol')) + ')' : '—') + '</div></div>';
+    }
     var body = '<div class="note">' + esc(src) + '</div>' +
       '<div class="rep-grid">' +
       '<div class="rep-stat"><div class="k">' + esc(t('formatW')) + '</div><div class="v">' + esc(format.toUpperCase()) + '</div></div>' +
       '<div class="rep-stat"><div class="k">' + esc(t('levelW')) + '</div><div class="v">' + esc(lvlLabel) + '</div></div>' +
-      '<div class="rep-stat" style="grid-column: span 2"><div class="k">' + esc(t('outputW')) + '</div><div class="v mono">' + esc(output) + '</div></div></div>' +
+      '<div class="rep-stat" style="grid-column: span 2"><div class="k">' + esc(t('outputW')) + '</div><div class="v mono">' + esc(output) + '</div></div>' + extra + '</div>' +
       '<label class="check-card" for="pkSkip"><input type="checkbox" id="pkSkip"> <span>' + esc(t('skipScan')) + '</span></label>' +
       '<div class="note" id="pkWarn">' + esc(t('skipWarn')) + '</div>' +
       '<div class="warn hidden" id="pkRisk">' + esc(t('skipWarn2')) + '</div>';
     openModal(t('packConfirmTitle'), body, [
       { label: t('cancel'), cls: 'ghost', act: closeModal },
-      { label: t('packGo'), cls: 'primary', id: 'pkGo', act: function () { runPack($('pkSkip').checked, format, level, output); } }
+      { label: t('packGo'), cls: 'primary', id: 'pkGo', act: function () { runPack($('pkSkip').checked, format, level, output, f4); } }
     ], false, { initial: '#pkGo', opener: opener || null });
     $('pkSkip').addEventListener('change', function () {
       var on = this.checked;
@@ -849,11 +886,13 @@
       $('pkGo').className = 'btn ' + (on ? 'danger' : 'primary');
     });
   }
-  function runPack(skip, format, level, output) {
+  function runPack(skip, format, level, output, f4) {
     closeModal();
     var inputs = (S.kind === 'dir' && S.sel.size > 0) ? Array.from(S.sel) : [S.path];
     busy(true, t('packing'));
-    api('/api/pack', { paths: inputs, format: format, level: level, output: output, skip_scan: skip }).then(function (j) {
+    var payload = { paths: inputs, format: format, level: level, output: output, skip_scan: skip };
+    if (f4) { payload.password = f4.password; payload.recovery = f4.recovery; payload.volume_mb = f4.volume_mb; }
+    api('/api/pack', payload).then(function (j) {
       busy(false);
       if (j.ok) {
         toast(t('packed') + ': ' + j.output, 'ok');
@@ -865,16 +904,21 @@
       if (j.av) { S.av = j.av; showReport(j.error); }
     }).catch(function (e) { busy(false); toast(e.message, 'err'); });
   }
-  function doUnpack(selected) {
+  function doUnpack(selected, password) {
     var dest = $('unpackDest').value.trim();
     if (!dest) { toast(t('errEmpty'), 'err'); return; }
     busy(true, t('unpacking'));
-    var body = { path: S.path, dest: dest };
+    var body = { path: S.path, dest: dest, password: password !== undefined ? password : $('unpackPassword').value };
     if (selected && selected.length) body.selected = selected;
     api('/api/unpack', body).then(function (j) {
       busy(false);
       if (j.av) S.av = j.av;
       if (j.ok) { toast(t('unpackedOk') + ': ' + j.dest, 'ok'); }
+      else if (j.code === 'password_required' && !body.password) {
+        var pw = window.prompt(t('passNeeded'));
+        if (pw !== null) { $('unpackPassword').value = pw; doUnpack(selected, pw); return; }
+        toast(j.error || t('errOpen'), 'err');
+      } else if (j.code === 'wrong_password') { toast(t('wrongPass'), 'err'); }
       else { toast(j.error || t('errOpen'), 'err'); }
       renderAll();
       if (!j.ok && j.av) showReport(j.error);
@@ -1194,9 +1238,16 @@
     for (var i = 0; i < rows.length; i++) if (rows[i].key === key) { row = rows[i]; break; }
     activateRow(row);
   });
+  function syncFaw4Opts() {
+    var on = $('format').value.indexOf('faw4') === 0;
+    var els = document.querySelectorAll('.faw4-opt');
+    for (var i = 0; i < els.length; i++) els[i].classList.toggle('hidden', !on);
+  }
   $('format').addEventListener('change', function () {
     if (!S.outTouched) $('packOut').value = defaultOutput();
+    syncFaw4Opts();
   });
+  syncFaw4Opts();
   $('packOut').addEventListener('input', function () { S.outTouched = true; });
   $('packOutBrowse').addEventListener('click', function () {
     var cur = $('packOut').value.trim();

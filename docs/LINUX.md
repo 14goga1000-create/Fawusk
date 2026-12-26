@@ -8,17 +8,17 @@ The user interface is a **local web application** served by the `fawusk` binary 
 
 | File | Purpose |
 |---|---|
-| `Fawusk-alpha-0.17-linux-x64.tar.gz` | Portable build: extract and run `./fawusk`. Contains `fawusk`, `fawusk.desktop`, `fawusk.png`, `README.txt`. |
-| `Fawusk-alpha-0.17-linux-x64-installer.run` | Self-extracting installer (POSIX `sh`, colored output, RU/EN). |
-| `Fawusk-alpha-0.17.exe` | Windows portable build. |
-| `Fawusk-alpha-0.17-setup.exe` | Windows installer (per-user, NSIS Modern UI 2, RU/EN). |
+| `Fawusk-alpha-0.18-linux-x64.tar.gz` | Portable build: extract and run `./fawusk`. Contains `fawusk`, `fawusk.desktop`, `fawusk.png`, `README.txt`. |
+| `Fawusk-alpha-0.18-linux-x64-installer.run` | Self-extracting installer (POSIX `sh`, colored output, RU/EN). |
+| `Fawusk-alpha-0.18.exe` | Windows portable build. |
+| `Fawusk-alpha-0.18-setup.exe` | Windows installer (per-user, NSIS Modern UI 2, RU/EN). |
 | `SHA256SUMS.txt` | SHA-256 of all four artifacts. |
 
 ## Portable use
 
 ```sh
-tar -xzf Fawusk-alpha-0.17-linux-x64.tar.gz
-cd Fawusk-alpha-0.17-linux-x64
+tar -xzf Fawusk-alpha-0.18-linux-x64.tar.gz
+cd Fawusk-alpha-0.18-linux-x64
 ./fawusk                     # starts the local interface and opens the browser
 ./fawusk --no-browser        # print the URL only
 ./fawusk --port 8765 ~/Downloads/archive.rar
@@ -36,12 +36,12 @@ Command-line tools from the Windows build work unchanged:
 ## Installer
 
 ```sh
-chmod +x Fawusk-alpha-0.17-linux-x64-installer.run
-./Fawusk-alpha-0.17-linux-x64-installer.run                 # per-user install
-./Fawusk-alpha-0.17-linux-x64-installer.run --yes           # without questions
-sudo ./Fawusk-alpha-0.17-linux-x64-installer.run --system   # all users (/opt/fawusk)
-./Fawusk-alpha-0.17-linux-x64-installer.run --prefix ~/apps/fawusk
-./Fawusk-alpha-0.17-linux-x64-installer.run --uninstall
+chmod +x Fawusk-alpha-0.18-linux-x64-installer.run
+./Fawusk-alpha-0.18-linux-x64-installer.run                 # per-user install
+./Fawusk-alpha-0.18-linux-x64-installer.run --yes           # without questions
+sudo ./Fawusk-alpha-0.18-linux-x64-installer.run --system   # all users (/opt/fawusk)
+./Fawusk-alpha-0.18-linux-x64-installer.run --prefix ~/apps/fawusk
+./Fawusk-alpha-0.18-linux-x64-installer.run --uninstall
 ```
 
 Default per-user installation:

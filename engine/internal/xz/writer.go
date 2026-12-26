@@ -5,6 +5,8 @@ import (
 	"errors"
 	"hash/crc32"
 	"io"
+
+	"engine/internal/lzma"
 )
 
 // CRC64 (ECMA-182, reflected) as used by the .xz format: polynomial
@@ -41,11 +43,11 @@ func crc64Checksum(p []byte) uint64 {
 const xzChunkMax = 65536 // maximum uncompressed LZMA2 chunk size
 
 // blockHeaderBytes is a constant 12-byte Block Header describing a single
-// LZMA2 filter with 4 KiB dictionary and no size fields.
+// LZMA2 filter with 64 KiB dictionary and no size fields.
 // Layout: size byte (0x02 => 12 bytes), flags (0x00), filter id 0x21,
-// properties size (0x01), LZMA2 dict property (0x00), padding, CRC32.
+// properties size (0x01), LZMA2 dict property (0x08), padding, CRC32.
 var blockHeaderBytes = func() []byte {
-	h := []byte{0x02, 0x00, 0x21, 0x01, 0x00, 0x00, 0x00, 0x00}
+	h := []byte{0x02, 0x00, 0x21, 0x01, 0x08, 0x00, 0x00, 0x00}
 	var crc [4]byte
 	binary.LittleEndian.PutUint32(crc[:], crc32.ChecksumIEEE(h))
 	return append(h, crc[:]...)
@@ -149,23 +151,35 @@ func (w *Writer) flushChunk() error {
 	if n == 0 {
 		return nil
 	}
-	ctl := byte(0x02)
-	if w.chunkCount == 0 {
-		ctl = 0x01
-	}
-	var hdr [3]byte
-	hdr[0] = ctl
-	hdr[1] = byte((n - 1) >> 8)
-	hdr[2] = byte(n - 1)
-	if err := w.writeAll(hdr[:]); err != nil {
-		return err
-	}
-	if err := w.writeAll(w.buf); err != nil {
-		return err
+	if payload, props := lzma.CompressLZMA2Chunk(w.buf, xzChunkMax); payload != nil && len(payload) <= xzChunkMax && props != 0 {
+		u, c := uint32(n-1), uint32(len(payload)-1)
+		var hdr [6]byte
+		hdr[0] = 0xE0 | byte(u>>16)
+		hdr[1], hdr[2] = byte(u>>8), byte(u)
+		hdr[3], hdr[4], hdr[5] = byte(c>>8), byte(c), props
+		if err := w.writeAll(hdr[:]); err != nil {
+			return err
+		}
+		if err := w.writeAll(payload); err != nil {
+			return err
+		}
+		w.compWritten += uint64(6 + len(payload))
+	} else {
+		ctl := byte(0x02)
+		if w.chunkCount == 0 {
+			ctl = 0x01
+		}
+		hdr := [3]byte{ctl, byte((n - 1) >> 8), byte(n - 1)}
+		if err := w.writeAll(hdr[:]); err != nil {
+			return err
+		}
+		if err := w.writeAll(w.buf); err != nil {
+			return err
+		}
+		w.compWritten += uint64(3 + n)
 	}
 	w.crc64 = crc64Update(w.crc64, w.buf)
 	w.uncompWrite += uint64(n)
-	w.compWritten += uint64(3 + n)
 	w.chunkCount++
 	w.buf = w.buf[:0]
 	return nil

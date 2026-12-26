@@ -26,7 +26,7 @@ func TestFAW3SolidAndView(t *testing.T) {
 			os.WriteFile(name, append(append([]byte{}, base...), byte(i)), 0600)
 		}
 		out := filepath.Join(root, "solid.faw")
-		if e := pack(context.Background(), []string{src}, out, "faw", level, nil); e != nil {
+		if e := pack(context.Background(), []string{src}, out, "faw3", level, nil); e != nil {
 			t.Fatal(e)
 		}
 		listed, e := scanArchive(context.Background(), out, nil)
@@ -58,7 +58,7 @@ func TestFAW3SolidAndView(t *testing.T) {
 	}
 }
 func TestArchiveViewCompatibility(t *testing.T) {
-	for _, version := range []int{-1, 1, 2, 3} {
+	for _, version := range []int{-1, 1, 2, 3, 4} {
 		root, src := fixtures(t)
 		out := filepath.Join(root, "test.faw")
 		var e error
@@ -72,6 +72,8 @@ func TestArchiveViewCompatibility(t *testing.T) {
 			e = packFAW2(context.Background(), []string{src}, out, 1, nil)
 		case 3:
 			e = packFAW3(context.Background(), []string{src}, out, 1, nil)
+		case 4:
+			e = packFAW4(context.Background(), []string{src}, out, 1, nil)
 		}
 		if e != nil {
 			t.Fatal(e)

@@ -47,3 +47,5 @@
 
 - E1-3c final: all remaining basic stdlib packages in av/archive/fawarc/facade production were migrated to seams or own packages (errcore, strx, bytex, strconvx, unicodepoint, sortx, syncx, mathx, iox, contextx, timex, sys, pathx, fmtx, clix, pefmt). `go list` production imports for av/archive/cmd/fawarc/facade and compat are engine-only; tests may still use stdlib as reference oracles.
 - stdlib-backed boundary seams kept for ABI/identity: iox (io interfaces + EOF identity, bytes.Reader compatibility), timex (Time alias in Entry.ModTime), contextx (context.Context API), sys (os.File/fs.FileMode public boundary), fmtx, clix. Real syscall/timer backends are E2 work; pathx is pure zero-stdlib.
+
+- Alpha 0.18: internal/lzma gained encoder (still stdlib imports bufio/errors/fmt/io; not migrated), internal/xz writer now compresses via lzma.CompressLZMA2Chunk. AV v4 files have no new stdlib imports.

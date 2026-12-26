@@ -1,6 +1,6 @@
-﻿# Engine 1.0.0 — own zero-dependency engine for Fawusk and CustomAV
+﻿# Engine 1.0.1 — own zero-dependency engine for Fawusk and CustomAV
 
-This directory is the **engine/** module (`module engine`, Go 1.25 directive) used by Fawusk on the `new-engine` branch. It is a single self-contained Go engine: **no external modules, no third-party libraries, no downloads**. The Go standard library is used only behind documented ABI boundary seams (`internal/iox`, `contextx`, `timex`, `sys`, `fmtx`) to keep `io`/`context`/`time`/`os` types in public Go signatures; production `av`, `archive`, `cmd/fawarc` and `facade` contain no direct stdlib imports and every codec/parser is implemented inside the module.
+This directory is the **engine/** module (`module engine`, Go 1.25 directive) used by Fawusk on the `main` branch. It is a single self-contained Go engine: **no external modules, no third-party libraries, no downloads**. The Go standard library is used only behind documented ABI boundary seams (`internal/iox`, `contextx`, `timex`, `sys`, `fmtx`) to keep `io`/`context`/`time`/`os` types in public Go signatures; production `av`, `archive`, `cmd/fawarc` and `facade` contain no direct stdlib imports and every codec/parser is implemented inside the module.
 
 ## What is inside
 
@@ -16,7 +16,7 @@ This directory is the **engine/** module (`module engine`, Go 1.25 directive) us
   - `NewXZReader`, `NewXZReaderOptions`, `NewXZWriter`;
   - `OpenRARReader`, `NewRARReader`, `RARFileHeader`, `RAROptions`, `RARLink*`, `ErrRAR*`;
   - `OpenSevenZip`, `NewSevenZipReader`, `SevenZipFile`, `SevenZipReader`, `SevenZipReadCloser`, `SevenZipReadError`, `ErrSevenZipUnsupported`;
-  - `Version = "1.0.0"`.
+  - `Version = "1.0.1"`.
 - **Subpackages of the same module:** `engine/archive` (FAWARC01 archive layer + context-aware APIs, `cmd/fawarc`), `engine/av` (library-free CustomAV v2 static antivirus engine: streaming `Scan`/`ScanReader`, `SignatureDB` v1/v2, report v2, PE/ELF/PDF/Office/CFB/MS-OVBA detectors, `ScanFAWARC`/`ScanFAWENG`), `engine/cmd/engine` CLI.
 
 ## Usage
@@ -24,11 +24,11 @@ This directory is the **engine/** module (`module engine`, Go 1.25 directive) us
 From the Fawusk repository root, `Fawusk/go.mod` contains only a local module reference — no external `require`, no `go.sum`:
 
 ```go
-require engine v1.0.0
+require engine v1.0.1
 replace engine => ./engine
 ```
 
-The `new-engine` branch is public/open; `main` carries the library-based alpha 0.15 (CustomAV v2 iteration 3) without the engine.
+`main` is the primary branch and carries the engine build (it fully replaced `new-engine` on 26.12.2026). The old library-based branch is archived as `legacy-library` (last library release `alpha0.16-main`).
 
 ## Verification
 
@@ -45,7 +45,7 @@ All external imports are forbidden in engine and Fawusk; `go list -deps ./...` c
 
 ## Roadmap
 
-See `ROADMAP.md`. Current milestone: **engine 1.0.0 / Fawusk Alpha 0.17 (mega release)** — own codecs, zero direct stdlib imports in production layers, unified `engine.Engine` facade, CustomAV v3. Next: real zero-stdlib backends for the remaining ABI seams (E2, `E13_DESIGN.md`), then encoder/ratio/speed upgrades and own media codecs (including video) on the shared entropy core.
+See `ROADMAP.md`. Current milestone: **engine 1.0.1 / Fawusk Alpha 0.18 (in progress)** — speed-ups across engine hot paths and CustomAV upgrade (previous release: engine 1.0.0 / Alpha 0.17 mega update — own codecs, zero direct stdlib imports in production layers, unified `engine.Engine` facade, CustomAV v3). Next: real zero-stdlib backends for the remaining ABI seams (E2, `E13_DESIGN.md`), then encoder/ratio/speed upgrades and own media codecs (including video) on the shared entropy core.
 
 ## E1-3 design (AV v3 / engine 1.0-dev, working tree, no release bump)
 
@@ -98,3 +98,8 @@ See `ROADMAP.md`. Current milestone: **engine 1.0.0 / Fawusk Alpha 0.17 (mega re
 - Public ABI preserved via aliases: contextx.Context, timex.Time, sys.FileMode/FileInfo, iox.Reader/Writer/Closer/ReaderAt.
 - Full engine go vet ./... = 0; go test -count=1 ./... PASS.
 - Follow-up: `internal/iox` split into a minimal stdlib ABI boundary (`iox.go`: aliases/sentinels/NewReader) and zero-stdlib `ReadAll`/`ReadFull`/`LimitReader`/`SectionReader`/`Pipe` implementations (imports only `syncx`/`errcore`; `iox_core_test.go` edge tests); `facade/facade_ready_test.go` covers EICAR, nested FAWARC ScanArchive and concurrent scans.
+
+## Alpha 0.18 / Engine 1.0.1 (working tree)
+- AV context prefilter: 2-byte literal pair filter fast path (av_pair_build.go, av_pair_scan.go, parity tests) -> ScanCleanText64MiB ~519 MB/s, Stream ~520 MB/s (was ~383).
+- LZMA2 encoder in internal/lzma (enc_range/enc_model/enc_lzma/enc_dist/enc_sym/enc_find/enc_run) + XZ writer now emits real compressed LZMA2 chunks (64 KiB dict prop 0x08, uncompressed fallback); LZMA2 enc ~301 MB/s dec ~651 MB/s, XZ enc ~184 dec ~300 MB/s.
+- pefmt: DataDirs []DataDir (8-byte directory entries) + tests. CustomAV v4: PE resource entropy/TLS dir/cert table/section bounds/virtual-only exec + ELF_EXEC_STACK, additive v2 fields; EICAR 100/FP clear 0 PASS.

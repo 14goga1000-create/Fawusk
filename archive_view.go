@@ -21,6 +21,9 @@ type archiveEntry struct {
 	SizeKnown bool
 	Modified  int64
 	DateKnown bool
+	Mode      uint32
+	Symlink   bool
+	Link      string
 }
 type entryVisitor func(archiveEntry)
 type discardCloser struct{ io.Writer }
@@ -175,7 +178,7 @@ func (s *extractionSink) publish(ctx context.Context) error {
 	return publishDirectory(s.stage, s.dest)
 }
 func archiveVersion(p string) (int, error) {
-	f, e := os.Open(p)
+	f, e := os.Open(faw4FirstInputFile(p))
 	if e != nil {
 		return 0, e
 	}
@@ -184,7 +187,7 @@ func archiveVersion(p string) (int, error) {
 	n, e := io.ReadFull(f, h[:])
 	if n >= 10 && equalBytes(h[:8], fawMagic[:]) {
 		v := int(binary.LittleEndian.Uint16(h[8:10]))
-		if v < 1 || v > 3 {
+		if v < 1 || v > 4 {
 			return 0, errors.New(tr("Неподдерживаемая версия архива"))
 		}
 		return v, nil
@@ -222,6 +225,8 @@ func scanArchive(ctx context.Context, p string, progress report) ([]archiveEntry
 			} else {
 				e = walkFAW3(ctx, p, "", progress, visit)
 			}
+		case 4:
+			e = walkFAW4(ctx, p, "", progress, visit)
 		default:
 			e = errors.New(tr("Неподдерживаемая версия архива"))
 		}

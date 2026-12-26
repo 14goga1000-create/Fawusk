@@ -100,6 +100,7 @@ func avAnalyzeELFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 	if class == 2 {
 		minPHEnt = 56
 	}
+	execStack := false
 	if phentsize >= uint16(minPHEnt) {
 		for i := uint64(0); i < maxPH; i++ {
 			off := phoff + i*uint64(phentsize)
@@ -117,6 +118,9 @@ func avAnalyzeELFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 				ptype = bo.u32(ph[0:4])
 				pflags = bo.u32(ph[4:8])
 				poff, pfilesz = bo.u64(ph[8:16]), bo.u64(ph[32:40])
+			}
+			if ptype == 0x6474e551 && pflags&1 != 0 { // GNU_STACK executable
+				execStack = true
 			}
 			if ptype == 1 { // PT_LOAD
 				p.Segments++
@@ -158,10 +162,18 @@ func avAnalyzeELFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 		p.Signals = append(p.Signals, "no_section_headers")
 	}
 	an.ELF = p
+	if execStack {
+		p.Signals = append(p.Signals, "exec_stack")
+	}
 	if shnum == 0 && phnum > 0 {
 		a.addWithMeta("medium", "ELF_NO_SECTION_HEADERS", name,
 			"ELF has program headers but no section headers (stripped/anti-analysis)",
 			"review", 15, avFindingMeta{Confidence: "medium", Tags: []string{"v3", "elf", "anti-evasion"}})
+	}
+	if execStack {
+		a.addWithMeta("medium", "ELF_EXEC_STACK", name,
+			"ELF GNU_STACK segment is executable",
+			"review", 15, avFindingMeta{Confidence: "medium", Tags: []string{"v4", "elf", "memory-protection"}})
 	}
 	if p.RWX || p.Packed {
 		a.addWithMeta("medium", "ELF_STRUCTURAL_ANOMALY", name,

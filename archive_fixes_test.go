@@ -13,7 +13,7 @@ import (
 // silently treated as a plain file / ZIP even when the extension is different.
 func TestFAWMagicUnknownVersionRejected(t *testing.T) {
 	dir := t.TempDir()
-	for _, v := range []byte{0, 4, 255} {
+	for _, v := range []byte{0, 5, 255} {
 		p := filepath.Join(dir, "fake.zip")
 		h := make([]byte, 64)
 		copy(h, fawMagic[:])

@@ -14,14 +14,31 @@ type packReview struct {
 	Selected       bool
 	Files, Folders int
 	Bytes          int64
+	F4             faw4Options
 }
 
 func preparePackReview(ctx context.Context, inputs []string, out, format string, level int, selected bool) (*packReview, error) {
+	r := &packReview{Inputs: append([]string(nil), inputs...), Output: out, Format: format, Level: level, Selected: selected}
+	if format == "faw" || strings.HasPrefix(format, "faw4") {
+		items, total, e := planFAW4(ctx, inputs, out)
+		if e != nil {
+			return nil, e
+		}
+		r.Bytes = total
+		for _, a := range items {
+			if a.info.IsDir() {
+				r.Folders++
+			} else {
+				r.Files++
+			}
+		}
+		return r, nil
+	}
 	items, total, e := plan(ctx, inputs, out)
 	if e != nil {
 		return nil, e
 	}
-	r := &packReview{Inputs: append([]string(nil), inputs...), Output: out, Format: format, Level: level, Selected: selected, Bytes: total}
+	r.Bytes = total
 	for _, a := range items {
 		if a.info.IsDir() {
 			r.Folders++

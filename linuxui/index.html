@@ -94,6 +94,9 @@
       <div class="field">
         <label for="format" data-i18n="format"></label>
         <select id="format" class="sel">
+          <option value="faw4" data-i18n="fmtFaw4"></option>
+          <option value="faw4-zstd" data-i18n="fmtFaw4Zstd"></option>
+          <option value="faw4-lzma2" data-i18n="fmtFaw4Lzma"></option>
           <option value="faw3" data-i18n="fmtFaw3"></option>
           <option value="faw2" data-i18n="fmtFaw2"></option>
           <option value="faw1" data-i18n="fmtFaw1"></option>
@@ -107,6 +110,24 @@
           <option value="6" data-i18n="lvlGood"></option>
           <option value="9" data-i18n="lvlMax"></option>
         </select>
+      </div>
+      <div class="field narrow faw4-opt">
+        <label for="packPassword" data-i18n="password"></label>
+        <input id="packPassword" class="inp" type="password" autocomplete="new-password" data-i18n-placeholder="passSetPh">
+      </div>
+      <div class="field narrow faw4-opt">
+        <label for="packRecovery" data-i18n="recovery"></label>
+        <select id="packRecovery" class="sel">
+          <option value="0" data-i18n="recOff"></option>
+          <option value="1">1%</option>
+          <option value="2">2%</option>
+          <option value="3">3%</option>
+          <option value="5">5%</option>
+        </select>
+      </div>
+      <div class="field narrow faw4-opt">
+        <label for="packVolume" data-i18n="volume"></label>
+        <input id="packVolume" class="inp" type="number" min="0" step="1" placeholder="0" title="MB">
       </div>
       <div class="field grow">
         <label for="packOut" data-i18n="output"></label>
@@ -124,6 +145,10 @@
           <input id="unpackDest" class="inp" spellcheck="false" autocomplete="off" data-i18n-placeholder="destPh">
           <button id="unpackBrowse" class="btn ghost" type="button" data-i18n="browse"></button>
         </div>
+      </div>
+      <div class="field narrow">
+        <label for="unpackPassword" data-i18n="password"></label>
+        <input id="unpackPassword" class="inp" type="password" autocomplete="off" data-i18n-placeholder="passOptPh">
       </div>
       <button id="btnUnpackSel" class="btn ghost big hidden" type="button"></button>
       <button id="btnUnpack" class="btn primary big" type="button" data-i18n="unpackAll"></button>

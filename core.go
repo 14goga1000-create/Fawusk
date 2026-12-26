@@ -17,7 +17,7 @@ import (
 	"unicode/utf8"
 )
 
-const appVersion = "alpha 0.17"
+const appVersion = "alpha 0.18"
 const maxFiles = 100000
 const maxTotal = uint64(20) << 30
 const maxSingle = uint64(8) << 30
@@ -187,7 +187,21 @@ func (c *copying) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 func pack(ctx context.Context, inputs []string, output, format string, level int, progress report) (err error) {
-	if format == "faw" || format == "faw3" {
+	if format == "faw" || format == "faw4" || format == "faw4-zstd" || format == "faw4-lzma2" {
+		if format == "faw4-zstd" || format == "faw4-lzma2" {
+			o := faw4OptionsFrom(ctx)
+			if strings.TrimSpace(o.Codec) == "" {
+				if format == "faw4-zstd" {
+					o.Codec = "zstd"
+				} else {
+					o.Codec = "lzma2"
+				}
+				ctx = withFAW4Options(ctx, o)
+			}
+		}
+		return packFAW4(ctx, inputs, output, level, progress)
+	}
+	if format == "faw3" {
 		return packFAW3(ctx, inputs, output, level, progress)
 	}
 	if format == "faw2" {
@@ -465,7 +479,7 @@ func equalBytes(a, b []byte) bool {
 	return v == 0
 }
 func unpack(ctx context.Context, path, dest string, progress report) (err error) {
-	f, e := os.Open(path)
+	f, e := os.Open(faw4FirstInputFile(path))
 	if e != nil {
 		return e
 	}
@@ -478,6 +492,8 @@ func unpack(ctx context.Context, path, dest string, progress report) (err error)
 			return unpackFAW2(ctx, path, dest, progress)
 		case 3:
 			return unpackFAW3(ctx, path, dest, progress)
+		case 4:
+			return walkFAW4(ctx, path, dest, progress, nil)
 		}
 	}
 	if v, ve := archiveVersion(path); ve == nil && supportedExternal(v) {

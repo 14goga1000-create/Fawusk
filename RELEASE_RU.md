@@ -1,28 +1,50 @@
-### Fawusk alpha 0.17 (ветка `new-engine`) — мега-обновление: Engine 1.0.0 (свои кодеки + единый фасад), CustomAV v3, UI-полировка
+# Fawusk alpha 0.18 — FAW 4, шифрование, восстановление и тома
 
-Альфа-версия. Тестируйте на копиях важных файлов; EXE и бинарники не подписаны — сверяйте SHA-256 с `SHA256SUMS.txt`.
+**Главное:** новый формат **FAW 4** стал форматом `.faw` по умолчанию; **Engine 1.0.1** (свой LZMA2-энкодер, AV ~519 МБ/с); **CustomAV v4** с новыми PE/ELF-детекторами. FAW 1/2/3 по-прежнему открываются.
 
-**Главное в 0.17**
+## Что нового
 
-- **Engine 1.0.0 — свои кодеки вместо stdlib и единый фасад.**
-  - В production `engine/av`, `engine/archive`, `engine/cmd/fawarc` и `engine/facade` **нет прямых импортов стандартной библиотеки**: всё реализовано внутри модуля `engine/` (`module engine`, без внешних зависимостей).
-  - Собственные пакеты: `internal/checksum` (SHA-256 с amd64 SHA-NI ассемблером и скалярным fallback, MD5, CRC-32 IEEE/Castagnoli, CRC-64, XXH64), `internal/encode` (base64/hex/varint/UTF-8/UTF-16LE), `internal/json` (строгий RFC 8259, zero-import), `internal/deflate` (DEFLATE/zlib/gzip, чтение и запись), `internal/pattern` (Thompson NFA O(n·states), без катастрофического бэктрекинга; backrefs/lookaround отклоняются на компиляции), `internal/zip` (store/deflate, Zip64, data descriptors, свой reader/writer, лимиты), а также zero-import `internal/{bytex,strx,strconvx,unicodepoint,sortx,syncx,mathx,pathx,errcore,pefmt}`.
-  - `internal/pathx` полностью zero-stdlib (лексические abs/clean/join/rel + `sys.Getwd`), `internal/iox` — zero-stdlib ядро (ReadAll/ReadFull/LimitReader/SectionReader/Pipe) и тонкая ABI-граница; `internal/{contextx,timex,sys,fmtx,clix}` остаются документированными stdlib-backed ABI-швами (типы `io`/`context`/`time`/`os` в публичных сигнатурах Go). Полностью stdlib-free бэкенды границы (этап E2) — следующий шаг, описан в `engine/E13_DESIGN.md`.
-  - **Единый фасад `engine.Engine`:** корневой пакет `engine` отдаёт `engine.Default()` / `engine.New(cfg)` с `Scan`, `ScanReader`, `ScanArchive`, `ScanFAWARC`, `ScanFAWENG`, `Pack`, `Extract`, `DetectFormat`; `av.Report` и `archive.Options` остаются типизированными, ошибки/лимиты/отмена пробрасываются. Ядро FAWENG перенесено в `engine/internal/faweng`; старый API корня (`Compress`/`Decompress`/`NewWriter`/`NewReader`/`OpenIndexed` и т.д.) сохранён через алиасы. Адаптер Fawusk использует только `engine.Default()`.
-- **CustomAV v3.**
-  - Новые детекторы: PE overlay/imports/entry вне секций/пересекающиеся секции; ELF без таблицы секций; разбор команд LNK; Office DDE; PDF `/Encrypt` и активный контент; многостадийная обфускация скриптов; аддитивные `analysis.v3.indicators` в JSON-отчёте (схема v2 сохранена).
-  - Плотный DFA Aho-Corasick для контекстного сканера (dense + fold-таблицы, precomputed output mask, early exit): **~372–378 МБ/с** на 64 МиБ чистого текста (~179 мс, ~21 alloc/op), потоковый скан 359–378 МБ/с. SIG regex переведён на `internal/pattern`, OOXML ZIP — на `internal/zip`, разбор sidecar-БД — на `internal/json`.
-  - Лимиты/отмена, parity stream==full, mutation/fuzz-тесты (6 с: 484 552 exec); чистый FP score 0, EICAR score 100. Встроенная БД сигнатур по-прежнему только EICAR; проверки на реальном malware-корпусе нет.
-- **UI/UX.**
-  - Windows: настройки получили настоящие вкладки «Основные» и «Проверить на наличие обновлений» с отдельной кнопкой «Закрыть»; исправлено закрытие окна настроек; ручная проверка обновлений выполняется асинхронно (UI не зависает); стартовый промпт «Хотите обновить Fawusk до …?» с кнопками «Обновить»/«Позже» (отсрочка 3 дня или до новой версии); локализация новых строк.
-  - Linux web UI: ARIA-вкладки настроек, состояния проверки обновлений и промпт, клавиатурная навигация/focus trap, адаптивная вёрстка, исправления CPU threads и EN-локализации.
-- **Проверки.** `engine`: `gofmt` чисто, `go vet ./...` exit 0, `go test -count=1 ./...` PASS по всем пакетам, `GOOS=linux go build ./...` OK. Fawusk: `go vet .` чисто, `go test -count=1 .` PASS, `fawusk.verify(full, linuxBuild)` PASS. `fawusk.fpCheck` на `dist/Fawusk-alpha-0.17.exe`: дерево исходников 616 файлов (raw 12 204 450 Б, ZIP 6 474 862 Б), `NO POSITIVE MALWARE INDICATORS`, score 0, coverage full 696/696, non-clean 0; EICAR `TEST SIGNATURE DETECTED`, score 100 — PASS.
+### FAW 4 — новый формат архива
+- Выбор кодека внутри одного формата: **Zstd** (быстро), **LZMA2** (максимум, собственный энкодер), **Auto** (оба на каждый solid-блок, побеждает меньший). Параллельное сжатие, блочный доступ, SHA-256/CRC32.
+- **Шифрование паролем:** PBKDF2-HMAC-SHA256 (600 000 итераций, соль 16 Б) + AES-256-GCM; шифруются данные и каталог — имена, размеры, права, mtime и цели ссылок не видны без пароля. Неверный пароль — понятная ошибка. Ограничение: PBKDF2 не memory-hard, Argon2id — возможный следующий шаг.
+- **Recovery Record:** 1/2/3/5% Reed–Solomon (GF(256), срезы 64 КиБ, таблица CRC32), авто-ремонт при чтении и `faw4Repair`. Ограничение: трейлер и метаданные recovery не защищены parity; чинится до числа parity-срезов на полосу.
+- **Многотомные архивы** `name.faw.001/.002/...` (размер тома в МБ), прозрачная склейка при открытии; создание потоковое через временный файл (пик диска ~2× размера), лимит 4096 томов.
+- **Права, mtime и симлинки** сохраняются и восстанавливаются (на Windows симлинки безопасно пропускаются; абсолютные/выходящие за корень цели отклоняются; владелец, ACL, xattr, hardlinks не сохраняются).
 
-**Файлы релиза** (4 артефакта + `SHA256SUMS.txt`):
-- `Fawusk-alpha-0.17.exe` — Windows portable (9 525 248 Б, FileVersion 0.17.0.0).
-- `Fawusk-alpha-0.17-setup.exe` — установщик Windows (3 235 963 Б, NSIS, для текущего пользователя).
-- `Fawusk-alpha-0.17-linux-x64.tar.gz` — Linux portable (3 977 004 Б).
-- `Fawusk-alpha-0.17-linux-x64-installer.run` — установщик Linux (3 988 499 Б).
-- `SHA256SUMS.txt` — SHA-256 всех четырёх файлов.
+### Интерфейс
+- **Windows:** FAW 4 · Авто / Zstd / LZMA2 в списке форматов (по умолчанию FAW 4 · Авто), диалог «FAW 4 — параметры архива» (пароль, восстановление, размер тома), запрос пароля при открытии/распаковке зашифрованного архива, обновлённая справка.
+- **Linux web UI:** выбор кодека FAW 4, поля пароля/восстановления/тома, поле пароля при распаковке и запрос пароля при открытии.
 
-**Ограничения.** CustomAV v3 — bounded-статические эвристики, не песочница/коммерческий антивирус; проверки на реальном malware-корпусе нет. Граничные ABI-швы (`iox`/`contextx`/`timex`/`sys`/`fmtx`/`clix`) пока используют stdlib внутри (E2); полностью stdlib-free граница — следующий этап. Linux-бинарник и `.run` собраны кросс-компиляцией; ручной запуск на реальном Linux-дистрибутиве в этой альфе не выполнялся. Ветка `main` остаётся библиотечной (без движка); мега-обновление выпущено только для `new-engine`.
+### Engine 1.0.1
+- AV pair-фильтр `scanLineMask` (2-байтный префильтр к dense DFA Aho–Corasick): **519 МБ/с** на 64 МиБ чистого текста (было ~383), Stream 519 МБ/с, 21 alloc/op.
+- Реальный **LZMA2-энкодер** в `engine/internal/lzma`, XZ-writer пишет сжатые LZMA2-чанки: encode **301 МБ/с** / decode **651 МБ/с** на 64 КиБ (XZ 128 КиБ: 184/300 МБ/с).
+
+### CustomAV v4
+- Новые детекторы: `PE_RESOURCE_HIGH_ENTROPY` (20), `PE_TLS_DIRECTORY` (15, callbacks), `PE_CERTIFICATE_TABLE_INVALID` (20), `PE_SECTION_OUT_OF_BOUNDS` (15), `PE_VIRTUAL_ONLY_EXEC_SECTION` (15), `ELF_EXEC_STACK` (15).
+- Аддитивные поля PE: resource entropy, TLS, signed, .NET, anomalies; `pefmt` расширен каталогами данных (DataDirs).
+- FP score 0, EICAR 100, fuzz/лимиты/отмена/stream parity — PASS.
+
+## Замеры FAW 4 (смешанный корпус ~3,5 МБ, один поток)
+- FAW 3 уровень 6: 1 095 164 Б, 144 мс; **FAW 4 LZMA2-6: 1 026 243 Б (−6,3%)**, 169 мс; FAW 4 Zstd-6: 1 095 322 Б (как FAW 3), 127 мс.
+- FAW 3 уровень 9: 1 038 648 Б, 351 мс; **FAW 4 LZMA2-9: 1 026 243 Б, 182 мс (~2× быстрее)**; FAW 4 auto-9: 1 026 243 Б, 564 мс (перебирает оба кодека).
+
+Цифры зависят от данных и железа.
+
+## Проверки
+- Engine: `gofmt`/`go vet ./...` — 0, `go test -count=1 ./...` — PASS, `GOOS=linux go build ./...` — OK.
+- Fawusk: `go vet .` — 0, `go test -count=1 .` — PASS; `fawusk.verify(full, linuxBuild)` — PASS; `fawusk.fpCheck` на релизном EXE: 648 файлов, raw 12 424 267 Б, zip 6 573 222 Б, 728/728 non-clean 0, verdict `NO POSITIVE MALWARE INDICATORS` score 0, EICAR score 100 — PASS.
+- Ветки: `main` (движок) — основная; `legacy-library` — архив библиотечной ветки (последний библиотечный релиз `alpha0.16-main`).
+
+## Файлы релиза
+- `Fawusk-alpha-0.18.exe` — portable Windows x64
+- `Fawusk-alpha-0.18-setup.exe` — установщик NSIS
+- `Fawusk-alpha-0.18-linux-x64.tar.gz` — portable Linux x64
+- `Fawusk-alpha-0.18-linux-x64-installer.run` — устанавливаемый Linux x64
+- `SHA256SUMS.txt`
+
+## Честные ограничения
+- Заголовок/трейлер FAW 4 (флаги, размеры) не шифруются; имена, метаданные и содержимое — зашифрованы.
+- Recovery не чинит сам трейлер/метаданные recovery; CRC-32 защищает от случайной порчи, а не от злонамеренной подмены.
+- Симлинки на Windows при распаковке пропускаются; владелец/ACL/xattr/hardlinks не сохраняются.
+- Linux-бинарник кросс-компилирован; запуск на реальном Linux-дистрибутиве в этой альфе не проверялся.
+- Оптимизации zstd/deflate/checksum/FE1 и бенчмарки archive/fawarc в 0.18 не делались (фокус: FAW 4, LZMA2/XZ, AV).

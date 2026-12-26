@@ -164,7 +164,7 @@ func readUIBody(r *http.Request, v any) error {
 
 func validFormat(f string) bool {
 	switch f {
-	case "faw3", "faw2", "faw1", "zip":
+	case "faw4", "faw4-zstd", "faw4-lzma2", "faw3", "faw2", "faw1", "zip":
 		return true
 	}
 	return false
@@ -306,7 +306,8 @@ func (s *uiServer) apiOpen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Path string `json:"path"`
+		Path     string `json:"path"`
+		Password string `json:"password"`
 	}
 	if e := readUIBody(r, &req); e != nil {
 		uiError(w, 400, e)
@@ -355,12 +356,15 @@ func (s *uiServer) apiOpen(w http.ResponseWriter, r *http.Request) {
 		writeUIJSON(w, 200, map[string]any{"ok": true, "kind": "file", "path": abs, "size": a.Size, "size_known": a.SizeKnown, "modified": a.Modified, "date_known": a.DateKnown, "file_kind": iconKind(a)})
 		return
 	}
-	ctx := r.Context()
+	ctx := withFAW4Options(r.Context(), faw4Options{Password: req.Password})
 	entries, catErr := scanArchive(ctx, abs, nil)
 	av := scanSecurity(ctx, abs, nil)
 	resp := map[string]any{"ok": true, "kind": "archive", "path": abs, "entries": uiArchiveEntries(entries), "av": makeUIReport(av)}
 	if catErr != nil {
 		resp["entries_error"] = catErr.Error()
+		if code := archiveErrorCode(catErr); code != "" {
+			resp["entries_code"] = code
+		}
 	}
 	writeUIJSON(w, 200, resp)
 }
@@ -376,6 +380,9 @@ func (s *uiServer) apiPack(w http.ResponseWriter, r *http.Request) {
 		Level    int      `json:"level"`
 		Output   string   `json:"output"`
 		SkipScan bool     `json:"skip_scan"`
+		Password string   `json:"password"`
+		Recovery int      `json:"recovery"`
+		VolumeMB int      `json:"volume_mb"`
 	}
 	if e := readUIBody(r, &req); e != nil {
 		uiError(w, 400, e)
@@ -391,6 +398,22 @@ func (s *uiServer) apiPack(w http.ResponseWriter, r *http.Request) {
 	}
 	if !validLevel(req.Level) {
 		uiError(w, 400, errors.New("invalid compression level"))
+		return
+	}
+	if req.Recovery < 0 || req.Recovery > 5 {
+		uiError(w, 400, errors.New("invalid recovery percent (0..5)"))
+		return
+	}
+	if req.VolumeMB < 0 || req.VolumeMB > 1<<20 {
+		uiError(w, 400, errors.New("invalid volume size"))
+		return
+	}
+	if (req.Password != "" || req.Recovery > 0 || req.VolumeMB > 0) && !strings.HasPrefix(req.Format, "faw4") {
+		uiError(w, 400, errors.New("password, recovery and volumes are supported only by FAW 4"))
+		return
+	}
+	if len(req.Password) > 1024 {
+		uiError(w, 400, errors.New("password is too long"))
 		return
 	}
 	inputs := make([]string, 0, len(req.Paths))
@@ -438,7 +461,9 @@ func (s *uiServer) apiPack(w http.ResponseWriter, r *http.Request) {
 		uiError(w, 400, errors.New(tr("Папка назначения недоступна")))
 		return
 	}
-	res, e := packWithScanChoice(r.Context(), inputs, out, req.Format, req.Level, !req.SkipScan, nil)
+	baseFormat, _ := faw4FormatToken(req.Format)
+	pctx := withPackFormat(r.Context(), req.Format, req.Password, req.Recovery, req.VolumeMB)
+	res, e := packWithScanChoice(pctx, inputs, out, baseFormat, req.Level, !req.SkipScan, nil)
 	resp := map[string]any{"ok": e == nil, "output": out, "skip_scan": req.SkipScan}
 	if e != nil {
 		resp["error"] = e.Error()
@@ -458,6 +483,7 @@ func (s *uiServer) apiUnpack(w http.ResponseWriter, r *http.Request) {
 		Path     string             `json:"path"`
 		Dest     string             `json:"dest"`
 		Selected []extractionChoice `json:"selected"`
+		Password string             `json:"password"`
 	}
 	if e := readUIBody(r, &req); e != nil {
 		uiError(w, 400, e)
@@ -493,14 +519,18 @@ func (s *uiServer) apiUnpack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var res avResult
+	uctx := withFAW4Options(r.Context(), faw4Options{Password: req.Password})
 	if len(req.Selected) > 0 {
-		res, e = secureUnpackSelected(r.Context(), abs, dest, req.Selected, nil, nil)
+		res, e = secureUnpackSelected(uctx, abs, dest, req.Selected, nil, nil)
 	} else {
-		res, e = secureUnpack(r.Context(), abs, dest, nil)
+		res, e = secureUnpack(uctx, abs, dest, nil)
 	}
 	resp := map[string]any{"ok": e == nil, "dest": dest, "av": makeUIReport(res)}
 	if e != nil {
 		resp["error"] = e.Error()
+		if code := archiveErrorCode(e); code != "" {
+			resp["code"] = code
+		}
 	}
 	writeUIJSON(w, 200, resp)
 }

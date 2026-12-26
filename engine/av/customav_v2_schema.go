@@ -16,7 +16,7 @@ const (
 
 type avResultStats struct {
 	Files         int    `json:"files"`
-	Bytes         uint64 `json:"engine/internal/iox"`
+	Bytes         uint64 `json:"bytes"`
 	Findings      int    `json:"findings"`
 	SignatureHits int    `json:"signature_hits"`
 	HeuristicHits int    `json:"heuristic_hits"`
@@ -41,6 +41,11 @@ type avPEAnalysis struct {
 	Packed            bool     `json:"packed,omitempty"`
 	Signals           []string `json:"signals,omitempty"`
 	SuspiciousImports []string `json:"suspicious_imports,omitempty"`
+	ResourceEntropy   float64  `json:"resource_entropy,omitempty"`
+	TLS               bool     `json:"tls,omitempty"`
+	Signed            bool     `json:"signed,omitempty"`
+	DotNet            bool     `json:"dotnet,omitempty"`
+	Anomalies         []string `json:"anomalies,omitempty"`
 }
 
 type avELFAnalysis struct {

@@ -115,6 +115,17 @@ func avAnalyzePEv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 	if avV3PEOverlappingSections(f) {
 		p.Signals = avAddSignal(p.Signals, "overlapping_sections")
 	}
+	info := avV3PEInspect(f, b)
+	if info != nil {
+		p.ResourceEntropy = info.ResourceEntropy
+		p.TLS = info.TLS
+		p.Signed = info.Signed
+		p.DotNet = info.DotNet
+		p.Anomalies = info.Anomalies
+		for _, s := range info.Signals {
+			p.Signals = avAddSignal(p.Signals, s)
+		}
+	}
 	packer := avPEPackerSignals(b[:min(len(b), 4<<20)])
 	p.Signals = append(p.Signals, packer...)
 	p.RWX = rwx
@@ -157,6 +168,33 @@ func avAnalyzePEv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 		a.addWithMeta("medium", "PE_OVERLAPPING_SECTIONS", name,
 			"PE sections have overlapping raw data ranges",
 			"review", 25, avFindingMeta{Confidence: "high", Tags: []string{"v3", "pe", "anti-evasion"}})
+	}
+	if info != nil {
+		if info.ResourceHigh {
+			a.addWithMeta("medium", "PE_RESOURCE_HIGH_ENTROPY", name,
+				fmtx.Sprintf("PE resource data entropy %.2f", info.ResourceEntropy),
+				"review", 20, avFindingMeta{Confidence: "medium", Tags: []string{"v4", "pe", "resource"}})
+		}
+		if info.TLS {
+			a.addWithMeta("medium", "PE_TLS_DIRECTORY", name,
+				fmtx.Sprintf("PE TLS directory present (callbacks=%d)", info.TLSCallbacks),
+				"review", 15, avFindingMeta{Confidence: "medium", Tags: []string{"v4", "pe", "tls"}})
+		}
+		if info.CertInvalid {
+			a.addWithMeta("medium", "PE_CERTIFICATE_TABLE_INVALID", name,
+				"PE certificate table is malformed or out of bounds",
+				"review", 20, avFindingMeta{Confidence: "high", Tags: []string{"v4", "pe", "certificate"}})
+		}
+		if info.SectionOOB {
+			a.addWithMeta("medium", "PE_SECTION_OUT_OF_BOUNDS", name,
+				"PE section raw data extends beyond end of file",
+				"review", 15, avFindingMeta{Confidence: "high", Tags: []string{"v4", "pe", "anti-evasion"}})
+		}
+		if info.VirtualOnlyExec {
+			a.addWithMeta("medium", "PE_VIRTUAL_ONLY_EXEC_SECTION", name,
+				"PE has executable section with no raw data (virtual only)",
+				"review", 15, avFindingMeta{Confidence: "medium", Tags: []string{"v4", "pe", "anti-evasion"}})
+		}
 	}
 	if an != nil {
 		avV3Ensure(an)

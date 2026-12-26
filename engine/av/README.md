@@ -63,3 +63,9 @@
 - E1-2: OOXML ZIP now goes through engine/internal/zip via av/internal/compat/zip.go; archive/zip removed from av production. All codec stdlib seams (checksum/encode/deflate/json/pattern/zip) are closed.
 
 - V3-3 final perf: context-stream AC uses dense DFA tables (case-sensitive + folded) with precomputed output masks and early exit; lowercase copy skipped on clean lines in context.go/context_stream.go. Benchmarks: ScanCleanText64MiB 373-389 MB/s (172-180 ms/op, 21 allocs/op), StreamCleanText64MiB 378-379 MB/s (21 allocs/op); FuzzScanAVInput 8s 1,070,110 execs PASS; EICAR/clear, clean-doc FP, streaming parity/cancel/limit tests PASS; full engine vet/test green.
+
+## Alpha 0.18 — Engine 1.0.1 / CustomAV v3.1-v4
+- AV context prefilter: 2-byte literal pair-filter fast path (av_pair_build.go, av_pair_scan.go, av_pair_test.go; scanLineMask fold=true) — Scan/StreamCleanText64MiB ~519 MB/s (was ~383), parity vs dense DFA on mixed-case/punctuation/high-byte lines.
+- PE v4 detectors (av_v4_pe.go, av_v4_pe_dirs.go, av_v4_pe_sections.go): DataDirs-driven resource entropy >=7.2 (PE_RESOURCE_HIGH_ENTROPY review 20), TLS directory/callbacks (PE_TLS_DIRECTORY review 15), Authenticode certificate table bounds (PE_CERTIFICATE_TABLE_INVALID review 20), section raw out-of-bounds (PE_SECTION_OUT_OF_BOUNDS review 15), virtual-only exec section (PE_VIRTUAL_ONLY_EXEC_SECTION review 15); additive PE fields resource_entropy/tls/signed/dotnet/anomalies; fixed stats bytes JSON tag.
+- ELF v4 detector: PT_GNU_STACK executable segment -> signal exec_stack, ELF_EXEC_STACK review 15.
+- Tests: v4_pe_test.go, v4_pe_more_test.go, v4_elf_test.go, pefmt datadirs_test; EICAR/clear and clean-doc FP tests stay PASS; report_version remains 2 (additive fields only).
