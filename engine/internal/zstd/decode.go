@@ -402,8 +402,15 @@ func (fs *frameState) commit(block []byte) error {
 	if len(fs.hist) > 0 {
 		mask := uint64(len(fs.hist)) - 1
 		base := fs.total
-		for i, b := range block {
-			fs.hist[(base+uint64(i))&mask] = b
+		ringLen := len(fs.hist)
+		for off := 0; off < len(block); {
+			start := int((base + uint64(off)) & mask)
+			n := ringLen - start
+			if n > len(block)-off {
+				n = len(block) - off
+			}
+			copy(fs.hist[start:start+n], block[off:off+n])
+			off += n
 		}
 	}
 	if fs.checksum {
@@ -435,9 +442,20 @@ func (fs *frameState) copyMatch(out []byte, op int, offset uint64, ml int) error
 		if ringBytes > n {
 			ringBytes = n
 		}
-		mask := uint64(len(fs.hist)) - 1
-		for i := 0; i < ringBytes; i++ {
-			out[op+i] = fs.hist[(absSrc+uint64(i))&mask]
+		hl := len(fs.hist)
+		if hl == 0 {
+			return corruptf("match offset references unavailable history")
+		}
+		mask := uint64(hl) - 1
+		start := int(absSrc & mask)
+		first := hl - start
+		if first > ringBytes {
+			first = ringBytes
+		}
+		copy(out[op:op+first], fs.hist[start:start+first])
+		if ringBytes > first {
+			rest := ringBytes - first
+			copy(out[op+first:op+ringBytes], fs.hist[:rest])
 		}
 		op += ringBytes
 		n -= ringBytes
@@ -448,8 +466,20 @@ func (fs *frameState) copyMatch(out []byte, op int, offset uint64, ml int) error
 		if offset >= uint64(n) {
 			copy(out[op:op+n], out[srcIdx:srcIdx+n])
 		} else {
-			for i := 0; i < n; i++ {
-				out[op+i] = out[srcIdx+i]
+			srcBase := srcIdx
+			avail := int(offset)
+			if avail <= 0 {
+				return corruptf("invalid match offset")
+			}
+			for n > 0 {
+				c := avail
+				if c > n {
+					c = n
+				}
+				copy(out[op:op+c], out[srcBase:srcBase+c])
+				op += c
+				n -= c
+				avail += c
 			}
 		}
 	}

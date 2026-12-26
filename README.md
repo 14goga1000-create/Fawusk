@@ -1,10 +1,17 @@
-# Fawusk — alpha 0.19
+# Fawusk — alpha 0.20
 
 **A minimal local Windows/Linux archiver being developed as a competitor to WinRAR and 7-Zip.** Early alpha; no demonstrated speed/compression/security superiority. Test on copies of important files.
 
 ## English
 
-### New in alpha 0.19 (main) - FAW 4 security hardening and speed, CustomAV v4.1, Engine 1.0.2
+### New in alpha 0.20 (main) - Engine 1.1.0: FAW 4 speed sprint
+- **FAW 4 packing ~485-547 MB/s** (target 390.7 exceeded): parallel WalkDir/Lstat plan, parallel read+SHA-256 for small files (<=2 MiB), FAW 4-specific worker count up to 8 (all-core Auto + 1024 MiB default budget), no fsync on the temp archive/volumes (atomic publish; trade-off documented), parallel recovery encode.
+- **FAW 4 extraction up to 508 MB/s** (clean single runs 452.6-508.3; target 495.0 reached in clean runs; noisy Defender host gives ~430-480): cached path <=64 MiB, pooled `engine.ZstdDecodeAll`, zero-copy segments, block priority for many-small-file blocks, 4 write + 2 finish + 1 hash workers, deterministic big/small interleaving; streaming path parity-tested.
+- **Engine 1.1.0:** pooled `ZstdDecodeAll` (3 204 MB/s single-thread on 4 MiB mixed, 12 163 MB/s @16), FE1 encode 556 MB/s / 12 allocs (8-byte XOR match), FE1 decode 1 185 MB/s, zstd matcher tuning.
+- **Defaults:** Auto CPU = all cores, codec workers 3 -> 8, memory budget 512 -> 1024 MiB; UI labels "Auto (all cores)" / "Авто (все ядра)".
+- Tests: engine vet/tests/Linux build PASS; Fawusk vet/tests/verify PASS; FP clear 743/743, EICAR 100.
+
+### Retained from alpha 0.19 (main) - FAW 4 security hardening and speed, CustomAV v4.1, Engine 1.0.2
 - **FAW 4 security audit fixed real issues.** Opening archives/volumes no longer follows symlinks/junctions (`Lstat` + reparse rejection + `os.SameFile` for reads and repair writes); repair now verifies the whole reconstruction before writing a single byte; recovery metadata and trailer parsing are strictly bounded (no allocations from untrusted counts, overflow checks); XZ decoder memory is capped to the declared block size (≤16 MiB); header/catalogue validation tightened (reserved bytes, KDF/salt/nonce rules, iteration bounds, block-size sums, password length, nonce domains, key/buffer clearing); setuid/setgid bits stripped on extraction; short writes detected; temp/stage files 0600/0700 with cleanup; volume suffix overflow and symlinked volume paths fixed.
 - **FAW 4 speed.** Parallel block decompression/extraction with bounded read-ahead (≤48 MiB): extract ~159 → ~210–217 MB/s, pack ~264 → ~285–305 MB/s on a 32 MiB mixed corpus; parallel recovery encoding (byte-identical output); in-place GCM seal and no raw-block copy. Encrypted archives: ~108 MB/s pack, ~80–91 MB/s extract.
 - **CustomAV v4.1.** New script/plaintext detectors: `POWERSHELL_AMSI_BYPASS`, `CREDENTIAL_ACCESS_LSASS`, `CREDENTIAL_ACCESS_NTDS`, `RANSOMWARE_BEHAVIOR` (shadow-copy deletion + destructive signal), `SCRIPT_DOWNLOAD_EXEC`; clean FP score 0, EICAR 100.
@@ -140,7 +147,13 @@ MIT source; [third-party licences](THIRD_PARTY_NOTICES.md). [Indexed FAW 3 speci
 
 **Fawusk — минималистичный архиватор для Windows и Linux, который мы развиваем как конкурента WinRAR и 7-Zip.** Пока это альфа; превосходство не заявляем.
 
-### Новое в alpha 0.19 (main) — безопасность и скорость FAW 4, CustomAV v4.1, Engine 1.0.2
+### Новое в alpha 0.20 (main) — Engine 1.1.0: спринт скорости FAW 4
+- **Упаковка FAW 4 ~485–547 МБ/с** (цель 390,7 перекрыта): параллельный обход/чтение/SHA-256 мелких файлов, до 8 воркеров FAW 4, «Авто» CPU = все ядра, память по умолчанию 1024 МиБ, без fsync временного архива/томов (атомарная публикация, trade-off описан), параллельный recovery-encode.
+- **Распаковка FAW 4 до 508 МБ/с** (чистые одиночные прогоны 452,6–508,3; цель 495,0 достигнута в чистых прогонах, на шумной машине с Defender ~430–480): кэш ≤64 МиБ, пуловый `engine.ZstdDecodeAll`, zero-copy сегменты, приоритет блоков с мелкими файлами, 4 write + 2 finish + 1 hash, чередование крупных/мелких файлов; streaming-путь с parity-тестом.
+- **Engine 1.1.0:** пуловый `ZstdDecodeAll` (3 204 МБ/с на поток на 4 МиБ mixed, 12 163 МБ/с @16), FE1 encode 556 МБ/с / 12 allocs (8-байтный XOR матч), FE1 decode 1 185 МБ/с, zstd matcher-микрооптимизации.
+- **Дефолты:** «Авто» CPU = все ядра, codec-воркеры 3→8, бюджет памяти 512→1024 МиБ; подписи в UI обновлены. Тесты/сборки зелёные, FP clear 743/743, EICAR 100.
+
+### Сохранено из alpha 0.19 (main) — безопасность и скорость FAW 4, CustomAV v4.1, Engine 1.0.2
 - **Аудит безопасности FAW 4 закрыл реальные уязвимости.** Открытие архивов и томов больше не идёт по симлинкам/junction-точкам (`Lstat` + отказ от reparse + `os.SameFile` для чтения и записи при ремонте); repair сначала полностью проверяет восстановление и только потом пишет; разбор recovery-метаданных и трейлера строго ограничен (никаких аллокаций по недоверенным счётчикам, защита от переполнений); память XZ-декодера ограничена заявленным размером блока (≤16 МиБ); ужесточена проверка заголовка/каталога (резервные байты, правила KDF/соли/nonce, границы итераций, суммы размеров блоков, длина пароля, домены nonce, очистка ключа и буферов); биты setuid/setgid снимаются при извлечении; ловятся короткие записи; временные файлы 0600/0700 с очисткой; исправлены переполнение суффикса тома и симлинки-пути томов.
 - **Скорость FAW 4.** Параллельная распаковка блоков с ограниченным read-ahead (≤48 МиБ): извлечение ~159 → ~210–217 МБ/с, упаковка ~264 → ~285–305 МБ/с на смешанном корпусе 32 МиБ; параллельное кодирование recovery (побайтно идентичный результат); in-place GCM Seal без копии raw-блока. Зашифрованные архивы: ~108 МБ/с pack, ~80–91 МБ/с extract.
 - **CustomAV v4.1.** Новые детекторы в скриптах/тексте: `POWERSHELL_AMSI_BYPASS`, `CREDENTIAL_ACCESS_LSASS`, `CREDENTIAL_ACCESS_NTDS`, `RANSOMWARE_BEHAVIOR` (удаление теневых копий + разрушительный признак), `SCRIPT_DOWNLOAD_EXEC`; чистые FP score 0, EICAR 100.

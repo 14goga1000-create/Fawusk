@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -51,7 +52,14 @@ func planFAW4(ctx context.Context, inputs []string, output string) ([]faw4Item, 
 		if root == "." || root == string(filepath.Separator) {
 			return nil, 0, errors.New(faw4Tr("Выберите папку, а не корень диска"))
 		}
-		e = filepath.Walk(abs, func(p string, info os.FileInfo, err error) error {
+		type planNode struct {
+			path string
+			info os.FileInfo
+			link string
+			err  error
+		}
+		var nodes []planNode
+		walkErr := filepath.WalkDir(abs, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
 			}
@@ -61,29 +69,92 @@ func planFAW4(ctx context.Context, inputs []string, output string) ([]faw4Item, 
 			if strings.EqualFold(p, out) {
 				return errors.New(faw4Tr("Архив нельзя сохранить внутрь папки, которую упаковываете"))
 			}
+			if len(nodes) >= maxFiles {
+				return errors.New(faw4Tr("Лимит alpha: 100 000 объектов"))
+			}
+			nodes = append(nodes, planNode{path: p})
+			return nil
+		})
+		if walkErr != nil {
+			return nil, 0, walkErr
+		}
+		// Parallel metadata collection (Lstat + symlink target) in walk order.
+		metaWorkers := min(len(nodes), effectiveCPU(currentSettings(), runtime.GOMAXPROCS(0)))
+		if metaWorkers > 8 {
+			metaWorkers = 8
+		}
+		if metaWorkers > 1 {
+			metaJobs := make(chan int, metaWorkers*2)
+			var metaWg sync.WaitGroup
+			for w := 0; w < metaWorkers; w++ {
+				metaWg.Add(1)
+				go func() {
+					defer metaWg.Done()
+					for i := range metaJobs {
+						p := nodes[i].path
+						st, e := os.Lstat(p)
+						if e != nil {
+							nodes[i].err = e
+							continue
+						}
+						nodes[i].info = st
+						if st.Mode()&os.ModeSymlink != 0 {
+							target, e := os.Readlink(p)
+							if e == nil {
+								target, e = normalizeFAW4LinkTarget(target)
+							}
+							nodes[i].link = target
+							nodes[i].err = e
+						}
+					}
+				}()
+			}
+			for i := range nodes {
+				metaJobs <- i
+			}
+			close(metaJobs)
+			metaWg.Wait()
+		} else {
+			for i := range nodes {
+				p := nodes[i].path
+				st, e := os.Lstat(p)
+				if e != nil {
+					nodes[i].err = e
+					continue
+				}
+				nodes[i].info = st
+				if st.Mode()&os.ModeSymlink != 0 {
+					target, e := os.Readlink(p)
+					if e == nil {
+						target, e = normalizeFAW4LinkTarget(target)
+					}
+					nodes[i].link = target
+					nodes[i].err = e
+				}
+			}
+		}
+		for ni := range nodes {
+			p := nodes[ni].path
+			if e := check(ctx); e != nil {
+				return nil, 0, e
+			}
+			if nodes[ni].err != nil {
+				return nil, 0, nodes[ni].err
+			}
+			info := nodes[ni].info
+			link := nodes[ni].link
 			isSymlink := info.Mode()&os.ModeSymlink != 0
-			var link string
-			if isSymlink {
-				target, e := os.Readlink(p)
-				if e != nil {
-					return e
-				}
-				target, e = normalizeFAW4LinkTarget(target)
-				if e != nil {
-					return e
-				}
-				link = target
-			} else {
+			if !isSymlink {
 				if isLink(info) || platformUnsafe(p, info) {
-					return fmt.Errorf(faw4Tr("Симлинки, junction и специальные файлы не поддерживаются: %s"), p)
+					return nil, 0, fmt.Errorf(faw4Tr("Симлинки, junction и специальные файлы не поддерживаются: %s"), p)
 				}
 				if !info.IsDir() && !info.Mode().IsRegular() {
-					return fmt.Errorf(faw4Tr("Неподдерживаемый тип файла: %s"), p)
+					return nil, 0, fmt.Errorf(faw4Tr("Неподдерживаемый тип файла: %s"), p)
 				}
 			}
 			rel, e := filepath.Rel(abs, p)
 			if e != nil {
-				return e
+				return nil, 0, e
 			}
 			name := root
 			if rel != "." {
@@ -91,28 +162,28 @@ func planFAW4(ctx context.Context, inputs []string, output string) ([]faw4Item, 
 			}
 			clean, e := safeName(name)
 			if e != nil {
-				return e
+				return nil, 0, e
 			}
 			if isSymlink {
 				if e := validateFAW4SymlinkTarget(clean, link); e != nil {
-					return fmt.Errorf("%s: %w", p, e)
+					return nil, 0, fmt.Errorf("%s: %w", p, e)
 				}
 			}
 			key := strings.ToLower(clean)
 			if seen[key] {
-				return fmt.Errorf(faw4Tr("Повторяется путь в архиве: %s"), name)
+				return nil, 0, fmt.Errorf(faw4Tr("Повторяется путь в архиве: %s"), name)
 			}
 			seen[key] = true
 			if len(entries) >= maxFiles {
-				return errors.New(faw4Tr("Лимит alpha: 100 000 объектов"))
+				return nil, 0, errors.New(faw4Tr("Лимит alpha: 100 000 объектов"))
 			}
 			if !info.IsDir() && !isSymlink {
 				if uint64(info.Size()) > maxSingle {
-					return errors.New(faw4Tr("Лимит alpha: 8 ГиБ на один файл"))
+					return nil, 0, errors.New(faw4Tr("Лимит alpha: 8 ГиБ на один файл"))
 				}
 				total += info.Size()
 				if total < 0 || uint64(total) > maxTotal {
-					return errors.New(faw4Tr("Лимит alpha: 20 ГиБ суммарно"))
+					return nil, 0, errors.New(faw4Tr("Лимит alpha: 20 ГиБ суммарно"))
 				}
 			}
 			entryName := clean
@@ -120,10 +191,6 @@ func planFAW4(ctx context.Context, inputs []string, output string) ([]faw4Item, 
 				entryName += "/"
 			}
 			entries = append(entries, faw4Item{path: p, name: entryName, info: info, mode: faw4UnixMode(info.Mode()), symlink: isSymlink, link: link})
-			return nil
-		})
-		if e != nil {
-			return nil, 0, e
 		}
 		if st, e := os.Stat(abs); e == nil && st.IsDir() {
 			rel, e := filepath.Rel(abs, out)
@@ -133,6 +200,107 @@ func planFAW4(ctx context.Context, inputs []string, output string) ([]faw4Item, 
 		}
 	}
 	return entries, total, nil
+}
+
+// faw4PackWorkers chooses the FAW 4 block pipeline parallelism. FAW 4
+// workers use LowerEncoderMem encoders and one raw block buffer
+// (4-16 MiB) each, so a 96 MiB budget per worker is used instead of the
+// more conservative shared group-reader estimate. This lets a 32 MiB
+// eight-block archive use one worker per block on multi-core machines.
+func faw4PackWorkers(nBlocks int) int {
+	s := currentSettings()
+	cpu := effectiveCPU(s, runtime.GOMAXPROCS(0))
+	if cpu < 1 {
+		cpu = 1
+	}
+	mem := max(1, (s.MemoryMiB-128)/96)
+	w := min(nBlocks, cpu, mem)
+	if w > 32 {
+		w = 32
+	}
+	if w < 1 {
+		w = 1
+	}
+	return w
+}
+
+const faw4ParallelSmallFile = 2 << 20
+
+type faw4ReadJob struct {
+	it   faw4Item
+	done chan faw4ReadResult
+}
+
+type faw4ReadResult struct {
+	hash [32]byte
+	data []byte
+	err  error
+}
+
+func faw4ReadSmallFile(ctx context.Context, it faw4Item, bufPool chan []byte) faw4ReadResult {
+	var res faw4ReadResult
+	if e := check(ctx); e != nil {
+		res.err = e
+		return res
+	}
+	size := it.info.Size()
+	src, e := os.Open(it.path)
+	if e != nil {
+		res.err = e
+		return res
+	}
+	st, e := src.Stat()
+	if e != nil || !st.Mode().IsRegular() || st.Size() != size || !st.ModTime().Equal(it.info.ModTime()) || !os.SameFile(st, it.info) {
+		src.Close()
+		if e != nil {
+			res.err = e
+		} else {
+			res.err = faw4ChangedError()
+		}
+		return res
+	}
+	var data []byte
+	select {
+	case b := <-bufPool:
+		if cap(b) >= int(size) {
+			data = b[:size]
+		} else {
+			data = make([]byte, size)
+		}
+	default:
+		data = make([]byte, size)
+	}
+	if size > 0 {
+		if _, e := io.ReadFull(src, data); e != nil {
+			src.Close()
+			res.err = e
+			return res
+		}
+	}
+	var extra [1]byte
+	if n, er := src.Read(extra[:]); n != 0 || (er != nil && er != io.EOF) {
+		src.Close()
+		res.err = faw4ChangedError()
+		return res
+	}
+	after, e := src.Stat()
+	if e != nil || after.Size() != st.Size() || !after.ModTime().Equal(st.ModTime()) {
+		src.Close()
+		if e != nil {
+			res.err = e
+		} else {
+			res.err = faw4ChangedError()
+		}
+		return res
+	}
+	src.Close()
+	if size > 0 {
+		res.hash = sha256.Sum256(data)
+	} else {
+		res.hash = sha256.Sum256(nil)
+	}
+	res.data = data
+	return res
 }
 
 type faw4BlockJob struct {
@@ -307,7 +475,7 @@ func packFAW4(ctx context.Context, inputs []string, output string, level int, pr
 
 	// Bounded parallel block compression pipeline.
 	nBlocks := int((uint64(total) + uint64(blockSize) - 1) / uint64(blockSize))
-	workers := resourceWorkers(runtime.GOMAXPROCS(0), max(1, nBlocks), currentSettings())
+	workers := faw4PackWorkers(max(1, nBlocks))
 	if workers < 1 {
 		workers = 1
 	}
@@ -428,7 +596,82 @@ func packFAW4(ctx context.Context, inputs []string, output string, level int, pr
 
 	counter := &copying{ctx: ctx, total: total, report: progress}
 	emitWorkProgress(ctx, "pack", 0, total)
-	for _, it := range items {
+
+	// Parallel read + per-file SHA-256 for small regular files; large files
+	// are streamed on the main goroutine. Results are still consumed in
+	// catalogue order and block compression stays in order.
+	readWorkers := min(workers, 8)
+	useParallelRead := readWorkers > 1 && total >= 256<<10
+	var smallChans []chan faw4ReadResult
+	var readJobs chan faw4ReadJob
+	var readWg sync.WaitGroup
+	var bufPool chan []byte
+	nextJob, inFlight := 0, 0
+	windowSize := max(16, readWorkers*2)
+	if windowSize > 32 {
+		windowSize = 32
+	}
+	var dispatch func() error
+	if useParallelRead {
+		smallChans = make([]chan faw4ReadResult, len(items))
+		readJobs = make(chan faw4ReadJob, windowSize)
+		bufPool = make(chan []byte, windowSize+readWorkers+2)
+		for w := 0; w < readWorkers; w++ {
+			readWg.Add(1)
+			go func() {
+				defer readWg.Done()
+				for job := range readJobs {
+					job.done <- faw4ReadSmallFile(ctx, job.it, bufPool)
+				}
+			}()
+		}
+		defer func() {
+			close(readJobs)
+			readWg.Wait()
+			for _, ch := range smallChans {
+				if ch != nil {
+					select {
+					case r := <-ch:
+						if r.data != nil {
+							clear(r.data)
+						}
+					default:
+					}
+				}
+			}
+		}()
+		dispatch = func() error {
+			for inFlight < windowSize && nextJob < len(items) {
+				it := items[nextJob]
+				if it.symlink || it.info.IsDir() || it.info.Size() > faw4ParallelSmallFile {
+					nextJob++
+					continue
+				}
+				if e := check(ctx); e != nil {
+					return e
+				}
+				ch := make(chan faw4ReadResult, 1)
+				smallChans[nextJob] = ch
+				readJobs <- faw4ReadJob{it: it, done: ch}
+				inFlight++
+				nextJob++
+			}
+			return nil
+		}
+		if e := dispatch(); e != nil {
+			return e
+		}
+	}
+	returnBuf := func(data []byte) {
+		if bufPool != nil && cap(data) > 0 && cap(data) <= faw4ParallelSmallFile {
+			select {
+			case bufPool <- data[:0]:
+			default:
+			}
+		}
+	}
+
+	for i, it := range items {
 		if e := check(ctx); e != nil {
 			return e
 		}
@@ -443,6 +686,49 @@ func packFAW4(ctx context.Context, inputs []string, output string, level int, pr
 			continue
 		}
 		ent := faw4Entry{archiveEntry: archiveEntry{Name: name, Size: uint64(it.info.Size()), SizeKnown: true, Modified: stamp, DateKnown: true, Mode: it.mode}}
+		if useParallelRead && smallChans[i] != nil {
+			res := <-smallChans[i]
+			smallChans[i] = nil
+			inFlight--
+			if e := dispatch(); e != nil {
+				returnBuf(res.data)
+				return e
+			}
+			if res.err != nil {
+				returnBuf(res.data)
+				return res.err
+			}
+			data := res.data
+			ent.Hash = res.hash
+			counter.label = faw4Tr("Упаковка: ") + name
+			if len(data) > 0 {
+				if _, e := counter.Write(data); e != nil {
+					returnBuf(data)
+					return e
+				}
+				rest := data
+				for len(rest) > 0 {
+					n := blockSize - len(raw)
+					if n > len(rest) {
+						n = len(rest)
+					}
+					old := len(raw)
+					raw = raw[:old+n]
+					copy(raw[old:], rest[:n])
+					rest = rest[n:]
+					cursor += uint64(n)
+					if len(raw) == blockSize {
+						if e := flush(); e != nil {
+							returnBuf(data)
+							return e
+						}
+					}
+				}
+			}
+			returnBuf(data)
+			entries = append(entries, ent)
+			continue
+		}
 		src, e := os.Open(it.path)
 		if e != nil {
 			return e
@@ -584,9 +870,9 @@ func packFAW4(ctx context.Context, inputs []string, output string, level int, pr
 	if e := check(ctx); e != nil {
 		return e
 	}
-	if e := tmp.Sync(); e != nil {
-		return e
-	}
+	// The archive is closed before publishing; skip fsync so a pack does not
+	// wait for a synchronous disk flush. A crash cannot expose a partial
+	// output, though power loss shortly after packing may lose the new file.
 	if e := tmp.Close(); e != nil {
 		closed = true
 		return e
@@ -672,9 +958,6 @@ func faw4PublishVolumes(ctx context.Context, tempName, output string, volumeSize
 		n, ce := io.CopyBuffer(vf, io.LimitReader(src, expected), buf)
 		if ce == nil && n != expected {
 			ce = io.ErrUnexpectedEOF
-		}
-		if ce == nil {
-			ce = vf.Sync()
 		}
 		if cl := vf.Close(); ce == nil {
 			ce = cl

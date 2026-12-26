@@ -27,7 +27,7 @@ func (r *cancelReader) Read(p []byte) (int, error) {
 func TestIterAVersionAndScanReader(t *testing.T) {
 	eicar := []byte("X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*")
 	r, err := Scan(context.Background(), Input{Name: "e.txt", Data: eicar}, Options{})
-	if err != nil || r.Version != "1.0.2" || r.EngineVersion != "lawo-av/1.0.2" || r.Verdict != "TEST SIGNATURE DETECTED" {
+	if err != nil || r.Version != "1.1.0" || r.EngineVersion != "lawo-av/1.1.0" || r.Verdict != "TEST SIGNATURE DETECTED" {
 		t.Fatalf("scan: err=%v version=%q engine=%q verdict=%q", err, r.Version, r.EngineVersion, r.Verdict)
 	}
 	rr, err := ScanReader(context.Background(), InputReader{Name: "e.txt", Reader: iotest.OneByteReader(bytes.NewReader(eicar)), Size: int64(len(eicar))}, Options{})

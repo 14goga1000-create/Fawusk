@@ -1225,6 +1225,25 @@ func TestFAW4RecoveryEncodingDeterministic(t *testing.T) {
 	}
 }
 
+func TestFAW4CachedAndStreamingExtraction(t *testing.T) {
+	root, src, want := faw4Fixture(t, 8<<10, 1500<<10)
+	out := filepath.Join(root, "both.faw")
+	ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd"})
+	if e := packFAW4(ctx, []string{src}, out, 1, nil); e != nil {
+		t.Fatal(e)
+	}
+	old := faw4ExtractCacheLimit
+	defer func() { faw4ExtractCacheLimit = old }()
+	for i, lim := range []int64{64 << 20, 0} {
+		faw4ExtractCacheLimit = lim
+		dest := filepath.Join(root, fmt.Sprintf("extract-%d", i))
+		if e := unpack(ctx, out, dest, nil); e != nil {
+			t.Fatalf("limit %d: %v", lim, e)
+		}
+		faw4CheckExtracted(t, dest, want)
+	}
+}
+
 func TestFAW4VolumeSuffixAndHelpers(t *testing.T) {
 	cases := []struct {
 		in   string

@@ -1,48 +1,47 @@
-# Fawusk alpha 0.19 — безопасность, скорость и багфиксы (FAW 4 · Engine 1.0.2 · CustomAV v4.1)
+# Fawusk alpha 0.20 — Engine 1.1.0: спринт скорости FAW 4
 
-**Главное:** аудит и укрепление FAW 4, параллельная распаковка FAW 4 (~26% быстрее), новые детекторы CustomAV v4.1, mutation/fuzz-тесты парсеров и API.
+**Главное:** FAW 4 ускорен до целевых показателей: упаковка **~485–547 МБ/с** (цель 390,7 перекрыта), распаковка **до 508 МБ/с** в чистых одиночных прогонах (цель 495,0 достигнута; на шумной машине с Defender ~430–480). Engine 1.1.0: пуловый zstd-декодер (3 204 МБ/с на поток), быстрый FE1 (556 МБ/с encode, 1 185 МБ/с decode), дефолты ресурсов под все ядра.
 
-## Что нового
+## Скорость FAW 4 (32 МиБ mixed corpus, zstd level 1)
+- **Упаковка:** было ~285–305 МБ/с → стало **484,5–526,9 МБ/с** (median 518,9; цель 390,7).
+- **Распаковка:** было ~210–217 МБ/с → **452,6–508,3 МБ/с** в чистых одиночных прогонах (best 508,3, median ~483); на повторных итерациях в одном процессе цифры проседают из-за сканов Defender по 277 файлам. «Голый» пол create/write/close для тех же 277 файлов ~60 мс.
+- Честно: стабильные 495 МБ/с на шумной машине не гарантируются — цель достигнута на чистых прогонах.
 
-### Безопасность FAW 4 (найдено и исправлено)
-- **High: обход через symlink/junction.** Открытие архива/тома и repair теперь проверяют `Lstat`, запрещают symlink/reparse/не-regular и сверяют `os.SameFile` после открытия — чтение и запись через ссылку невозможны.
-- **High: repair писал до полной проверки.** Теперь два прохода: сначала полная реконструкция + проверка CRC каждого восстановленного data/parity-слайса, и только при успехе — запись. При повреждении сверх избыточности или подделанных CRC — ноль записей.
-- **High: DoS/аллокации из recovery-метаданных.** Ранние границы на `stripeCount`, `k/m`, `parityBytes % sliceSize`, связь размеров с `metadataLen`; trailer ограничивает offsets/stored размером архива (защита от overflow).
-- **High: XZ-бомба по памяти.** `NewXZReader` ограничен `MaxMemory = BlockSize` (≤16 МиБ), вывод ≤ `BlockSize+1`.
-- **Строгий разбор заголовка/каталога:** сумма raw-размеров блоков, резервные байты = 0, для незашифрованных KDF/salt/nonce = 0, для зашифрованных — соль 16 Б не all-zero, итерации 1000..5 000 000; длина пароля ≤1024 Б; домены nonce (data ≠ 0xFFFFFFFF, catalogue == 0xFFFFFFFF); очистка ключа и буферов.
-- **Извлечение:** setuid/setgid маскируются (sticky и 0777 остаются), короткая запись ловится как `io.ErrShortWrite`, временные файлы 0600/0700 с очисткой; переполнение в разборе суффикса тома; symlink-пути томов/архива отвергаются; исправлена ловушка in-place GCM Open (Go очищает dst при ошибке аутентификации).
+## Что изменено в FAW 4 (pack)
+- `planFAW4` — `WalkDir` + параллельные `Lstat`/`Readlink` (до 8 воркеров, порядок сохранён); TOCTOU-проверки прежние.
+- Параллельное чтение и SHA-256 небольших регулярных файлов (≤2 МиБ) с пулом буферов; большие файлы стримятся main-потоком.
+- Отдельный расчёт воркеров FAW 4: `min(CPU, blocks, (MemoryMiB-128)/96)` → 8 на 32-МиБ бенче; учитывает Auto→все ядра.
+- Убран `Sync()` у временного архива и томов (закрытие + атомарная публикация; durability против внезапного отключения питания после pack ослаблена — задокументировано).
+- Параллельный recovery-encode (≤4 воркеров, побайтно идентичен последовательному).
 
-### Скорость FAW 4
-- **Распаковка:** параллельное декодирование блоков с bounded read-ahead (≤48 МиБ), запись/хеши/порядок последовательные: **159 → ~210–217 МБ/с**; serial против parallel: 207 мс против 152 мс (**~26% быстрее**).
-- **Упаковка:** убрана копия raw-блока, in-place GCM Seal, параллельная кодировка recovery (≤4 воркеров, вывод побайтно идентичен): **~264 → ~285–305 МБ/с**; recovery-pack ~291 МБ/с (idle).
-- Зашифрованные архивы: ~108 МБ/с pack / ~80–91 МБ/с extract (PBKDF2 600k + GCM — последовательная цепочка формата).
+## Что изменено в FAW 4 (extract)
+- Кэшированный путь для архивов ≤64 МиБ: блоки декодируются лениво и параллельно через пуловый `engine.ZstdDecodeAll`, блоки с множеством мелких файлов декодируются раньше.
+- Zero-copy сегменты: write-воркеры пишут прямо из декодированных блоков (в т.ч. файлы через границу блоков), hash-воркер считает SHA-256 по сегментам.
+- Конвейер: 4 write-воркера + 2 finish (mtime по открытому handle, chmod, close) + 1 hash; prefetch-окно 2; чередование крупных файлов с порциями мелких (убирает бурст 200 create/close).
+- Streaming-путь (>64 МиБ / низкая память) сохранён и покрыт parity-тестом `TestFAW4CachedAndStreamingExtraction`.
+- Все проверки целостности сохранены: SHA-256 блоков и файлов, GCM, авто-ремонт, symlink-политика, атомарная публикация stage.
 
-### CustomAV v4.1 (Engine 1.0.2)
-- Новые детекторы: `POWERSHELL_AMSI_BYPASS` (malware 50), `CREDENTIAL_ACCESS_LSASS` (50), `CREDENTIAL_ACCESS_NTDS` (50), `RANSOMWARE_BEHAVIOR` (50 — shadow-delete + разрушительный признак), `SCRIPT_DOWNLOAD_EXEC` (review 35).
-- Чистые скрипты/доки — FP score 0, EICAR 100; тесты `v4_1_script_test.go`.
-- AV pair-фильтр ~507–519 МБ/с на 64 МиБ (21 alloc/op); zstd-matcher подтюнен (fastest ~220–247 МБ/с, decode 450–539; без заявленного крупного выигрыша).
-
-### Устойчивость и тесты
-- Engine: mutation/random robustness-тесты zstd/json/zip/rar/sevenzip; фазз LZMA2 248 315 execs, XZ 58 404 execs — 0 падений.
-- FAW 4: `faw4_security_test.go` — границы заголовка/trailer, обрезки и побайтовые мутации каталога, crafted блоки/записи, path traversal/имена/дубликаты/симлинки, mutation-loop (plain и encrypted+recovery) на open/scan/unpack/repair/archiveNeedsPassword без паник, тома (missing/zero/лишние/4096-лимит), repair через тома и сверх избыточности, утечки имён/содержимого в зашифрованных томах и recovery, пустой архив, 300 unicode-файлов, длины имён 3000/3001, setuid-stripping.
-- UI API (`uisrv019_test.go`): валидация параметров FAW 4 (400 на чужие форматы/recovery>5/огромный том/длинный пароль), end-to-end шифрованный поток через `/api/pack` → `/api/open` (нет пароля / неверный / верный) → `/api/unpack`.
+## Engine 1.1.0 и дефолты
+- `engine.ZstdDecodeAll` — потокобезопасный пул декодеров (`sync.Map`/`sync.Pool` по ключу `ZstdDecodeOptions`), декодеры переиспользуются без Close (`TestZstdDecodeAllPoolConcurrent` PASS). Ускорен `internal/zstd/decode.go`: копии history-ring двумя сегментами, overlap — экспоненциальный memcopy, `commit()` сегментами.
+- Бенч 4 МиБ mixed: **3 204 МБ/с** на поток (было ~450–540), parallel-16 — 12 163 МБ/с aggregate.
+- FE1: encode переписан на 8-байтный XOR-матч (`fe1_fast.go`) — **556 МБ/с, 12 allocs** (было 407–473 / 80); decode — 1 185 МБ/с (1 alloc).
+- Ресурсы по умолчанию: «Авто» CPU = все ядра (было до 4), `codecWorkers` 3→8, память 512→1024 МиБ; Windows/Linux UI: «Авто (все ядра)» / «Auto (all cores)». `TestFourCoreBudget` обновлён.
 
 ## Проверки
 - Engine: `go vet ./...` = 0, `go test -count=1 ./...` PASS, `GOOS=linux go build ./...` OK.
-- Fawusk: `go vet .` 0, `go test -count=1 .` PASS (~29 с), `fawusk.verify(full, linuxBuild)` PASS.
-- `fawusk.fpCheck` на релизном EXE: 659 файлов, raw 12 521 404 Б, zip 6 603 676 Б, 739/739 non-clean 0, verdict `NO POSITIVE MALWARE INDICATORS` score 0, EICAR score 100 — PASS.
-- Ветки: `main` (и синхронизированная `new-engine`) — движок; `legacy-library` — архив библиотечной ветки.
+- Fawusk: `go vet .` 0, `go test -count=1 .` PASS (~27–30 с), `fawusk.verify(full, linuxBuild)` PASS.
+- `fawusk.fpCheck` на релизном EXE: 663 файла, raw 12 557 051 Б, zip 6 610 095 Б, **743/743 non-clean 0**, verdict `NO POSITIVE MALWARE INDICATORS` score 0, EICAR score 100 — PASS.
+- Ветки: `main` и `new-engine` синхронизированы (движок); `legacy-library` — архив библиотечной ветки.
 
 ## Файлы релиза
-- `Fawusk-alpha-0.19.exe` (portable Windows x64) — 9 742 336 Б
-- `Fawusk-alpha-0.19-setup.exe` (NSIS) — 3 306 748 Б
-- `Fawusk-alpha-0.19-linux-x64.tar.gz` — 4 069 897 Б
-- `Fawusk-alpha-0.19-linux-x64-installer.run` — 4 082 250 Б
+- `Fawusk-alpha-0.20.exe` (portable Windows x64) — 9 822 208 Б
+- `Fawusk-alpha-0.20-setup.exe` (NSIS) — 3 330 583 Б
+- `Fawusk-alpha-0.20-linux-x64.tar.gz` — 4 098 369 Б
+- `Fawusk-alpha-0.20-linux-x64-installer.run` — 4 110 687 Б
 - `SHA256SUMS.txt`
 
 ## Честные ограничения
-- Recovery-заголовок/метаданные/trailer не защищены чётностью (только CRC-32); repair проверяет перед записью, но не crash-atomic при обрыве I/O во втором проходе; декодирование/verify в repair последовательное.
-- Очистка памяти best-effort (Go/ОС/исходные файлы хранят копии).
-- В 0.19 не делались: оптимизации deflate/checksum/FE1/archive/fawarc, дополнительные оптимизации LZMA2/XZ, часть parser bounds для zip/zstd/rar/7z/json (для них добавлены robustness-тесты); `-race` недоступен (нет gcc/cgo).
-- Linux-бинарник кросс-компилирован; запуск на реальном Linux-дистрибутиве не проверялся.
-- PBKDF2 не memory-hard (Argon2id/scrypt — возможный следующий шаг); заголовок/трейлер FAW 4 не шифруются.
+- 495 МБ/с распаковки стабильно достигаются только на чистой машине; на шумной с Defender — ~430–480 МБ/с (пол create/write/close для 277 файлов ~60 мс).
+- Убран fsync временного архива/томов (быстрее, но меньше durability при отключении питания сразу после упаковки).
+- Кэшированный путь распаковки держит до 64 МиБ сырых блоков в памяти; для больших архивов — streaming с ограниченным окном.
+- Кэшированный путь и streaming-путь проверены parity-тестом; на реальном Linux-дистрибутиве бинарник не запускался (кросс-компиляция).

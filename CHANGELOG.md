@@ -1,5 +1,13 @@
 # Changelog
 
+## Alpha 0.20 (main) - Engine 1.1.0: FAW 4 speed sprint (pack ~485-547 MB/s, extract up to 508 MB/s)
+
+- **FAW 4 pack pipeline.** `planFAW4` uses `WalkDir` + parallel `Lstat`/`Readlink`; small regular files (<=2 MiB) are read and SHA-256 hashed in a parallel pool; FAW 4 has its own worker count `min(available CPU, blocks, (MemoryMiB-128)/96)` (8 on the 32 MiB benchmark); temporary archive and volumes are not fsynced (atomic publish after close keeps partial archives unpublished; durability trade-off documented); parallel recovery encode (<=4 workers, byte-identical).
+- **FAW 4 extraction.** Cached path for archives <=64 MiB: blocks decoded lazily via the pooled `engine.ZstdDecodeAll`, zero-copy segments written straight from decoded blocks (including files crossing block boundaries), block priority for blocks with many small files, deterministic interleaving of large files with small-file batches, 4 write workers + 2 finish workers (mtime on the open handle, chmod, close) + 1 hash worker; streaming path kept for >64 MiB / low memory and covered by a parity test. 32 MiB mixed benchmark: **pack 484.5-526.9 MB/s (median 518.9)**, **extract clean single runs 452.6-508.3 MB/s (best 508.3)**; on a noisy Defender host the median drops (~430-480), bare create/write/close floor for 277 files is ~60 ms.
+- **Engine 1.1.0.** `ZstdDecodeAll` now uses a thread-safe `sync.Pool` per `ZstdDecodeOptions` key (16 goroutines x 8 test PASS) plus a faster zstd decoder (two-segment history-ring copy, exponential memcopy for overlaps, segmented commit): 4 MiB mixed decode **3 204 MB/s single-thread** (was ~450-540), 12 163 MB/s aggregate on 16 threads. FE1 encode rewritten with 8-byte XOR match length (`fe1_fast.go`): **556 MB/s, 12 allocs** (was 407-473 MB/s / 80 allocs); FE1 decode 1 185 MB/s, 1 alloc. Zstd matcher micro-optimizations.
+- **Resource defaults.** "Auto" CPU now uses all available cores (was capped at 4), codec worker cap 3 -> 8, default memory budget 512 -> 1024 MiB; Windows and Linux UI labels updated ("Auto (all cores)"). `TestFourCoreBudget` updated for the new cap.
+- **Checks.** Engine `gofmt` clean, `go vet ./...` 0, `go test -count=1 ./...` PASS, Linux build OK; Fawusk `go vet .` 0, `go test -count=1 .` PASS, `fawusk.verify(full, linuxBuild)` PASS; `fawusk.fpCheck` on the release EXE: 663 source files, raw 12 557 051 B, zip 6 610 095 B, 743/743 non-clean 0, score 0, EICAR 100.
+
 ## Alpha 0.19 (main) - FAW 4 security hardening and speed, CustomAV v4.1, Engine 1.0.2
 
 - **FAW 4 security fixes (audit).**

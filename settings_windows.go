@@ -108,7 +108,7 @@ func cfgProc(h uintptr, m uint32, w, l uintptr) uintptr {
 		cfgControl(int(cfgGenTitle), "STATIC", tr("Настройки ресурсов"), 0x0, 26, 56, 500, 24)
 		cfgControl(int(cfgGenCPU), "STATIC", tr("Лимит потоков CPU"), 0x0, 26, 100, 230, 24)
 		cfgControl(int(cfgCPU), "COMBOBOX", "", 0x10000|3|0x200000, 300, 95, 206, 160)
-		for _, v := range []string{tr("Авто (до 4)"), "1", "2", "4"} {
+		for _, v := range []string{tr("Авто (все ядра)"), "1", "2", "4"} {
 			send.Call(cfgControls[int(cfgCPU)], 0x143, 0, ptr(u(v)))
 		}
 		cfgControl(int(cfgGenMem), "STATIC", tr("Бюджет памяти"), 0x0, 26, 152, 230, 24)

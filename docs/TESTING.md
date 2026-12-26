@@ -1,3 +1,13 @@
+# Alpha 0.20 delivery checks (FAW 4 speed sprint + Engine 1.1.0)
+
+- **Engine 1.1.0 / Zstd+FE1.** From `Fawusk/engine`: `go vet ./...` 0, `go test -count=1 ./...` PASS, `GOOS=linux go build ./...` OK. `ZstdDecodeAll`: pooled per-options `sync.Pool` (`TestZstdDecodeAllPoolConcurrent` 16x8 PASS); `BenchmarkZstdDecodeAll4MiBMixed` 3 204 MB/s single-thread, Parallel-16 12 163 MB/s aggregate. FE1 encode 556 MB/s / 12 allocs, decode 1 185 MB/s.
+- **FAW 4 benchmark (32 MiB mixed, zstd level 1).** Pack 484.5-526.9 MB/s (median 518.9; target 390.7 exceeded). Unpack clean single runs 452.6-508.3 MB/s (best 508.3, target 495.0 reached in clean runs; noisy Defender host ~430-480); bare create/write/close floor for 277 files ~60 ms. Repeated in-process iterations degrade due to Defender scans.
+- **FAW 4 checks.** `go vet .` 0, `go test -count=1 .` PASS (~27-30 s), `TestFAW4CachedAndStreamingExtraction` parity PASS, security/mutation tests PASS; `fawusk.verify(full, linuxBuild)` PASS.
+- **Defaults.** Auto CPU = all available cores, `codecWorkers` cap 8, default memory budget 1024 MiB; UI "Auto (all cores)" / "Авто (все ядра)"; `TestFourCoreBudget` updated.
+- **fpCheck on `dist/Fawusk-alpha-0.20.exe`:** 663 source files, raw 12 557 051 B, zip 6 610 095 B, 743/743 non-clean 0, verdict `NO POSITIVE MALWARE INDICATORS` score 0, EICAR score 100 - PASS.
+- **Artifacts (26.12.2026).** Fawusk-alpha-0.20.exe 9 822 208 B (FileVersion 0.20.0.0), setup 3 330 583 B, linux tar.gz 4 098 369 B, installer.run 4 110 687 B, SHA256SUMS.txt.
+- **Docs.** `engine/README.md` (1.1.0), `docs/FAW4.md` perf pipeline, `CHANGELOG.md`, `README.md`, `RELEASE_RU.md`.
+
 # Alpha 0.19 delivery checks (FAW 4 security/speed + Engine 1.0.2 + CustomAV v4.1)
 
 - **Engine 1.0.2 / CustomAV v4.1.** From `Fawusk/engine`: `gofmt` clean, `go vet ./...` exit 0, `go test -count=1 ./...` PASS, `GOOS=linux go build ./...` OK. New script detectors `POWERSHELL_AMSI_BYPASS`, `CREDENTIAL_ACCESS_LSASS`, `CREDENTIAL_ACCESS_NTDS`, `RANSOMWARE_BEHAVIOR` (malware 50), `SCRIPT_DOWNLOAD_EXEC` (review 35); FP clear score 0, EICAR 100. Robustness: mutation/random tests zstd/json/zip/rar/sevenzip PASS; fuzz LZMA2 248 315 execs, XZ 58 404 execs clean. AV pair-filter ~507-519 MB/s (21 allocs); zstd matcher micro-optimized (noisily benchmarked, no regression).

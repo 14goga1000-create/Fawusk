@@ -12,7 +12,7 @@ import (
 )
 
 func TestFourCoreBudget(t *testing.T) {
-	for _, c := range []struct{ cpu, groups, want int }{{1, 100, 1}, {2, 100, 1}, {4, 100, 3}, {8, 100, 3}, {4, 1, 1}, {4, 2, 2}, {4, 0, 1}} {
+	for _, c := range []struct{ cpu, groups, want int }{{1, 100, 1}, {2, 100, 1}, {4, 100, 3}, {8, 100, 7}, {12, 100, 8}, {4, 1, 1}, {4, 2, 2}, {4, 0, 1}} {
 		if got := codecWorkers(c.cpu, c.groups); got != c.want {
 			t.Fatal(c, got)
 		}

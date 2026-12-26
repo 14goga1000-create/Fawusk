@@ -9,9 +9,9 @@ import (
 	"sync"
 )
 
-// Reserve one logical processor for file I/O and hashing; three codec workers
-// on a four-core CPU. Honour the Go/container CPU limit, and don't start idle
-// workers for small archives. This doesn't change the FAW 3 wire format.
+// Reserve one logical processor for file I/O and hashing; allow up to eight
+// codec workers on larger CPUs. Honour the Go/container CPU limit, and don't
+// start idle workers for small archives. This doesn't change the FAW 3 wire format.
 func codecWorkers(cpu, groups int) int {
 	if groups < 1 {
 		return 1
@@ -20,8 +20,8 @@ func codecWorkers(cpu, groups int) int {
 	if n < 1 {
 		n = 1
 	}
-	if n > 3 {
-		n = 3
+	if n > 8 {
+		n = 8
 	}
 	if n > groups {
 		n = groups

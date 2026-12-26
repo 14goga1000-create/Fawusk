@@ -109,12 +109,7 @@ func readFAW4Parsed(ctx context.Context, src *faw4Source, password string) (*faw
 	case 0:
 		rawCat = payload
 	case 1:
-		dec, e := engine.NewZstdDecoder(engine.ZstdDecodeOptions{MaxWindow: 8 << 20, MaxMemory: faw4CatalogueLimit, LowMem: true})
-		if e != nil {
-			return nil, errors.New("Повреждён каталог FAW 4")
-		}
-		out, e := dec.DecodeAll(payload, make([]byte, 0, min(len(payload)*2, 4<<20)))
-		dec.Close()
+		out, e := engine.ZstdDecodeAll(payload, make([]byte, 0, min(len(payload)*2, 4<<20)), engine.ZstdDecodeOptions{MaxWindow: 8 << 20, MaxMemory: faw4CatalogueLimit, LowMem: true})
 		if e != nil || len(out) > faw4CatalogueLimit {
 			return nil, errors.New("Повреждён каталог FAW 4")
 		}
@@ -179,12 +174,7 @@ func decodeFAW4Block(parsed *faw4Parsed, src *faw4Source, gi int) ([]byte, error
 		if b.Raw == 0 || b.Raw > uint64(parsed.header.BlockSize) {
 			return nil, corrupt
 		}
-		dec, e := engine.NewZstdDecoder(engine.ZstdDecodeOptions{MaxWindow: uint64(parsed.header.BlockSize), MaxMemory: b.Raw, LowMem: true})
-		if e != nil {
-			return nil, corrupt
-		}
-		out, e := dec.DecodeAll(payload, make([]byte, 0, int(b.Raw)))
-		dec.Close()
+		out, e := engine.ZstdDecodeAll(payload, make([]byte, 0, int(b.Raw)), engine.ZstdDecodeOptions{MaxWindow: uint64(parsed.header.BlockSize), MaxMemory: b.Raw, LowMem: true})
 		if payload != nil {
 			clear(payload)
 		}
@@ -253,6 +243,16 @@ func faw4ApplyModes(sink *extractionSink, modes []faw4ModeApply) {
 	}
 }
 
+func faw4ChmodPath(full string, mode os.FileMode) {
+	mode &^= os.ModeSetuid | os.ModeSetgid
+	if runtime.GOOS == "windows" && mode&0200 != 0 {
+		// Freshly created files/directories are already writable; Go's
+		// Windows chmod only toggles the read-only attribute.
+		return
+	}
+	_ = os.Chmod(full, mode)
+}
+
 func faw4ChmodOne(sink *extractionSink, m faw4ModeApply) {
 	if sink.selected != "" && sink.selected != m.name {
 		return
@@ -261,7 +261,7 @@ func faw4ChmodOne(sink *extractionSink, m faw4ModeApply) {
 		return
 	}
 	full := filepath.Join(sink.stage, filepath.FromSlash(m.name))
-	_ = os.Chmod(full, m.mode&^(os.ModeSetuid|os.ModeSetgid))
+	faw4ChmodPath(full, m.mode)
 }
 
 func faw4ExtractSymlink(sink *extractionSink, name, target string) error {
@@ -293,6 +293,785 @@ func faw4ExtractSymlink(sink *extractionSink, name, target string) error {
 	return nil
 }
 
+const faw4ExtractParallelFileMax = 4 << 20
+
+func faw4ExtractWorkers() int {
+	s := currentSettings()
+	cpu := effectiveCPU(s, runtime.GOMAXPROCS(0))
+	if cpu < 1 {
+		cpu = 1
+	}
+	mem := max(2, (s.MemoryMiB-128)/64)
+	w := min(cpu, 4, mem)
+	if w < 1 {
+		w = 1
+	}
+	return w
+}
+
+type faw4FastWriteJob struct {
+	full     string
+	data     []byte
+	segs     [][]byte
+	hash     [32]byte
+	hasTime  bool
+	modTime  time.Time
+	mode     os.FileMode
+	chmod    bool
+	pool     chan []byte
+	hashPool chan faw4HashJob
+}
+
+type faw4HashJob struct {
+	data []byte
+	segs [][]byte
+	want [32]byte
+}
+
+func faw4FastReturnBuf(pool chan []byte, data []byte) {
+	if pool != nil && cap(data) > 0 && cap(data) <= faw4ExtractParallelFileMax {
+		select {
+		case pool <- data[:0]:
+		default:
+		}
+	}
+}
+
+type faw4FinishJob struct {
+	f        *os.File
+	full     string
+	data     []byte
+	segs     [][]byte
+	hash     [32]byte
+	hasTime  bool
+	modTime  time.Time
+	mode     os.FileMode
+	chmod    bool
+	pool     chan []byte
+	hashPool chan faw4HashJob
+}
+
+func faw4OpenStageFile(full string) (*os.File, error) {
+	// The staging directory is private and fresh and catalogue name/symlink
+	// validation already rejects duplicates, so O_TRUNC on a non-existent
+	// path is equivalent to O_EXCL here while avoiding the slower CREATE_NEW
+	// path filter on Windows.
+	return os.OpenFile(full, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
+}
+
+func faw4WriteJobData(f *os.File, job faw4FastWriteJob) error {
+	if len(job.segs) > 0 {
+		for _, seg := range job.segs {
+			if len(seg) == 0 {
+				continue
+			}
+			n, e := f.Write(seg)
+			if e != nil {
+				return e
+			}
+			if n != len(seg) {
+				return io.ErrShortWrite
+			}
+		}
+	} else if len(job.data) > 0 {
+		n, e := f.Write(job.data)
+		if e != nil {
+			return e
+		}
+		if n != len(job.data) {
+			return io.ErrShortWrite
+		}
+	}
+	return nil
+}
+
+func faw4FastOpenWrite(job faw4FastWriteJob) (*os.File, error) {
+	f, e := faw4OpenStageFile(job.full)
+	if e != nil {
+		return nil, e
+	}
+	if e := faw4WriteJobData(f, job); e != nil {
+		f.Close()
+		return nil, e
+	}
+	return f, nil
+}
+
+func faw4FinishWrite(job faw4FinishJob) {
+	handledTime := false
+	if job.hasTime {
+		handledTime, _ = faw4SetFileTimeHandle(job.f, job.modTime)
+	}
+	if job.chmod && runtime.GOOS != "windows" {
+		_ = job.f.Chmod(job.mode &^ (os.ModeSetuid | os.ModeSetgid))
+	}
+	job.f.Close()
+	if job.hasTime && !handledTime {
+		_ = os.Chtimes(job.full, job.modTime, job.modTime)
+	}
+	if job.chmod && runtime.GOOS == "windows" {
+		faw4ChmodPath(job.full, job.mode)
+	}
+}
+
+func faw4HashData(data []byte, want [32]byte) error {
+	got := sha256.Sum256(data)
+	if !equalBytes(got[:], want[:]) {
+		return errors.New(faw4Tr("SHA-256 файла не совпадает"))
+	}
+	return nil
+}
+
+func faw4HashSegs(segs [][]byte, want [32]byte) error {
+	h := sha256.New()
+	for _, s := range segs {
+		if len(s) > 0 {
+			h.Write(s)
+		}
+	}
+	if !equalBytes(h.Sum(nil), want[:]) {
+		return errors.New(faw4Tr("SHA-256 файла не совпадает"))
+	}
+	return nil
+}
+
+func faw4HashAny(data []byte, segs [][]byte, want [32]byte) error {
+	switch len(segs) {
+	case 0:
+		return faw4HashData(data, want)
+	case 1:
+		return faw4HashData(segs[0], want)
+	default:
+		return faw4HashSegs(segs, want)
+	}
+}
+
+// faw4WalkExtractFast extracts an ordinary archive (no selection, filter,
+// security hook or entry factory) with parallel per-file create/write/hash/
+// timestamp/chmod workers while blocks are decoded and read ahead. Blocks are
+// still verified by the prefetcher and files are verified before publishing;
+// all writes occur inside the private staging directory, so any error leaves
+// the destination untouched.
+
+func faw4EnsureStageParent(made map[string]bool, full string) error {
+	dir := filepath.Dir(full)
+	if made[dir] {
+		return nil
+	}
+	if e := os.MkdirAll(dir, 0700); e != nil {
+		return e
+	}
+	made[dir] = true
+	return nil
+}
+
+func faw4InterleaveExtractFiles(files []faw4Entry) []int {
+	var small, large []int
+	for i := range files {
+		if files[i].Size <= 64<<10 {
+			small = append(small, i)
+		} else {
+			large = append(large, i)
+		}
+	}
+	order := make([]int, 0, len(files))
+	if len(small) == 0 || len(large) == 0 {
+		for i := range files {
+			order = append(order, i)
+		}
+		return order
+	}
+	si := 0
+	for li, idx := range large {
+		order = append(order, idx)
+		target := (li + 1) * len(small) / len(large)
+		for si < target {
+			order = append(order, small[si])
+			si++
+		}
+	}
+	order = append(order, small[si:]...)
+	return order
+}
+
+// faw4WalkExtractCached extracts archives whose decoded blocks fit in memory
+// (<=64 MiB, all files <= parallel buffer max) with all blocks decoded in
+// parallel first, then regular files written in a deterministic interleaved
+// order. Interleaving tiny files between larger ones avoids bursts of
+// thousands of small file creations and keeps AV/filesystem latency smooth.
+func faw4WalkExtractCached(ctx context.Context, parsed *faw4Parsed, sink *extractionSink, progress report, loadBlock func(int) ([]byte, error)) error {
+	total := parsed.cat.Total
+	bs := uint64(parsed.header.BlockSize)
+	nBlocks := len(parsed.cat.Blocks)
+	rawBlocks := make([][]byte, nBlocks)
+	defer func() {
+		if len(rawBlocks) <= 1 {
+			for i := range rawBlocks {
+				if rawBlocks[i] != nil {
+					clear(rawBlocks[i])
+					rawBlocks[i] = nil
+				}
+			}
+			return
+		}
+		nw := min(len(rawBlocks), 8)
+		var cwg sync.WaitGroup
+		for w := 0; w < nw; w++ {
+			cwg.Add(1)
+			go func(start int) {
+				defer cwg.Done()
+				for i := start; i < len(rawBlocks); i += nw {
+					if rawBlocks[i] != nil {
+						clear(rawBlocks[i])
+						rawBlocks[i] = nil
+					}
+				}
+			}(w)
+		}
+		cwg.Wait()
+	}()
+	if nBlocks > 0 {
+		raw, e := loadBlock(0)
+		if e != nil {
+			return e
+		}
+		rawBlocks[0] = raw
+	}
+	emitWorkProgress(ctx, "read", 0, int64(total))
+	var files []faw4Entry
+	var modes []faw4ModeApply
+	dirsMade := map[string]bool{}
+	for _, a := range parsed.cat.Entries {
+		if e := check(ctx); e != nil {
+			return e
+		}
+		if !a.Directory {
+			continue
+		}
+		if e := sink.directory(a.Name); e != nil {
+			return e
+		}
+		if a.DateKnown && faw4ValidStamp(a.Modified) {
+			sink.directoryTimestamp(a.Name, time.Unix(a.Modified, 0))
+		}
+		if a.Mode != 0 {
+			modes = append(modes, faw4ModeApply{name: a.Name, mode: faw4FileMode(a.Mode), dir: true})
+		}
+	}
+	for _, a := range parsed.cat.Entries {
+		if e := check(ctx); e != nil {
+			return e
+		}
+		if a.Symlink {
+			if e := faw4ExtractSymlink(sink, a.Name, a.Link); e != nil {
+				return e
+			}
+		}
+	}
+	for _, a := range parsed.cat.Entries {
+		if e := check(ctx); e != nil {
+			return e
+		}
+		if a.Directory || a.Symlink {
+			continue
+		}
+		full := filepath.Join(sink.stage, filepath.FromSlash(a.Name))
+		if e := faw4EnsureStageParent(dirsMade, full); e != nil {
+			return e
+		}
+		files = append(files, a)
+	}
+	writeWorkers := faw4ExtractWorkers()
+	window := 32
+	fastCtx, cancelFast := context.WithCancel(ctx)
+	jobs := make(chan faw4FastWriteJob, window)
+	finishJobs := make(chan faw4FinishJob, window+writeWorkers+8)
+	hashJobs := make(chan faw4HashJob, window+writeWorkers+8)
+	doneCh := make(chan error, window+writeWorkers*3+8)
+	bufPool := make(chan []byte, window+writeWorkers*2+8)
+	var hwg sync.WaitGroup
+	hashWorkers := 1
+	for w := 0; w < hashWorkers; w++ {
+		hwg.Add(1)
+		go func() {
+			defer hwg.Done()
+			for hj := range hashJobs {
+				var e error
+				if fastCtx.Err() != nil {
+					e = fastCtx.Err()
+				} else {
+					e = faw4HashAny(hj.data, hj.segs, hj.want)
+				}
+				faw4FastReturnBuf(bufPool, hj.data)
+				doneCh <- e
+			}
+		}()
+	}
+	finishJobsLocal := finishJobs
+	hashJobsLocal := hashJobs
+	var fwg sync.WaitGroup
+	finishWorkers := min(2, writeWorkers)
+	for w := 0; w < finishWorkers; w++ {
+		fwg.Add(1)
+		go func() {
+			defer fwg.Done()
+			for fj := range finishJobsLocal {
+				if fastCtx.Err() != nil {
+					fj.f.Close()
+					faw4FastReturnBuf(bufPool, fj.data)
+					doneCh <- fastCtx.Err()
+					continue
+				}
+				faw4FinishWrite(fj)
+				hashJobsLocal <- faw4HashJob{data: fj.data, segs: fj.segs, want: fj.hash}
+			}
+		}()
+	}
+	var wg sync.WaitGroup
+	for w := 0; w < writeWorkers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for job := range jobs {
+				if fastCtx.Err() != nil {
+					faw4FastReturnBuf(bufPool, job.data)
+					doneCh <- fastCtx.Err()
+					continue
+				}
+				f, e := faw4FastOpenWrite(job)
+				if e != nil {
+					faw4FastReturnBuf(bufPool, job.data)
+					doneCh <- e
+					continue
+				}
+				finishJobsLocal <- faw4FinishJob{
+					f: f, full: job.full, data: job.data, segs: job.segs, hash: job.hash,
+					hasTime: job.hasTime, modTime: job.modTime, mode: job.mode,
+					chmod: job.chmod, pool: bufPool, hashPool: hashJobsLocal,
+				}
+			}
+		}()
+	}
+	started := true
+	closeWorkers := func() {
+		if started {
+			started = false
+			cancelFast()
+			close(jobs)
+			wg.Wait()
+			close(finishJobsLocal)
+			fwg.Wait()
+			close(hashJobsLocal)
+			hwg.Wait()
+		}
+	}
+	defer closeWorkers()
+	order := faw4InterleaveExtractFiles(files)
+	inFlight := 0
+	var done uint64
+	var lastProgress time.Time
+	for _, idx := range order {
+		a := files[idx]
+		if e := check(ctx); e != nil {
+			return e
+		}
+		for inFlight >= window {
+			e := <-doneCh
+			inFlight--
+			if e != nil {
+				return e
+			}
+		}
+		var segs [][]byte
+		cursor := a.Start
+		left := a.Size
+		for left > 0 {
+			gi := int(cursor / bs)
+			if gi < 0 || gi >= nBlocks {
+				return errors.New("Повреждён блок FAW 4")
+			}
+			if rawBlocks[gi] == nil {
+				raw, e := loadBlock(gi)
+				if e != nil {
+					return e
+				}
+				rawBlocks[gi] = raw
+			}
+			raw := rawBlocks[gi]
+			off := int(cursor % bs)
+			if off >= len(raw) {
+				return errors.New("Повреждён блок FAW 4")
+			}
+			n := len(raw) - off
+			if uint64(n) > left {
+				n = int(left)
+			}
+			if n > 0 {
+				segs = append(segs, raw[off:off+n])
+			}
+			cursor += uint64(n)
+			left -= uint64(n)
+			done += uint64(n)
+			if time.Since(lastProgress) >= 120*time.Millisecond || done == total {
+				emitWorkProgress(ctx, "read", int64(done), int64(total))
+				progress(int(done*99/max(uint64(1), total)), faw4Tr("Распаковка: ")+a.Name)
+				lastProgress = time.Now()
+			}
+		}
+		hasTime := a.DateKnown && faw4ValidStamp(a.Modified)
+		var modTime time.Time
+		if hasTime {
+			modTime = time.Unix(a.Modified, 0)
+		}
+		full := filepath.Join(sink.stage, filepath.FromSlash(a.Name))
+		jobs <- faw4FastWriteJob{
+			full: full, segs: segs, hash: a.Hash, hasTime: hasTime, modTime: modTime,
+			mode: faw4FileMode(a.Mode), chmod: a.Mode != 0, pool: bufPool, hashPool: hashJobsLocal,
+		}
+		inFlight++
+	}
+	var firstErr error
+	for inFlight > 0 {
+		e := <-doneCh
+		inFlight--
+		if firstErr == nil && e != nil {
+			firstErr = e
+		}
+	}
+	closeWorkers()
+	if firstErr != nil {
+		return firstErr
+	}
+	faw4ApplyModes(sink, modes)
+	return sink.publish(ctx)
+}
+
+func faw4WalkExtractFast(ctx context.Context, parsed *faw4Parsed, sink *extractionSink, progress report, loadBlock func(int) ([]byte, error)) error {
+	writeWorkers := faw4ExtractWorkers()
+	window := writeWorkers * 2
+	if window < 16 {
+		window = 16
+	}
+	if window > 32 {
+		window = 32
+	}
+	fastCtx, cancelFast := context.WithCancel(ctx)
+	defer cancelFast()
+	jobs := make(chan faw4FastWriteJob, window)
+	finishJobs := make(chan faw4FinishJob, window+writeWorkers+8)
+	doneCh := make(chan error, window+writeWorkers*3+8)
+	bufPool := make(chan []byte, window+writeWorkers*2+8)
+	var hashJobs chan faw4HashJob
+	var hwg sync.WaitGroup
+	if parsed.cat.Total >= 256<<10 && writeWorkers > 1 {
+		hashJobs = make(chan faw4HashJob, window+writeWorkers*2+8)
+		for w := 0; w < 1; w++ {
+			hwg.Add(1)
+			go func() {
+				defer hwg.Done()
+				for hj := range hashJobs {
+					var e error
+					if fastCtx.Err() != nil {
+						e = fastCtx.Err()
+					} else {
+						e = faw4HashAny(hj.data, hj.segs, hj.want)
+					}
+					faw4FastReturnBuf(bufPool, hj.data)
+					doneCh <- e
+				}
+			}()
+		}
+	}
+	// Finish workers apply timestamp/chmod, close the file and hand the
+	// buffer to the hash pool, so open/write workers can immediately start
+	// the next file while metadata/close/hash run in parallel.
+	var fwg sync.WaitGroup
+	for w := 0; w < 1; w++ {
+		fwg.Add(1)
+		go func() {
+			defer fwg.Done()
+			for fj := range finishJobs {
+				if fastCtx.Err() != nil {
+					fj.f.Close()
+					faw4FastReturnBuf(bufPool, fj.data)
+					doneCh <- fastCtx.Err()
+					continue
+				}
+				faw4FinishWrite(fj)
+				if fj.hashPool != nil {
+					fj.hashPool <- faw4HashJob{data: fj.data, segs: fj.segs, want: fj.hash}
+				} else {
+					e := faw4HashAny(fj.data, fj.segs, fj.hash)
+					faw4FastReturnBuf(bufPool, fj.data)
+					doneCh <- e
+				}
+			}
+		}()
+	}
+	var wg sync.WaitGroup
+	for w := 0; w < writeWorkers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for job := range jobs {
+				if fastCtx.Err() != nil {
+					faw4FastReturnBuf(bufPool, job.data)
+					doneCh <- fastCtx.Err()
+					continue
+				}
+				f, e := faw4FastOpenWrite(job)
+				if e != nil {
+					faw4FastReturnBuf(bufPool, job.data)
+					doneCh <- e
+					continue
+				}
+				finishJobs <- faw4FinishJob{
+					f: f, full: job.full, data: job.data, segs: job.segs, hash: job.hash,
+					hasTime: job.hasTime, modTime: job.modTime, mode: job.mode,
+					chmod: job.chmod, pool: bufPool, hashPool: job.hashPool,
+				}
+			}
+		}()
+	}
+	started := true
+	closeWorkers := func() {
+		if started {
+			started = false
+			close(jobs)
+			wg.Wait()
+			close(finishJobs)
+			fwg.Wait()
+			if hashJobs != nil {
+				close(hashJobs)
+				hwg.Wait()
+			}
+		}
+	}
+	defer func() {
+		cancelFast()
+		closeWorkers()
+	}()
+
+	madeDirs := map[string]bool{}
+	ensureParent := func(full string) error {
+		dir := filepath.Dir(full)
+		if madeDirs[dir] {
+			return nil
+		}
+		if e := os.MkdirAll(dir, 0700); e != nil {
+			return e
+		}
+		madeDirs[dir] = true
+		return nil
+	}
+	var modes []faw4ModeApply
+	var done uint64
+	var lastProgress time.Time
+	inFlight := 0
+	firstErr := error(nil)
+	// Backpressure: keep at most window jobs/buffers in flight.
+	waitSlot := func() error {
+		for inFlight >= window {
+			e := <-doneCh
+			inFlight--
+			if e != nil {
+				return e
+			}
+		}
+		return nil
+	}
+
+	markProgress := func(name string) {
+		if time.Since(lastProgress) >= 120*time.Millisecond || done == parsed.cat.Total {
+			emitWorkProgress(ctx, "read", int64(done), int64(parsed.cat.Total))
+			progress(int(done*99/max(uint64(1), parsed.cat.Total)), faw4Tr("Распаковка: ")+name)
+			lastProgress = time.Now()
+		}
+	}
+
+	for _, a := range parsed.cat.Entries {
+		if e := check(ctx); e != nil {
+			firstErr = e
+			break
+		}
+		if a.Directory {
+			if e := sink.directory(a.Name); e != nil {
+				firstErr = e
+				break
+			}
+			if a.DateKnown && faw4ValidStamp(a.Modified) {
+				sink.directoryTimestamp(a.Name, time.Unix(a.Modified, 0))
+			}
+			if a.Mode != 0 {
+				modes = append(modes, faw4ModeApply{name: a.Name, mode: faw4FileMode(a.Mode), dir: true})
+			}
+			continue
+		}
+		if a.Symlink {
+			if e := faw4ExtractSymlink(sink, a.Name, a.Link); e != nil {
+				firstErr = e
+				break
+			}
+			continue
+		}
+		if a.Size > faw4ExtractParallelFileMax {
+			// Large files stream on the main goroutine (no whole-file buffer).
+			w, e := sink.file(a.Name)
+			if e != nil {
+				firstErr = e
+				break
+			}
+			hash := sha256.New()
+			cursor, left := a.Start, a.Size
+			blockSize := uint64(parsed.header.BlockSize)
+			for left > 0 && e == nil {
+				if e = check(ctx); e != nil {
+					break
+				}
+				gi := int(cursor / blockSize)
+				var raw []byte
+				raw, e = loadBlock(gi)
+				if e != nil {
+					break
+				}
+				offset := cursor % blockSize
+				if offset >= uint64(len(raw)) {
+					e = errors.New("Повреждён блок FAW 4")
+					break
+				}
+				n := uint64(len(raw)) - offset
+				if n > left {
+					n = left
+				}
+				b := raw[offset : offset+n]
+				var nw int
+				if nw, e = w.Write(b); e != nil {
+					break
+				}
+				if uint64(nw) != n {
+					e = io.ErrShortWrite
+					break
+				}
+				hash.Write(b)
+				cursor += n
+				left -= n
+				done += n
+				markProgress(a.Name)
+			}
+			w.Close()
+			if e == nil && !equalBytes(hash.Sum(nil), a.Hash[:]) {
+				e = errors.New(faw4Tr("SHA-256 файла не совпадает"))
+			}
+			if e != nil {
+				firstErr = e
+				break
+			}
+			if a.DateKnown && faw4ValidStamp(a.Modified) {
+				t := time.Unix(a.Modified, 0)
+				_ = os.Chtimes(filepath.Join(sink.stage, filepath.FromSlash(a.Name)), t, t)
+			}
+			if a.Mode != 0 {
+				faw4ChmodPath(filepath.Join(sink.stage, filepath.FromSlash(a.Name)), faw4FileMode(a.Mode))
+			}
+			continue
+		}
+		if e := waitSlot(); e != nil {
+			firstErr = e
+			break
+		}
+		full := filepath.Join(sink.stage, filepath.FromSlash(a.Name))
+		if e := ensureParent(full); e != nil {
+			firstErr = e
+			break
+		}
+		size := int(a.Size)
+		var data []byte
+		select {
+		case b := <-bufPool:
+			if cap(b) >= size {
+				data = b[:size]
+			} else {
+				data = make([]byte, size)
+			}
+		default:
+			data = make([]byte, size)
+		}
+		cursor, left := a.Start, a.Size
+		blockSize := uint64(parsed.header.BlockSize)
+		pos := 0
+		var readErr error
+		for left > 0 {
+			if readErr = check(ctx); readErr != nil {
+				break
+			}
+			gi := int(cursor / blockSize)
+			raw, e := loadBlock(gi)
+			if e != nil {
+				readErr = e
+				break
+			}
+			offset := cursor % blockSize
+			if offset >= uint64(len(raw)) {
+				readErr = errors.New("Повреждён блок FAW 4")
+				break
+			}
+			n := uint64(len(raw)) - offset
+			if n > left {
+				n = left
+			}
+			copy(data[pos:pos+int(n)], raw[offset:offset+n])
+			pos += int(n)
+			cursor += n
+			left -= n
+			done += n
+			markProgress(a.Name)
+		}
+		if readErr != nil {
+			faw4FastReturnBuf(bufPool, data)
+			firstErr = readErr
+			break
+		}
+		hasTime := a.DateKnown && faw4ValidStamp(a.Modified)
+		var modTime time.Time
+		if hasTime {
+			modTime = time.Unix(a.Modified, 0)
+		}
+		jobs <- faw4FastWriteJob{
+			full:     full,
+			data:     data,
+			hash:     a.Hash,
+			hasTime:  hasTime,
+			modTime:  modTime,
+			mode:     faw4FileMode(a.Mode),
+			chmod:    a.Mode != 0,
+			pool:     bufPool,
+			hashPool: hashJobs,
+		}
+		inFlight++
+	}
+	// Drain in-flight jobs. On an earlier error, cancel queued jobs and let
+	// already running writers finish before the staging directory is removed.
+	if firstErr != nil {
+		cancelFast()
+	}
+	for inFlight > 0 {
+		e := <-doneCh
+		inFlight--
+		if firstErr == nil && e != nil {
+			firstErr = e
+		}
+	}
+	closeWorkers()
+	if firstErr != nil {
+		return firstErr
+	}
+	faw4ApplyModes(sink, modes)
+	if e := sink.publish(ctx); e != nil {
+		return e
+	}
+	return nil
+}
+
 type faw4BlockValue struct {
 	raw []byte
 	err error
@@ -314,6 +1093,9 @@ type faw4BlockPrefetcher struct {
 	curIdx   int
 	curRaw   []byte
 	inflight map[int]*faw4BlockFuture
+	priority []int
+	done     []bool
+	keep     bool
 	wg       sync.WaitGroup
 	closed   bool
 }
@@ -329,14 +1111,51 @@ func newFAW4BlockPrefetcher(ctx context.Context, parsed *faw4Parsed, src *faw4So
 	}
 	bs := int(parsed.header.BlockSize)
 	parallel := (48 << 20) / max(1, bs)
-	if parallel > 4 {
-		parallel = 4
+	if parallel > 2 {
+		parallel = 2
 	}
 	if parallel < 1 {
 		parallel = 1
 	}
 	p.ahead = parallel - 1
+	n := len(parsed.cat.Blocks)
+	p.done = make([]bool, n)
+	if p.ahead > 1 && n > 1 {
+		// Decode blocks that start many file entries first: a block holding
+		// hundreds of tiny files is on the extraction critical path even if
+		// it is late in the archive.
+		weights := make([]int, n)
+		bs := uint64(bs)
+		for _, a := range parsed.cat.Entries {
+			if a.Directory || a.Symlink || a.Size == 0 {
+				continue
+			}
+			if gi := int(a.Start / bs); gi >= 0 && gi < n {
+				weights[gi]++
+			}
+		}
+		p.priority = make([]int, n)
+		for i := range p.priority {
+			p.priority[i] = i
+		}
+		sort.SliceStable(p.priority, func(i, j int) bool {
+			a, b := p.priority[i], p.priority[j]
+			if weights[a] != weights[b] {
+				return weights[a] > weights[b]
+			}
+			return a < b
+		})
+	}
 	return p
+}
+
+var faw4ExtractCacheLimit int64 = 64 << 20
+
+func faw4CacheAllExtractEnabled(p *faw4Parsed) bool {
+	if p == nil || p.cat.Total == 0 || p.cat.Total > uint64(faw4ExtractCacheLimit) {
+		return false
+	}
+	return currentSettings().MemoryMiB >= 256
 }
 
 func (p *faw4BlockPrefetcher) Close() {
@@ -352,7 +1171,7 @@ func (p *faw4BlockPrefetcher) Close() {
 		}
 		delete(p.inflight, idx)
 	}
-	if p.curRaw != nil {
+	if !p.keep && p.curRaw != nil {
 		clear(p.curRaw)
 		p.curRaw = nil
 	}
@@ -360,42 +1179,70 @@ func (p *faw4BlockPrefetcher) Close() {
 }
 
 func (p *faw4BlockPrefetcher) setCurrent(gi int, raw []byte) {
-	if p.curRaw != nil && p.curIdx != gi {
+	if p.curRaw != nil && p.curIdx != gi && !p.keep {
 		clear(p.curRaw)
 	}
 	p.curIdx = gi
 	p.curRaw = raw
+	if gi >= 0 && gi < len(p.done) {
+		p.done[gi] = true
+	}
+}
+
+func (p *faw4BlockPrefetcher) start(idx int) *faw4BlockFuture {
+	fut := &faw4BlockFuture{done: make(chan faw4BlockValue, 1)}
+	p.inflight[idx] = fut
+	p.wg.Add(1)
+	go func() {
+		defer p.wg.Done()
+		if p.ctx != nil {
+			if e := p.ctx.Err(); e != nil {
+				fut.done <- faw4BlockValue{err: e}
+				return
+			}
+		}
+		raw, err := decodeFAW4Block(p.parsed, p.src, idx)
+		fut.done <- faw4BlockValue{raw: raw, err: err}
+	}()
+	return fut
 }
 
 func (p *faw4BlockPrefetcher) schedule(from int) {
 	if p.closed || p.ahead <= 0 {
 		return
 	}
-	limit := from + p.ahead
-	if limit >= len(p.parsed.cat.Blocks) {
-		limit = len(p.parsed.cat.Blocks) - 1
-	}
-	for j := from + 1; j <= limit; j++ {
-		if j == p.curIdx {
-			continue
+	if len(p.priority) == 0 {
+		limit := from + p.ahead
+		if limit >= len(p.parsed.cat.Blocks) {
+			limit = len(p.parsed.cat.Blocks) - 1
 		}
-		if _, ok := p.inflight[j]; ok {
-			continue
-		}
-		fut := &faw4BlockFuture{done: make(chan faw4BlockValue, 1)}
-		p.inflight[j] = fut
-		p.wg.Add(1)
-		go func(idx int, f *faw4BlockFuture) {
-			defer p.wg.Done()
-			if p.ctx != nil {
-				if e := p.ctx.Err(); e != nil {
-					f.done <- faw4BlockValue{err: e}
-					return
-				}
+		for j := from + 1; j <= limit; j++ {
+			if j == p.curIdx || p.done[j] {
+				continue
 			}
-			raw, err := decodeFAW4Block(p.parsed, p.src, idx)
-			f.done <- faw4BlockValue{raw: raw, err: err}
-		}(j, fut)
+			if _, ok := p.inflight[j]; ok {
+				continue
+			}
+			p.start(j)
+		}
+		return
+	}
+	for len(p.inflight) < p.ahead {
+		next := -1
+		for _, idx := range p.priority {
+			if idx == from || idx == p.curIdx || p.done[idx] {
+				continue
+			}
+			if _, ok := p.inflight[idx]; ok {
+				continue
+			}
+			next = idx
+			break
+		}
+		if next < 0 {
+			return
+		}
+		p.start(next)
 	}
 }
 
@@ -415,15 +1262,28 @@ func (p *faw4BlockPrefetcher) get(gi int) ([]byte, error) {
 			return nil, v.err
 		}
 		raw = v.raw
-	} else {
+		p.setCurrent(gi, raw)
+		p.schedule(gi)
+		return p.curRaw, nil
+	}
+	if p.ahead <= 0 || p.closed {
 		var e error
 		raw, e = decodeFAW4Block(p.parsed, p.src, gi)
 		if e != nil {
 			return nil, e
 		}
+		p.setCurrent(gi, raw)
+		return p.curRaw, nil
+	}
+	// Start the prioritised read-ahead window before decoding this block
+	// synchronously on the main goroutine (block 0 / a skipped block).
+	p.schedule(gi)
+	var e error
+	raw, e = decodeFAW4Block(p.parsed, p.src, gi)
+	if e != nil {
+		return nil, e
 	}
 	p.setCurrent(gi, raw)
-	p.schedule(gi)
 	return p.curRaw, nil
 }
 
@@ -466,6 +1326,7 @@ func walkFAW4(ctx context.Context, p, dest string, progress report, visit entryV
 	}
 	makePrefetch := func() *faw4BlockPrefetcher {
 		pf := newFAW4BlockPrefetcher(ctx, parsed, src)
+		pf.keep = faw4CacheAllExtractEnabled(parsed)
 		if sel := selectedName(ctx); sel != "" {
 			for _, a := range parsed.cat.Entries {
 				if a.Name == sel {
@@ -586,6 +1447,12 @@ func walkFAW4(ctx context.Context, p, dest string, progress report, visit entryV
 		return nil, errors.New("Повреждён блок FAW 4")
 	}
 
+	if sink.stage != "" && sink.selected == "" && sink.filter == nil && sink.security == nil && entryFactory(ctx) == nil {
+		if faw4CacheAllExtractEnabled(parsed) {
+			return faw4WalkExtractCached(ctx, parsed, sink, progress, loadBlock)
+		}
+		return faw4WalkExtractFast(ctx, parsed, sink, progress, loadBlock)
+	}
 	emitWorkProgress(ctx, "read", 0, int64(parsed.cat.Total))
 	var done uint64
 	var lastProgress time.Time

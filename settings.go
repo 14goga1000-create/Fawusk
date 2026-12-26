@@ -24,7 +24,7 @@ var settingsValue atomic.Pointer[appSettings]
 var startupCPU = runtime.GOMAXPROCS(0)
 
 func defaultSettings() appSettings {
-	return appSettings{Version: 1, Language: "RU", CPU: 0, MemoryMiB: 512}
+	return appSettings{Version: 1, Language: "RU", CPU: 0, MemoryMiB: 1024}
 }
 func currentSettings() appSettings {
 	if s := settingsValue.Load(); s != nil {
@@ -127,7 +127,7 @@ func writeSettings(p string, s appSettings) error {
 func effectiveCPU(s appSettings, available int) int {
 	n := s.CPU
 	if n == 0 {
-		n = 4
+		n = available
 	}
 	return max(1, min(n, max(1, available)))
 }

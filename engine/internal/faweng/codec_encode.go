@@ -100,10 +100,7 @@ func (e *fe1Encoder) encode(src []byte, level Level, dst []byte) []byte {
 					break
 				}
 				if binary.LittleEndian.Uint32(src[cand:]) == v {
-					l := 4
-					for l < maxLen && src[cand+l] == src[pos+l] {
-						l++
-					}
+					l := 4 + fe1MatchLen(src[cand+4:], src[pos+4:], maxLen-4)
 					if l > bestLen {
 						bestLen, bestDist = l, dist
 						if l == maxLen {

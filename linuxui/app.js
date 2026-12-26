@@ -53,7 +53,7 @@
       skipWarn2: 'Архив будет создан без антивирусной проверки содержимого. Это не значит, что он безопасен.', packRisk: 'Упаковать без проверки (на свой риск)', packGo: 'Упаковать',
       packing: 'Упаковка и проверка CustomAV…', unpacking: 'Распаковка и проверка CustomAV…', previewing: 'Извлечение выбранного файла…', loading: 'Загрузка…',
       packed: 'Архив создан', unpackedOk: 'Распаковано в новую папку', previewOpened: 'Файл передан браузеру (без запуска на компьютере)', copied: 'Скопировано',
-      settingsTitle: 'Настройки', language: 'Язык', cpu: 'Лимит потоков CPU', mem: 'Бюджет памяти', auto: 'Авто (до 4)', saveS: 'Сохранить', saved: 'Настройки сохранены',
+      settingsTitle: 'Настройки', language: 'Язык', cpu: 'Лимит потоков CPU', mem: 'Бюджет памяти', auto: 'Авто (все ядра)', saveS: 'Сохранить', saved: 'Настройки сохранены',
       noteRes: 'Мягкий бюджет памяти Go и число codec-потоков; это не жёсткий лимит всей памяти процесса. Безопасность CustomAV не отключается.',
       pathPh: 'Путь к файлу, папке или архиву', outPh: 'Путь нового архива', destPh: 'Путь новой папки', fnamePh: 'Имя архива',
       quitTitle: 'Закрыть Fawusk?', quitText: 'Локальный веб-интерфейс будет остановлен. Эту вкладку можно закрыть.', quitYes: 'Остановить', stopped: 'Fawusk остановлен. Вкладку можно закрыть.',
@@ -108,7 +108,7 @@
       skipWarn2: 'The archive will be created without an antivirus scan of its content. That does not mean it is safe.', packRisk: 'Pack without scanning (at my own risk)', packGo: 'Pack',
       packing: 'Packing and CustomAV scan…', unpacking: 'Extracting and CustomAV scan…', previewing: 'Extracting the selected file…', loading: 'Loading…',
       packed: 'Archive created', unpackedOk: 'Extracted into a new folder', previewOpened: 'File passed to the browser (not executed on this computer)', copied: 'Copied',
-      settingsTitle: 'Settings', language: 'Language', cpu: 'CPU thread limit', mem: 'Memory budget', auto: 'Auto (up to 4)', saveS: 'Save', saved: 'Settings saved',
+      settingsTitle: 'Settings', language: 'Language', cpu: 'CPU thread limit', mem: 'Memory budget', auto: 'Auto (all cores)', saveS: 'Save', saved: 'Settings saved',
       noteRes: 'Soft Go memory budget and codec worker count; not a hard limit of the whole process memory. CustomAV safety cannot be disabled.',
       pathPh: 'Path to a file, folder or archive', outPh: 'Path of the new archive', destPh: 'Path of the new folder', fnamePh: 'Archive name',
       quitTitle: 'Close Fawusk?', quitText: 'The local web interface will stop. You can close this tab.', quitYes: 'Stop', stopped: 'Fawusk stopped. You can close this tab.',
@@ -120,7 +120,7 @@
   };
 
   var S = {
-    lang: 'RU', version: '', home: '', settings: { cpu_threads: 0, memory_mib: 512, language: 'RU' },
+    lang: 'RU', version: '', home: '', settings: { cpu_threads: 0, memory_mib: 1024, language: 'RU' },
     kind: '', path: '', listing: null, entries: [], prefix: '', av: null, entriesError: '', fileInfo: null,
     sel: new Set(), sort: { col: 'name', desc: false }, busy: false, outTouched: false, fmtTouched: false
   };
@@ -167,7 +167,7 @@
     return [0, 1, 2, 4].indexOf(v) >= 0 ? v : 0;
   }
   function settingMem(s) {
-    if (!s) return 512;
+    if (!s) return 1024;
     var v = parseInt(s.memory_mib, 10);
     return [256, 512, 1024, 2048].indexOf(v) >= 0 ? v : 512;
   }

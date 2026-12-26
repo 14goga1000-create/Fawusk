@@ -1,4 +1,4 @@
-# Engine 1.0.2 - own zero-dependency engine for Fawusk and CustomAV
+# Engine 1.1.0 - own zero-dependency engine for Fawusk and CustomAV
 
 This directory is the **engine/** module (`module engine`, Go 1.25 directive) used by Fawusk on the `main` branch. It is a single self-contained Go engine: **no external modules, no third-party libraries, no downloads**. The Go standard library is used only behind documented ABI boundary seams (`internal/iox`, `contextx`, `timex`, `sys`, `fmtx`) to keep `io`/`context`/`time`/`os` types in public Go signatures; production `av`, `archive`, `cmd/fawarc` and `facade` contain no direct stdlib imports and every codec/parser is implemented inside the module.
 
@@ -16,7 +16,7 @@ This directory is the **engine/** module (`module engine`, Go 1.25 directive) us
   - `NewXZReader`, `NewXZReaderOptions`, `NewXZWriter`;
   - `OpenRARReader`, `NewRARReader`, `RARFileHeader`, `RAROptions`, `RARLink*`, `ErrRAR*`;
   - `OpenSevenZip`, `NewSevenZipReader`, `SevenZipFile`, `SevenZipReader`, `SevenZipReadCloser`, `SevenZipReadError`, `ErrSevenZipUnsupported`;
-  - `Version = "1.0.2"`.
+  - `Version = "1.1.0"`.
 - **Subpackages of the same module:** `engine/archive` (FAWARC01 archive layer + context-aware APIs, `cmd/fawarc`), `engine/av` (library-free CustomAV v2 static antivirus engine: streaming `Scan`/`ScanReader`, `SignatureDB` v1/v2, report v2, PE/ELF/PDF/Office/CFB/MS-OVBA detectors, `ScanFAWARC`/`ScanFAWENG`), `engine/cmd/engine` CLI.
 
 ## Usage
@@ -24,7 +24,7 @@ This directory is the **engine/** module (`module engine`, Go 1.25 directive) us
 From the Fawusk repository root, `Fawusk/go.mod` contains only a local module reference — no external `require`, no `go.sum`:
 
 ```go
-require engine v1.0.2
+require engine v1.1.0
 replace engine => ./engine
 ```
 
@@ -45,7 +45,7 @@ All external imports are forbidden in engine and Fawusk; `go list -deps ./...` c
 
 ## Roadmap
 
-See `ROADMAP.md`. Current milestone: **engine 1.0.2 / Fawusk Alpha 0.19** - FAW 4 security hardening and faster pack/extract, CustomAV v4.1, parser robustness tests. Previous: engine 1.0.1 / Alpha 0.18 (FAW 4, encryption, recovery, volumes, real LZMA2 encoder). Next: real zero-stdlib backends for the remaining ABI seams (E2, `E13_DESIGN.md`), then encoder/ratio upgrades and own media codecs (including video) on the shared entropy core.
+See `ROADMAP.md`. Current milestone: **engine 1.1.0 / Fawusk Alpha 0.20** - speed sprint: pooled `ZstdDecodeAll` (3.2 GB/s single-thread on 4 MiB mixed, 12.2 GB/s @16), faster FE1 encode (556 MB/s, 12 allocs) and decode (1.18 GB/s), zstd matcher tuning; FAW 4 pipeline reaches ~485-547 MB/s pack and ~450-508 MB/s extract on the 32 MiB benchmark (clean-run best 508 MB/s extract). Previous: engine 1.0.2 / Alpha 0.19 (FAW 4 security hardening), 1.0.1 / Alpha 0.18 (FAW 4, encryption, recovery, volumes). Next: real zero-stdlib backends for the remaining ABI seams (E2, `E13_DESIGN.md`), then encoder/ratio upgrades and own media codecs (including video) on the shared entropy core.
 
 ## E1-3 design (AV v3 / engine 1.0-dev, working tree, no release bump)
 
