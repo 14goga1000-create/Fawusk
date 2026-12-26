@@ -5,8 +5,8 @@ Usage (from the repository root, works on Windows and Linux):
     python installer/build_linux.py [--binary dist/fawusk-linux-amd64] [--skip-build] [--out dist]
 
 Outputs:
-    dist/Fawusk-alpha-0.20-linux-x64.tar.gz            portable (extract and run ./fawusk)
-    dist/Fawusk-alpha-0.20-linux-x64-installer.run     self-extracting installer (sh)
+    dist/Fawusk-alpha-0.21-linux-x64.tar.gz            portable (extract and run ./fawusk)
+    dist/Fawusk-alpha-0.21-linux-x64-installer.run     self-extracting installer (sh)
 """
 import argparse
 import hashlib
@@ -20,8 +20,8 @@ import tarfile
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-VERSION = '0.20'
-VERSION_FULL = 'alpha 0.20'
+VERSION = '0.21'
+VERSION_FULL = 'alpha 0.21'
 BASE = 'Fawusk-alpha-%s-linux-x64' % VERSION
 
 README = """Fawusk %(vf)s for Linux x64 (portable)

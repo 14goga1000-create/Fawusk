@@ -26,6 +26,17 @@
   <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5l9.5 16.5h-19z" fill="currentColor"/><path d="M12 9.5v5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.2" fill="#fff"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="9" width="11" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M16 9V6.5A2 2 0 0 0 14 4.5H6.5a2 2 0 0 0-2 2V15a2 2 0 0 0 2 2H8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M4 4l16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.1" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 12l8-8M16 7l3 3M13.5 9.5l2 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-unpack" viewBox="0 0 24 24"><path d="M4 10l8-6 8 6v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 16v-6M9 13l3-3 3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.5" r="1.2" fill="currentColor"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2.2"/></symbol>
 </svg>
 
 <header class="top">
@@ -45,10 +56,11 @@
 
 <main class="wrap">
   <section class="card pathbar">
-    <button id="btnOpen" class="btn primary" type="button" data-i18n="open"></button>
+    <button id="btnOpen" class="btn primary" type="button" data-i18n-title="openTitle"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg><span data-i18n="open"></span></button>
     <input id="pathInput" class="path" spellcheck="false" autocomplete="off" data-i18n-placeholder="pathPh" data-i18n-aria="pathLabel">
     <button id="btnGo" class="btn ghost" type="button" data-i18n="go"></button>
-    <button id="btnUp" class="btn ghost" type="button" data-i18n="up"></button>
+    <button id="btnUp" class="btn ghost" type="button" data-i18n-title="kUp"><svg class="ico" aria-hidden="true"><use href="#i-up"/></svg><span data-i18n="up"></span></button>
+    <button id="btnRefresh" class="btn ghost icon-only" type="button" data-i18n-aria="refreshTitle" data-i18n-title="refreshTitle"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg></button>
   </section>
 
   <section id="statusCard" class="card status hidden">
@@ -57,6 +69,7 @@
       <div id="statusTitle" class="status-title"></div>
       <div id="statusSub" class="status-sub"></div>
     </div>
+    <button id="btnUnlock" class="btn primary hidden" type="button"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg><span id="btnUnlockLabel" data-i18n="unlock"></span></button>
     <button id="btnReport" class="btn ghost" type="button" data-i18n="report"></button>
   </section>
 
@@ -65,10 +78,18 @@
       <nav id="crumbs" class="crumbs" aria-label="Путь" data-i18n-aria="pathAria"></nav>
       <div id="listMeta" class="list-meta" aria-live="polite"></div>
     </div>
+    <div class="list-tools">
+      <div class="search-box">
+        <svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>
+        <input id="filterInput" class="search-inp" type="text" spellcheck="false" autocomplete="off" data-i18n-placeholder="filterPh" data-i18n-aria="filterAria">
+        <button id="filterClear" class="icon-x sm search-clear hidden" type="button" data-i18n-aria="filterClear" data-i18n-title="filterClear"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </div>
+      <button id="btnCopyPath" class="btn ghost icon-only" type="button" data-i18n-aria="copyPathTitle" data-i18n-title="copyPathTitle"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg></button>
+    </div>
     <div id="listAlert" class="alert hidden" role="alert">
       <svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg>
       <div id="listAlertText" class="alert-txt"></div>
-      <button id="listAlertX" class="icon-x sm" type="button" data-i18n-aria="dismiss">&times;</button>
+      <button id="listAlertX" class="icon-x sm" type="button" data-i18n-aria="dismiss" data-i18n-title="dismiss"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div id="tableWrap" class="table-wrap" tabindex="0" role="region" data-i18n-aria="filesAria">
       <table class="tbl">
@@ -91,82 +112,141 @@
 
   <section id="actions" class="card actions hidden">
     <div id="packPanel" class="pack hidden">
-      <div class="field">
-        <label for="format" data-i18n="format"></label>
-        <select id="format" class="sel">
-          <option value="faw4" data-i18n="fmtFaw4"></option>
-          <option value="faw4-zstd" data-i18n="fmtFaw4Zstd"></option>
-          <option value="faw4-lzma2" data-i18n="fmtFaw4Lzma"></option>
-          <option value="faw3" data-i18n="fmtFaw3"></option>
-          <option value="faw2" data-i18n="fmtFaw2"></option>
-          <option value="faw1" data-i18n="fmtFaw1"></option>
-          <option value="zip" data-i18n="fmtZip"></option>
-        </select>
+      <div class="panel-head">
+        <div class="panel-title"><svg class="ico" aria-hidden="true"><use href="#i-archive"/></svg><span data-i18n="packPanelTitle"></span></div>
+        <div id="packSrc" class="panel-sub"></div>
       </div>
-      <div class="field narrow">
-        <label for="level" data-i18n="level"></label>
-        <select id="level" class="sel">
-          <option value="1" data-i18n="lvlFast"></option>
-          <option value="6" data-i18n="lvlGood"></option>
-          <option value="9" data-i18n="lvlMax"></option>
-        </select>
-      </div>
-      <div class="field narrow faw4-opt">
-        <label for="packPassword" data-i18n="password"></label>
-        <input id="packPassword" class="inp" type="password" autocomplete="new-password" data-i18n-placeholder="passSetPh">
-      </div>
-      <div class="field narrow faw4-opt">
-        <label for="packRecovery" data-i18n="recovery"></label>
-        <select id="packRecovery" class="sel">
-          <option value="0" data-i18n="recOff"></option>
-          <option value="1">1%</option>
-          <option value="2">2%</option>
-          <option value="3">3%</option>
-          <option value="5">5%</option>
-        </select>
-      </div>
-      <div class="field narrow faw4-opt">
-        <label for="packVolume" data-i18n="volume"></label>
-        <input id="packVolume" class="inp" type="number" min="0" step="1" placeholder="0" title="MB">
-      </div>
-      <div class="field grow">
-        <label for="packOut" data-i18n="output"></label>
-        <div class="input-row">
-          <input id="packOut" class="inp" spellcheck="false" autocomplete="off" data-i18n-placeholder="outPh">
-          <button id="packOutBrowse" class="btn ghost" type="button" data-i18n="browse"></button>
+      <div class="pack-grid">
+        <div class="field fmt-field">
+          <label for="format" data-i18n="format"></label>
+          <select id="format" class="sel">
+            <option value="faw4" data-i18n="fmtFaw4"></option>
+            <option value="faw4-zstd" data-i18n="fmtFaw4Zstd"></option>
+            <option value="faw4-lzma2" data-i18n="fmtFaw4Lzma"></option>
+            <option value="faw3" data-i18n="fmtFaw3"></option>
+            <option value="faw2" data-i18n="fmtFaw2"></option>
+            <option value="faw1" data-i18n="fmtFaw1"></option>
+            <option value="zip" data-i18n="fmtZip"></option>
+          </select>
+        </div>
+        <div class="field level-field">
+          <label for="level" data-i18n="level"></label>
+          <select id="level" class="sel">
+            <option value="1" data-i18n="lvlFast"></option>
+            <option value="6" selected data-i18n="lvlGood"></option>
+            <option value="9" data-i18n="lvlMax"></option>
+          </select>
+        </div>
+        <div class="field grow out-field">
+          <label for="packOut" data-i18n="output"></label>
+          <div class="input-row">
+            <input id="packOut" class="inp" spellcheck="false" autocomplete="off" data-i18n-placeholder="outPh">
+            <button id="packOutBrowse" class="btn ghost" type="button"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg><span data-i18n="browse"></span></button>
+          </div>
+          <div id="packOutHint" class="field-hint bad hidden" role="status"></div>
         </div>
       </div>
-      <button id="btnPack" class="btn primary big" type="button" data-i18n="pack"></button>
+      <div id="faw4Box" class="faw4-box faw4-opt">
+        <div class="faw4-head">
+          <div class="faw4-title"><svg class="ico" aria-hidden="true"><use href="#i-shield"/></svg><span data-i18n="faw4BoxTitle"></span></div>
+          <div id="packChips" class="chips" aria-live="polite"></div>
+        </div>
+        <div class="faw4-grid">
+          <div class="field pw-field">
+            <label for="packPassword" data-i18n="password"></label>
+            <div class="pw-wrap">
+              <input id="packPassword" class="inp pw-inp" type="password" autocomplete="new-password" maxlength="1024" spellcheck="false" data-i18n-placeholder="passSetPh">
+              <button type="button" class="pw-btn" data-pw-eye="packPassword" data-i18n-aria="showPass" data-i18n-title="showPass" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-eye"/></svg></button>
+              <button type="button" class="pw-btn hidden" data-pw-clear="packPassword" data-i18n-aria="clearField" data-i18n-title="clearField"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+            </div>
+            <div id="packPwMeter" class="pw-meter hidden">
+              <div class="pw-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+              <span id="packPwHint" class="pw-hint" aria-live="polite"></span>
+            </div>
+          </div>
+          <div class="field faw4-field">
+            <label for="packRecovery" data-i18n="recovery"></label>
+            <select id="packRecovery" class="sel">
+              <option value="0" data-i18n="recOff"></option>
+              <option value="1">1%</option>
+              <option value="2">2%</option>
+              <option value="3">3%</option>
+              <option value="5">5%</option>
+            </select>
+          </div>
+          <div class="field faw4-field">
+            <label for="packVolume" data-i18n="volume"></label>
+            <div class="inp-suffix">
+              <input id="packVolume" class="inp" type="number" min="0" max="1048576" step="1" placeholder="0" inputmode="numeric" title="MB">
+              <span class="suffix" aria-hidden="true">MB</span>
+            </div>
+          </div>
+        </div>
+        <div class="faw4-note" data-i18n="passNote"></div>
+      </div>
+      <div id="faw4Only" class="faw4-only hidden"><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg><span data-i18n="faw4OnlyNote"></span></div>
+      <div class="pack-foot">
+        <div class="pack-hint"><svg class="ico" aria-hidden="true"><use href="#i-shield"/></svg><span data-i18n="packScanHint"></span></div>
+        <button id="btnPack" class="btn primary big" type="button" data-i18n="pack" data-i18n-title="packTitle"></button>
+      </div>
     </div>
     <div id="unpackPanel" class="pack hidden">
-      <div class="field grow">
-        <label for="unpackDest" data-i18n="dest"></label>
-        <div class="input-row">
-          <input id="unpackDest" class="inp" spellcheck="false" autocomplete="off" data-i18n-placeholder="destPh">
-          <button id="unpackBrowse" class="btn ghost" type="button" data-i18n="browse"></button>
+      <div class="panel-head">
+        <div class="panel-title"><svg class="ico" aria-hidden="true"><use href="#i-unpack"/></svg><span data-i18n="unpackPanelTitle"></span></div>
+        <div id="archiveChips" class="chips" aria-live="polite"></div>
+      </div>
+      <div class="pack-grid">
+        <div class="field grow">
+          <label for="unpackDest" data-i18n="dest"></label>
+          <div class="input-row">
+            <input id="unpackDest" class="inp" spellcheck="false" autocomplete="off" data-i18n-placeholder="destPh">
+            <button id="unpackBrowse" class="btn ghost" type="button"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg><span data-i18n="browse"></span></button>
+          </div>
+        </div>
+        <div class="field pw-field">
+          <label for="unpackPassword" data-i18n="password"></label>
+          <div class="pw-wrap">
+            <input id="unpackPassword" class="inp pw-inp" type="password" autocomplete="off" maxlength="1024" spellcheck="false" data-i18n-placeholder="passOptPh">
+            <button type="button" class="pw-btn" data-pw-eye="unpackPassword" data-i18n-aria="showPass" data-i18n-title="showPass" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-eye"/></svg></button>
+            <button type="button" class="pw-btn hidden" data-pw-clear="unpackPassword" data-i18n-aria="clearField" data-i18n-title="clearField"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+          </div>
         </div>
       </div>
-      <div class="field narrow">
-        <label for="unpackPassword" data-i18n="password"></label>
-        <input id="unpackPassword" class="inp" type="password" autocomplete="off" data-i18n-placeholder="passOptPh">
+      <div class="pack-foot">
+        <div class="pack-hint"><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg><span data-i18n="unpackHint"></span></div>
+        <div class="btn-row">
+          <button id="btnUnpackSel" class="btn ghost big hidden" type="button"></button>
+          <button id="btnUnpack" class="btn primary big" type="button" data-i18n="unpackAll"></button>
+        </div>
       </div>
-      <button id="btnUnpackSel" class="btn ghost big hidden" type="button"></button>
-      <button id="btnUnpack" class="btn primary big" type="button" data-i18n="unpackAll"></button>
     </div>
   </section>
   <div id="lockHint" class="lock hidden"></div>
-  <footer class="foot"><span id="footL"></span><span id="footR"></span></footer>
+  <footer class="foot">
+    <span id="footL"></span>
+    <button id="btnKeys" class="link-btn" type="button" data-i18n-title="shortcuts"><svg class="ico" aria-hidden="true"><use href="#i-key"/></svg><span data-i18n="shortcuts"></span></button>
+    <span id="footR"></span>
+  </footer>
 </main>
 
 <div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
   <div class="modal-card" tabindex="-1">
-    <div class="modal-head"><h2 id="modalTitle"></h2><button id="modalX" class="icon-x" type="button" aria-label="Закрыть" data-i18n-aria="close">&times;</button></div>
+    <div class="modal-head"><h2 id="modalTitle"></h2><button id="modalX" class="icon-x" type="button" aria-label="Закрыть" data-i18n-aria="close"><span aria-hidden="true">&times;</span></button></div>
     <div id="modalBody" class="modal-body"></div>
     <div id="modalFoot" class="modal-foot"></div>
   </div>
 </div>
 
-<div id="busy" class="busy hidden" role="status" aria-live="polite"><div class="spinner" aria-hidden="true"></div><div id="busyText" class="busy-txt"></div></div>
+<div id="busy" class="busy hidden" role="status" aria-live="assertive" tabindex="-1">
+  <div class="busy-card">
+    <div class="spinner" aria-hidden="true"></div>
+    <div id="busyText" class="busy-txt"></div>
+    <div class="busy-bar" aria-hidden="true"></div>
+    <div id="busyDetail" class="busy-detail hidden"></div>
+    <div class="busy-meta"><span id="busyTime" class="busy-time">00:00</span><span id="busyNote" class="busy-note" data-i18n="elapsedOnly"></span></div>
+    <button id="busyCancel" class="btn ghost hidden" type="button" data-i18n="cancelOp"></button>
+  </div>
+</div>
 <div id="toasts" class="toasts"></div>
 <script src="/app.js"></script>
 </body>

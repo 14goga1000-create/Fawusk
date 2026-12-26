@@ -51,7 +51,7 @@ func workProgressText(p workProgress, now time.Time) string {
 	}
 	// Rate is the measured stage average, not estimated from a percentage.
 	// Only show an estimate for a measurable stage after a stable sample.
-	if elapsed >= 2*time.Second && p.Done >= 1<<20 && p.Total > p.Done && !p.Updated.IsZero() && now.Sub(p.Updated) < 2*time.Second {
+	if elapsed >= 600*time.Millisecond && p.Done >= 256<<10 && p.Total > p.Done && !p.Updated.IsZero() && now.Sub(p.Updated) < 2*time.Second {
 		rate := float64(p.Done) / elapsed.Seconds()
 		eta := time.Duration(float64(p.Total-p.Done) / rate * float64(time.Second))
 		s += " · " + formatBytes(uint64(rate)) + tr("/с") + " · " + tr("осталось ~") + durationText(eta)

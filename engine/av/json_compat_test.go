@@ -25,7 +25,7 @@ func TestIterAReportJSONCompatibility(t *testing.T) {
 			t.Fatalf("missing report key %q in %s", k, b)
 		}
 	}
-	if m["report_version"].(float64) != 2 || m["engine_version"] != "lawo-av/1.1.0" || m["version"] != "1.1.0" {
+	if m["report_version"].(float64) != 2 || m["engine_version"] != "lawo-av/1.2.0" || m["version"] != "1.2.0" {
 		t.Fatalf("bad version fields: %s", b)
 	}
 	f0 := m["findings"].([]any)[0].(map[string]any)

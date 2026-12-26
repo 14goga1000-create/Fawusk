@@ -1,4 +1,4 @@
-# Engine 1.1.0 - own zero-dependency engine for Fawusk and CustomAV
+# Engine 1.2.0 - own zero-dependency engine for Fawusk and CustomAV
 
 This directory is the **engine/** module (`module engine`, Go 1.25 directive) used by Fawusk on the `main` branch. It is a single self-contained Go engine: **no external modules, no third-party libraries, no downloads**. The Go standard library is used only behind documented ABI boundary seams (`internal/iox`, `contextx`, `timex`, `sys`, `fmtx`) to keep `io`/`context`/`time`/`os` types in public Go signatures; production `av`, `archive`, `cmd/fawarc` and `facade` contain no direct stdlib imports and every codec/parser is implemented inside the module.
 
@@ -16,7 +16,7 @@ This directory is the **engine/** module (`module engine`, Go 1.25 directive) us
   - `NewXZReader`, `NewXZReaderOptions`, `NewXZWriter`;
   - `OpenRARReader`, `NewRARReader`, `RARFileHeader`, `RAROptions`, `RARLink*`, `ErrRAR*`;
   - `OpenSevenZip`, `NewSevenZipReader`, `SevenZipFile`, `SevenZipReader`, `SevenZipReadCloser`, `SevenZipReadError`, `ErrSevenZipUnsupported`;
-  - `Version = "1.1.0"`.
+  - `Version = "1.2.0"`.
 - **Subpackages of the same module:** `engine/archive` (FAWARC01 archive layer + context-aware APIs, `cmd/fawarc`), `engine/av` (library-free CustomAV v2 static antivirus engine: streaming `Scan`/`ScanReader`, `SignatureDB` v1/v2, report v2, PE/ELF/PDF/Office/CFB/MS-OVBA detectors, `ScanFAWARC`/`ScanFAWENG`), `engine/cmd/engine` CLI.
 
 ## Usage
@@ -24,7 +24,7 @@ This directory is the **engine/** module (`module engine`, Go 1.25 directive) us
 From the Fawusk repository root, `Fawusk/go.mod` contains only a local module reference — no external `require`, no `go.sum`:
 
 ```go
-require engine v1.1.0
+require engine v1.2.0
 replace engine => ./engine
 ```
 

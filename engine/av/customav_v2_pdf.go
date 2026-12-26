@@ -167,6 +167,11 @@ func avAnalyzePDFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 			fmtx.Sprintf("PDF active content: javascript=%v open_action=%v launch=%v embedded_files=%d xfa=%v", p.JavaScript, p.OpenAction, p.Launch, p.EmbeddedFiles, p.XFA),
 			"review", 15, avFindingMeta{Confidence: "medium", Stage: "active-content", Tags: []string{"v3", "pdf", "active-content"}})
 	}
+	if p.JavaScript && p.OpenAction {
+		a.addWithMeta("medium", "PDF_JS_OPENACTION", name,
+			"PDF JavaScript plus OpenAction auto-execution chain",
+			"review", 35, avFindingMeta{Confidence: "medium", Stage: "active-content", Tags: []string{"v5", "pdf", "javascript", "openaction"}})
+	}
 	if strong {
 		p.ObfuscatedJS = true
 		p.Signals = avV2AddSignal(p.Signals, "obfuscated_javascript")

@@ -302,15 +302,22 @@ func faw4ExtractWorkers() int {
 		cpu = 1
 	}
 	mem := max(2, (s.MemoryMiB-128)/64)
-	w := min(cpu, 4, mem)
+	w := min(cpu, 2, mem)
 	if w < 1 {
 		w = 1
 	}
 	return w
 }
 
+// faw4TestCreateHook lets tests inject stage file creation failures (for
+// example disk-full or mid-extraction cancellation) without changing the
+// production path; it is nil outside tests.
+var faw4TestCreateHook func(full string) error
+
 type faw4FastWriteJob struct {
 	full     string
+	stage    faw4StageHandle
+	hasStage bool
 	data     []byte
 	segs     [][]byte
 	hash     [32]byte
@@ -328,6 +335,16 @@ type faw4HashJob struct {
 	want [32]byte
 }
 
+type faw4PreOpenJob struct {
+	full string
+	ch   chan faw4OpenResult
+}
+
+type faw4OpenResult struct {
+	st  faw4StageHandle
+	err error
+}
+
 func faw4FastReturnBuf(pool chan []byte, data []byte) {
 	if pool != nil && cap(data) > 0 && cap(data) <= faw4ExtractParallelFileMax {
 		select {
@@ -338,7 +355,7 @@ func faw4FastReturnBuf(pool chan []byte, data []byte) {
 }
 
 type faw4FinishJob struct {
-	f        *os.File
+	stage    faw4StageHandle
 	full     string
 	data     []byte
 	segs     [][]byte
@@ -351,67 +368,27 @@ type faw4FinishJob struct {
 	hashPool chan faw4HashJob
 }
 
-func faw4OpenStageFile(full string) (*os.File, error) {
-	// The staging directory is private and fresh and catalogue name/symlink
-	// validation already rejects duplicates, so O_TRUNC on a non-existent
-	// path is equivalent to O_EXCL here while avoiding the slower CREATE_NEW
-	// path filter on Windows.
-	return os.OpenFile(full, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
-}
-
-func faw4WriteJobData(f *os.File, job faw4FastWriteJob) error {
-	if len(job.segs) > 0 {
-		for _, seg := range job.segs {
-			if len(seg) == 0 {
-				continue
-			}
-			n, e := f.Write(seg)
-			if e != nil {
-				return e
-			}
-			if n != len(seg) {
-				return io.ErrShortWrite
-			}
+func faw4FastOpenWrite(job faw4FastWriteJob) (faw4StageHandle, error) {
+	if job.hasStage {
+		if e := faw4StageWrite(job.stage, job.segs, job.data); e != nil {
+			faw4StageClose(job.stage)
+			return faw4StageHandle{}, e
 		}
-	} else if len(job.data) > 0 {
-		n, e := f.Write(job.data)
-		if e != nil {
-			return e
-		}
-		if n != len(job.data) {
-			return io.ErrShortWrite
-		}
+		return job.stage, nil
 	}
-	return nil
-}
-
-func faw4FastOpenWrite(job faw4FastWriteJob) (*os.File, error) {
-	f, e := faw4OpenStageFile(job.full)
+	st, e := faw4StageCreate(job.full)
 	if e != nil {
-		return nil, e
+		return faw4StageHandle{}, e
 	}
-	if e := faw4WriteJobData(f, job); e != nil {
-		f.Close()
-		return nil, e
+	if e := faw4StageWrite(st, job.segs, job.data); e != nil {
+		faw4StageClose(st)
+		return faw4StageHandle{}, e
 	}
-	return f, nil
+	return st, nil
 }
 
 func faw4FinishWrite(job faw4FinishJob) {
-	handledTime := false
-	if job.hasTime {
-		handledTime, _ = faw4SetFileTimeHandle(job.f, job.modTime)
-	}
-	if job.chmod && runtime.GOOS != "windows" {
-		_ = job.f.Chmod(job.mode &^ (os.ModeSetuid | os.ModeSetgid))
-	}
-	job.f.Close()
-	if job.hasTime && !handledTime {
-		_ = os.Chtimes(job.full, job.modTime, job.modTime)
-	}
-	if job.chmod && runtime.GOOS == "windows" {
-		faw4ChmodPath(job.full, job.mode)
-	}
+	faw4StageFinish(job.stage, job.full, job.hasTime, job.modTime, job.mode, job.chmod)
 }
 
 func faw4HashData(data []byte, want [32]byte) error {
@@ -530,13 +507,6 @@ func faw4WalkExtractCached(ctx context.Context, parsed *faw4Parsed, sink *extrac
 		}
 		cwg.Wait()
 	}()
-	if nBlocks > 0 {
-		raw, e := loadBlock(0)
-		if e != nil {
-			return e
-		}
-		rawBlocks[0] = raw
-	}
 	emitWorkProgress(ctx, "read", 0, int64(total))
 	var files []faw4Entry
 	var modes []faw4ModeApply
@@ -581,9 +551,44 @@ func faw4WalkExtractCached(ctx context.Context, parsed *faw4Parsed, sink *extrac
 		}
 		files = append(files, a)
 	}
+	order := faw4InterleaveExtractFiles(files)
 	writeWorkers := faw4ExtractWorkers()
 	window := 32
 	fastCtx, cancelFast := context.WithCancel(ctx)
+	openWindow := 64
+	openWorkers := min(4, max(2, writeWorkers*2))
+	openJobs := make(chan faw4PreOpenJob, openWindow)
+	openChs := make([]chan faw4OpenResult, len(order))
+	var owg sync.WaitGroup
+	for w := 0; w < openWorkers; w++ {
+		owg.Add(1)
+		go func() {
+			defer owg.Done()
+			for oj := range openJobs {
+				var r faw4OpenResult
+				if fastCtx.Err() != nil {
+					r.err = fastCtx.Err()
+				} else {
+					r.st, r.err = faw4StageCreate(oj.full)
+				}
+				oj.ch <- r
+			}
+		}()
+	}
+	nextOpen := 0
+	openInFlight := 0
+	scheduleOpen := func() {
+		for openInFlight < openWindow && nextOpen < len(order) {
+			oi := nextOpen
+			a := files[order[oi]]
+			ch := make(chan faw4OpenResult, 1)
+			openChs[oi] = ch
+			openJobs <- faw4PreOpenJob{full: filepath.Join(sink.stage, filepath.FromSlash(a.Name)), ch: ch}
+			nextOpen++
+			openInFlight++
+		}
+	}
+	scheduleOpen()
 	jobs := make(chan faw4FastWriteJob, window)
 	finishJobs := make(chan faw4FinishJob, window+writeWorkers+8)
 	hashJobs := make(chan faw4HashJob, window+writeWorkers+8)
@@ -617,7 +622,7 @@ func faw4WalkExtractCached(ctx context.Context, parsed *faw4Parsed, sink *extrac
 			defer fwg.Done()
 			for fj := range finishJobsLocal {
 				if fastCtx.Err() != nil {
-					fj.f.Close()
+					faw4StageClose(fj.stage)
 					faw4FastReturnBuf(bufPool, fj.data)
 					doneCh <- fastCtx.Err()
 					continue
@@ -634,18 +639,21 @@ func faw4WalkExtractCached(ctx context.Context, parsed *faw4Parsed, sink *extrac
 			defer wg.Done()
 			for job := range jobs {
 				if fastCtx.Err() != nil {
+					if job.hasStage {
+						faw4StageClose(job.stage)
+					}
 					faw4FastReturnBuf(bufPool, job.data)
 					doneCh <- fastCtx.Err()
 					continue
 				}
-				f, e := faw4FastOpenWrite(job)
+				st, e := faw4FastOpenWrite(job)
 				if e != nil {
 					faw4FastReturnBuf(bufPool, job.data)
 					doneCh <- e
 					continue
 				}
 				finishJobsLocal <- faw4FinishJob{
-					f: f, full: job.full, data: job.data, segs: job.segs, hash: job.hash,
+					stage: st, full: job.full, data: job.data, segs: job.segs, hash: job.hash,
 					hasTime: job.hasTime, modTime: job.modTime, mode: job.mode,
 					chmod: job.chmod, pool: bufPool, hashPool: hashJobsLocal,
 				}
@@ -663,14 +671,31 @@ func faw4WalkExtractCached(ctx context.Context, parsed *faw4Parsed, sink *extrac
 			fwg.Wait()
 			close(hashJobsLocal)
 			hwg.Wait()
+			close(openJobs)
+			owg.Wait()
+			for _, ch := range openChs {
+				if ch == nil {
+					continue
+				}
+				r := <-ch
+				if r.err == nil {
+					faw4StageClose(r.st)
+				}
+			}
 		}
 	}
 	defer closeWorkers()
-	order := faw4InterleaveExtractFiles(files)
+	if nBlocks > 0 {
+		raw, e := loadBlock(0)
+		if e != nil {
+			return e
+		}
+		rawBlocks[0] = raw
+	}
 	inFlight := 0
 	var done uint64
 	var lastProgress time.Time
-	for _, idx := range order {
+	for oi, idx := range order {
 		a := files[idx]
 		if e := check(ctx); e != nil {
 			return e
@@ -724,8 +749,15 @@ func faw4WalkExtractCached(ctx context.Context, parsed *faw4Parsed, sink *extrac
 			modTime = time.Unix(a.Modified, 0)
 		}
 		full := filepath.Join(sink.stage, filepath.FromSlash(a.Name))
+		ores := <-openChs[oi]
+		openChs[oi] = nil
+		openInFlight--
+		if ores.err != nil {
+			return ores.err
+		}
+		scheduleOpen()
 		jobs <- faw4FastWriteJob{
-			full: full, segs: segs, hash: a.Hash, hasTime: hasTime, modTime: modTime,
+			full: full, stage: ores.st, hasStage: true, segs: segs, hash: a.Hash, hasTime: hasTime, modTime: modTime,
 			mode: faw4FileMode(a.Mode), chmod: a.Mode != 0, pool: bufPool, hashPool: hashJobsLocal,
 		}
 		inFlight++
@@ -792,7 +824,7 @@ func faw4WalkExtractFast(ctx context.Context, parsed *faw4Parsed, sink *extracti
 			defer fwg.Done()
 			for fj := range finishJobs {
 				if fastCtx.Err() != nil {
-					fj.f.Close()
+					faw4StageClose(fj.stage)
 					faw4FastReturnBuf(bufPool, fj.data)
 					doneCh <- fastCtx.Err()
 					continue
@@ -815,18 +847,21 @@ func faw4WalkExtractFast(ctx context.Context, parsed *faw4Parsed, sink *extracti
 			defer wg.Done()
 			for job := range jobs {
 				if fastCtx.Err() != nil {
+					if job.hasStage {
+						faw4StageClose(job.stage)
+					}
 					faw4FastReturnBuf(bufPool, job.data)
 					doneCh <- fastCtx.Err()
 					continue
 				}
-				f, e := faw4FastOpenWrite(job)
+				st, e := faw4FastOpenWrite(job)
 				if e != nil {
 					faw4FastReturnBuf(bufPool, job.data)
 					doneCh <- e
 					continue
 				}
 				finishJobs <- faw4FinishJob{
-					f: f, full: job.full, data: job.data, segs: job.segs, hash: job.hash,
+					stage: st, full: job.full, data: job.data, segs: job.segs, hash: job.hash,
 					hasTime: job.hasTime, modTime: job.modTime, mode: job.mode,
 					chmod: job.chmod, pool: bufPool, hashPool: job.hashPool,
 				}
@@ -1120,7 +1155,7 @@ func newFAW4BlockPrefetcher(ctx context.Context, parsed *faw4Parsed, src *faw4So
 	p.ahead = parallel - 1
 	n := len(parsed.cat.Blocks)
 	p.done = make([]bool, n)
-	if p.ahead > 1 && n > 1 {
+	if p.ahead >= 1 && n > 1 {
 		// Decode blocks that start many file entries first: a block holding
 		// hundreds of tiny files is on the extraction critical path even if
 		// it is late in the archive.

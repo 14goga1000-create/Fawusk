@@ -124,6 +124,11 @@ func avAnalyzeOfficeV2(a *avRun, name string, b []byte, ext string, an *avFileAn
 			fmtx.Sprintf("macro auto-exec with suspicious calls: %s", strx.Join(p.SuspiciousCalls, ", ")),
 			"malware", 50, avFindingMeta{Confidence: "high", Stage: "macro", Tags: []string{"v2", "office", "vba", "autoexec"}})
 	}
+	if p.Macros && p.AutoExec && (p.ExternalTargets > 0 || len(p.SuspiciousCalls) > 0) {
+		a.addWithMeta("medium", "OFFICE_MACRO_EXTERNAL_CHAIN", name,
+			fmtx.Sprintf("macro auto-exec chain: external_targets=%d suspicious_calls=%d", p.ExternalTargets, len(p.SuspiciousCalls)),
+			"review", 40, avFindingMeta{Confidence: "medium", Stage: "macro", Tags: []string{"v5", "office", "macro", "chain"}})
+	}
 	if p.Macros && p.ExternalTargets > 0 {
 		a.addWithMeta("medium", "OFFICE_MACRO_EXTERNAL", name,
 			fmtx.Sprintf("macros with %d external relationship target(s)", p.ExternalTargets),

@@ -1,4 +1,12 @@
-# CustomAV v4.1 integration - Fawusk alpha 0.19
+# CustomAV v5 integration - Fawusk alpha 0.21
+
+## CustomAV v5 (engine 1.2.0 / Fawusk alpha 0.21)
+- `WSCRIPT_SHELL_EXEC` (malware 50): `WScript.Shell`/`.Run` + URL/exec.
+- `CREDENTIAL_ACCESS_BROWSER` (45): `Login Data`/cookies + copy/sqlite.
+- `POWERSHELL_DOWNLOAD_CRADLE` (55): download + IWR/certutil/WebClient + `-enc`/`iex`/FromBase64String.
+- `SCRIPT_INJECTION_APIS` (50): VirtualAlloc/CreateRemoteThread + decoding.
+- `PDF_JS_OPENACTION` (review 35), `OFFICE_MACRO_EXTERNAL_CHAIN` (review 40).
+- Files: `av_v5_script.go`, `av_v5_script2.go`, hooks in `customav_v2_analyze.go`, `customav_v2_pdf.go`, `customav_v2_office.go`; tests `v5_script_test.go`. Clean FP score 0, EICAR 100.
 
 ## CustomAV v4.1 (engine 1.0.2 / Fawusk alpha 0.19)
 

@@ -1,3 +1,10 @@
+# Alpha 0.21 delivery checks (CustomAV v5 + FAW 4 speed/stability + UI + Engine 1.2.0)
+- **Engine 1.2.0 / CustomAV v5.** `gofmt` clean, `go vet ./...` 0, `go test -count=1 ./...` PASS, `GOOS=linux go build ./...` OK. AV v5: `WSCRIPT_SHELL_EXEC` (50), `CREDENTIAL_ACCESS_BROWSER` (45), `POWERSHELL_DOWNLOAD_CRADLE` (55), `SCRIPT_INJECTION_APIS` (50), `PDF_JS_OPENACTION` (35), `OFFICE_MACRO_EXTERNAL_CHAIN` (40); clean FP score 0, EICAR 100; tests `v5_script_test.go` PASS. zstd `SpeedFastest` fast path: EncodeAllText/fastest 278.4 MB/s (was 220-247, ~+13%, 0 allocs); DecodeAllText 682, Repeat 1573, Random 592 MB/s; pooled `ZstdDecodeAll` 4 MiB mixed 3.2 GB/s (parallel-16 12.1 GB/s).
+- **FAW 4 (32 MiB benchmark, zstd-1).** Clean run: Pack 858-1081 MB/s (was 485-527), Unpack 476-547 MB/s (median 538, 2 of 3 >=495; noisy Defender 400-472). Stress `faw4_stress_test.go`: >64 MiB streaming, 2000 files/20 dirs, cancel pack/extract, ENOSPC hook, concurrent extraction, truncated volumes.
+- **UI.** `node --check linuxui/app.js` OK; 126 headless-Chrome checks, 0 failures; UI Go tests PASS (except Defender-blocked EICAR temp test on this host).
+- **Fawusk.** `go vet .` 0, `go test -count=1 .` PASS (~31 s), `fawusk.verify(full, linuxBuild)` PASS; `fawusk.fpCheck` on `dist/Fawusk-alpha-0.21.exe`: 668 source files, raw 12 661 477 B, zip 6 636 000 B, 748/748 non-clean 0, verdict `NO POSITIVE MALWARE INDICATORS` score 0, EICAR score 100 — PASS.
+- **Artifacts (26.12.2026).** `Fawusk-alpha-0.21.exe` 9 831 424 B (0.21.0.0), setup 3 333 546 B, linux tar.gz 4 121 439 B, installer.run 4 133 905 B, SHA256SUMS.txt 3 128 B.
+
 # Alpha 0.20 delivery checks (FAW 4 speed sprint + Engine 1.1.0)
 
 - **Engine 1.1.0 / Zstd+FE1.** From `Fawusk/engine`: `go vet ./...` 0, `go test -count=1 ./...` PASS, `GOOS=linux go build ./...` OK. `ZstdDecodeAll`: pooled per-options `sync.Pool` (`TestZstdDecodeAllPoolConcurrent` 16x8 PASS); `BenchmarkZstdDecodeAll4MiBMixed` 3 204 MB/s single-thread, Parallel-16 12 163 MB/s aggregate. FE1 encode 556 MB/s / 12 allocs, decode 1 185 MB/s.

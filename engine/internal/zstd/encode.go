@@ -393,6 +393,10 @@ func (e *Encoder) lz77(data []byte, blkStart, blkLen int, base int64) {
 	e.seqLL = e.seqLL[:0]
 	e.seqML = e.seqML[:0]
 	e.seqOff = e.seqOff[:0]
+	if e.level == SpeedFastest {
+		e.lz77Fast(data, blkStart, blkLen, base)
+		return
+	}
 	maxChain, niceLen := e.levelParams()
 	blkEnd := blkStart + blkLen
 	litStart := 0

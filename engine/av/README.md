@@ -73,3 +73,8 @@
 ## Alpha 0.19 / Engine 1.0.2 (working tree)
 - AV v4.1 script detectors: POWERSHELL_AMSI_BYPASS (malware 50), CREDENTIAL_ACCESS_LSASS (malware 50), CREDENTIAL_ACCESS_NTDS (malware 50), RANSOMWARE_BEHAVIOR (malware 50), SCRIPT_DOWNLOAD_EXEC (review 35). Files: av_v41_script.go, av_v41_script2.go; tests: v4_1_script_test.go (synthetic positives + benign script/docs FP clear).
 
+
+## Alpha 0.21 / Engine 1.2.0 — CustomAV v5 (working tree)
+- Script detectors (av_v5_script.go/av_v5_script2.go): WSCRIPT_SHELL_EXEC (malware 50), CREDENTIAL_ACCESS_BROWSER (45), POWERSHELL_DOWNLOAD_CRADLE (55), SCRIPT_INJECTION_APIS (50); hook in customav_v2_analyze.go.
+- PDF_JS_OPENACTION (review 35) in customav_v2_pdf.go; OFFICE_MACRO_EXTERNAL_CHAIN (review 40) in customav_v2_office.go.
+- Tests: v5_script_test.go — synthetic positives + clean script FP score 0 PASS; EICAR 100 unchanged; full engine go vet/test/GOOS=linux build green.

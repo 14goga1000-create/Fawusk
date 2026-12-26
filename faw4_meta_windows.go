@@ -3,22 +3,86 @@
 package main
 
 import (
+	"io"
 	"os"
 	"syscall"
 	"time"
 )
 
-func faw4SetFileTimeHandle(f *os.File, t time.Time) (bool, error) {
-	rc, e := f.SyscallConn()
+type faw4StageHandle struct {
+	h     syscall.Handle
+	valid bool
+}
+
+func faw4StageCreate(full string) (faw4StageHandle, error) {
+	if faw4TestCreateHook != nil {
+		if e := faw4TestCreateHook(full); e != nil {
+			return faw4StageHandle{}, e
+		}
+	}
+	p, e := syscall.UTF16PtrFromString(full)
 	if e != nil {
-		return true, e
+		return faw4StageHandle{}, e
 	}
-	var serr error
-	ft := syscall.NsecToFiletime(t.UnixNano())
-	if e := rc.Control(func(fd uintptr) {
-		serr = syscall.SetFileTime(syscall.Handle(fd), nil, &ft, &ft)
-	}); e != nil {
-		return true, e
+	h, e := syscall.CreateFile(p, syscall.GENERIC_WRITE, 0, nil, syscall.CREATE_ALWAYS, syscall.FILE_ATTRIBUTE_NORMAL, 0)
+	if e != nil {
+		return faw4StageHandle{}, &os.PathError{Op: "open", Path: full, Err: e}
 	}
-	return true, serr
+	return faw4StageHandle{h: h, valid: true}, nil
+}
+
+func faw4StageWrite(st faw4StageHandle, segs [][]byte, data []byte) error {
+	write := func(b []byte) error {
+		for len(b) > 0 {
+			var n uint32
+			if e := syscall.WriteFile(st.h, b, &n, nil); e != nil {
+				return e
+			}
+			if n == 0 {
+				return io.ErrShortWrite
+			}
+			b = b[n:]
+		}
+		return nil
+	}
+	if len(segs) > 0 {
+		for _, seg := range segs {
+			if len(seg) == 0 {
+				continue
+			}
+			if e := write(seg); e != nil {
+				return e
+			}
+		}
+		return nil
+	}
+	if len(data) > 0 {
+		return write(data)
+	}
+	return nil
+}
+
+func faw4StageFinish(st faw4StageHandle, full string, hasTime bool, modTime time.Time, mode os.FileMode, chmod bool) {
+	timeSet := false
+	if hasTime {
+		ft := syscall.NsecToFiletime(modTime.UnixNano())
+		if e := syscall.SetFileTime(st.h, nil, &ft, &ft); e == nil {
+			timeSet = true
+		}
+	}
+	if st.valid {
+		syscall.CloseHandle(st.h)
+	}
+	if hasTime && !timeSet {
+		_ = os.Chtimes(full, modTime, modTime)
+	}
+	if chmod {
+		faw4ChmodPath(full, mode)
+	}
+}
+
+func faw4StageClose(st faw4StageHandle) {
+	if st.valid {
+		syscall.CloseHandle(st.h)
+	}
 }
