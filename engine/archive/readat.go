@@ -1,14 +1,16 @@
 package archive
 
-import "io"
+import (
+	"engine/internal/iox"
+)
 
-func readAtFull(ra io.ReaderAt, p []byte, off int64) error {
+func readAtFull(ra iox.ReaderAt, p []byte, off int64) error {
 	n, err := ra.ReadAt(p, off)
 	if err != nil {
 		return err
 	}
 	if n != len(p) {
-		return io.ErrUnexpectedEOF
+		return iox.ErrUnexpectedEOF
 	}
 	return nil
 }

@@ -1,4 +1,4 @@
-# engine/av — независимый антивирусный движок (v0.5.0)
+# engine/av — независимый антивирусный движок (v1.0.0)
 
 `engine/av` (ранее `lawo/av`) — собственный статический антивирусный движок без сторонних библиотек и без импортов из Fawusk: только стандартная библиотека Go и `engine`/`engine/archive`. Проверяемые файлы не исполняются, сеть/телеметрия и файловые allowlist’ы не используются.
 
@@ -7,7 +7,7 @@
 - `Engine = NewEngine(Options)`; `Engine.Scan(ctx, Input) (Report, error)`, `Engine.ScanReader(ctx, InputReader) (Report, error)`; `Scan(ctx, Input, Options)`, `ScanReader(...)`, `ScanFAWARC(ctx, path, opts)`, `ScanFAWENG(ctx, path, opts)`.
 - `Input{Name string; Data []byte}`, `InputReader{Name string; Reader io.Reader; Size int64}`; `Options{Signatures *SignatureDB; MaxBytes, SampleLimit, MaxFindings}`; отмена через `ctx`, потоковое чтение чанками по 1 МиБ, полный SHA-256, bounded sample 16 МиБ.
 - `SignatureDB`: `BuiltinSignatureDB()` (EICAR exact), `NewSignatureDB([]Signature)`, `ParseSignatureDB(json)` (sidecar `version: 1|2`, `exact`/`contains`/`regex`, base64/hex, `severity/confidence/tags/scope`); находки `KNOWN_SIGNATURE` / `KNOWN_TEST_SIGNATURE`.
-- Отчёт v2: `report_version: 2`, `engine_version: "lawo-av/0.5.0"`, `ruleset_version`, `stats`, `findings` (`severity/confidence/stage/tags`), `files` (`path/size/sha256/format/state/entry/container_format/scan_complete/verdict/complete/coverage/analysis`), агрегированный `coverage`; поля совместимы с рендером/декодером Fawusk (`archive_sha256`, `archive_size`, `container_format`, `scan_scope`, `outer_integrity_ok`, `user_override`, `report_truncated`, `verdict`, `score`, сигналы, `complete`, `scan_complete`, `checked_at`, `limitations`).
+- Отчёт v2: `report_version: 2`, `engine_version: "lawo-av/1.0.0"`, `ruleset_version`, `stats`, `findings` (`severity/confidence/stage/tags`), `files` (`path/size/sha256/format/state/entry/container_format/scan_complete/verdict/complete/coverage/analysis`), агрегированный `coverage`; поля совместимы с рендером/декодером Fawusk (`archive_sha256`, `archive_size`, `container_format`, `scan_scope`, `outer_integrity_ok`, `user_override`, `report_truncated`, `verdict`, `score`, сигналы, `complete`, `scan_complete`, `checked_at`, `limitations`).
 ## Детекторы и эвристики
 
 - **Контекст/скрипты:** построчный разбор текста/скриптов с AC-префильтром (fold-lowercase без копирования строки), high-risk команды (`certutil -urlcache`, `powershell -enc`, `vssadmin delete shadows`, `mshta`, `bitsadmin /transfer`, `reg add ...\Run`, `CreateObject(WScript.Shell...)`, `DownloadString`, shell+URL); находки `SCRIPT_CAPABILITY` (malware 45) и `HIGH_RISK_TEXT` (review 30).
@@ -23,10 +23,43 @@
 - `ctx` проверяется между чанками и в потоковом контекстном сканере; при отмене возвращается `ctx.Err()`. `Reader` с `(0, nil)` ограничен 100 пустыми чтениями (`io.ErrNoProgress`), бесконечные/битые потоки не зависают.
 - Лимиты: `MaxBytes`, `SampleLimit`, `MaxFindings`, bounded-лимиты PDF/Office/CFB/OVBA/стадий; маленькие известные файлы не занимают 16 МиБ sample/1 МиБ буфер, большие используют `sync.Pool`.
 - Тесты: EICAR/clear, sidecar v2, стадии/контекст, PE/ELF/PDF ObjStm/XFA/Office CFB/MS-OVBA, FAWARC-скан, отмена/лимиты/битая БД, мутации валидных PDF/OLE/OOXML/PE/ELF, 36 случайных corrupt-входов, parallel/pooled-сканы, seed-fuzz `FuzzScanAVInput`; `BenchmarkScanCleanText64MiB`.
-## 0.5.0 (engine 0.5.0 / Fawusk Alpha 0.16)
+## 1.0.0 (engine 1.0.0 / Fawusk Alpha 0.16)
 
-- Версии: `PackageVersion = "0.5.0"`, `EngineVersion = "lawo-av/0.5.0"`; API/JSON-семантика отчёта не менялись.
+- Версии: `PackageVersion = "1.0.0"`, `EngineVersion = "lawo-av/1.0.0"`; API/JSON-семантика отчёта не менялись.
 - Оптимизация: контекстный сканер использует AC-префильтр с fold-lowercase прямо по исходной строке и не копирует/не понижает регистр строк без кандидатов; переиспользуемые буферы; PDF-анализ больше не делает полную lower-копию 16 МиБ sample (имена PDF/ObjStm/FlateDecode распознаются одним проходом без аллокаций).
 - Бенчмарк `BenchmarkScanCleanText64MiB` (Go 1.27.5, setup вне таймера, `-benchtime=1x -benchmem`): **~0.236 s/op, ~284 MB/s, 17 831 888 B/op, 29 allocs/op** (в 0.3.0: ~0.278 s/op, 241 MB/s, 17 831 952 B/op, 32 allocs/op; baseline 0.3.0 A: 0.335 s, 200.5 MB/s, 306 MB/op, 1.72M allocs).
 - Устойчивость: исправлен бесконечный цикл на `Reader` с `(0, nil)` (`io.ErrNoProgress`); добавлены тесты мутаций валидных PDF/CFB/OOXML/PE/ELF, `FuzzScanAVInput`, отмена посреди потока, parallel/pooled сканы; `engine/archive` получил exact-short-read проверки (`readAtFull`) и тесты мутаций/усечений/ctx/симлинков.
 - Проверки: `go vet ./av ./archive`, `go test -count=1 ./av ./archive` — PASS; FP/EICAR-совместимость подтверждается Fawusk `fawusk.verify`/`fawusk.fpCheck` (EICAR 100, FP clear 0).
+
+## AV v3 (V3-1, engine 1.0-dev)
+
+- nalysis.v3: max_window_entropy, high_entropy_ratio, lnk (alid, printable_strings, signals).
+- PE: suspicious_imports (PE_SUSPICIOUS_IMPORTS review 25 при 2+ опасных API или 1 + RWX/packed) и PE_OVERLAY_HIGH_ENTROPY review 20 (overlay >=4096 Б, entropy >=7.4).
+- LNK: разбор Windows shortcut (CLSID), ASCII/UTF-16LE строки и LNK_SUSPICIOUS_COMMAND review 35 (powershell/mshta/certutil/bitsadmin/wscript/cscript/rundll32/regsvr32/cmd/wmic/schtasks).
+- Office OOXML: OFFICE_DDE_EXECUTION malware 45 + signal dde при DDE/DDEAUTO/DDELink в document/header/footer/sheet XML.
+- E1-1: v/internal/compat, rchive/internal/compat, инвентаризация STDLIB_V1.md; без релизов/тегов.
+
+## AV v3 (V3-1/V3-2, new-engine, no release)
+- V3-1: additive analysis.v3 (4 KiB window entropy), PE overlay high entropy, PE suspicious imports, Windows LNK command heuristics, Office DDE/DDEAUTO rule; V3-2: PE entry-point-outside-sections anti-evasion, PDF /Encrypt signal/rule, script multistage obfuscation rule, OOXML entry-limit metadata; E1-1 stdlib inventory and internal/compat seams.
+
+- V3-2 part 2: PE_OVERLAPPING_SECTIONS + PE_ENTRY_OUTSIDE_SECTIONS, PDF_ENCRYPTED_CONTENT, SCRIPT_MULTISTAGE_OBFUSCATION, Office DDE/OOXML entry_limit; analysis.v3.indicators profile; mutation/limit tests; compat vector tests for future stdlib swaps.
+
+- V3-3: ELF_NO_SECTION_HEADERS (review 15, signal no_section_headers), PDF_ACTIVE_CONTENT (review 15 for javascript/open_action/launch/embedded_files/xfa), structural profile updates; V3-3 tests added.
+
+- P1 (E1): built-in command/download/URL rules, script extraction patterns and PDF ObjRe rewritten as bounded regexp-free scanners (pattern_rules.go, pattern_extract*.go); parity tests vs old regexes (pattern_parity_test.go); regexp now only in signatures.go (custom SignatureDB).
+
+- V3-3 part 2: streaming parity/cancel tests for v3 fixtures (PE/ELF/PDF/DDE/LNK vs ScanReader chunk 1/7/64/4096), clean-document FP test (txt/PDF/DOCX clear, no v3 indicators), new benchmarks (StreamCleanText64MiB, SuspiciousLNK, CleanDocx), fuzz seeds active-PDF/ELF-no-shdr + f.lnk name filter fixed. P2 prep: SignatureDB regex isolated in sigregex.go (only regexp import left in av).
+
+- E1-2: ELF parser switched to engine/internal/encode (no encoding/binary); remaining stdlib in av production: archive/zip + compress/zlib (awaiting internal/deflate), regexp in sigregex.go, encoding/json in compat shim.
+
+- E1-2: PDF FlateDecode now uses engine/internal/deflate (NewZlibReader); compress/zlib removed from production.
+
+- E1-2: OOXML ZIP reader isolated in av/internal/compat/zip.go (archive/zip seam, vector test); ready for engine/internal/zip.
+
+- E1-2: sidecar JSON parsing moved to engine/internal/json (manual mapping in ParseSignatureDB); encoding/json removed from av production.
+
+- E1-2/P2: custom SignatureDB regex signatures now use engine/internal/pattern (zero-import linear-time Thompson NFA); regexp removed from av production.
+
+- E1-2: OOXML ZIP now goes through engine/internal/zip via av/internal/compat/zip.go; archive/zip removed from av production. All codec stdlib seams (checksum/encode/deflate/json/pattern/zip) are closed.
+
+- V3-3 final perf: context-stream AC uses dense DFA tables (case-sensitive + folded) with precomputed output masks and early exit; lowercase copy skipped on clean lines in context.go/context_stream.go. Benchmarks: ScanCleanText64MiB 373-389 MB/s (172-180 ms/op, 21 allocs/op), StreamCleanText64MiB 378-379 MB/s (21 allocs/op); FuzzScanAVInput 8s 1,070,110 execs PASS; EICAR/clear, clean-doc FP, streaming parity/cancel/limit tests PASS; full engine vet/test green.

@@ -1,4 +1,4 @@
-# engine/archive — FAWARC01 archive layer (v0.5.0)
+# engine/archive — FAWARC01 archive layer (v1.0.0)
 
 Independent, stdlib-only archive layer on top of `engine` (FAWENG01/FE1). Own format `FAWARC01` v1; no external dependencies, no Fawusk integration, no network/execution.
 
@@ -39,8 +39,12 @@ Flags precede positional args. `pack` writes atomically via a temp file and refu
 `go test ./archive ./cmd/fawarc` covers roundtrip/determinism, metadata/SHA-256, empty files/dirs and empty-only archives, multi-block/large files, selective extraction by name/prefix/dir, overwrite/conflict, limits, path validation/reserved names, unsafe index rejection, symlinks when supported, truncation/corruption at header/index/footer/payload, CLI pack/list/verify/extract/unpack/version; `go test ./...` runs the full module.
 
 
-## 0.5.0 (engine 0.5.0 / Fawusk Alpha 0.16)
+## 1.0.0 (engine 1.0.0 / Fawusk Alpha 0.16)
 
-- Version/README updated to 0.5.0; FAWARC01 v1 and public API unchanged.
+- Version/README updated to 1.0.0; FAWARC01 v1 and public API unchanged.
 - Context wrappers OpenReaderAtContext / (*Archive).WriteEntryContext.
 - OpenReaderAt now requires exact ReadAt lengths (readAtFull helper); corrupt/short-read, mutation, truncation, context-cancel and symlink-destination tests added.
+
+## E1-1 (engine 1.0-dev)
+
+- Добавлен временный stdlib-шов rchive/internal/compat (SHA256/CRC32/hex/LE uint) для последующей замены на engine/internal/{checksum,encode}; инвентаризация — v/STDLIB_V1.md. Публичный API FAWARC01 v1 без изменений.

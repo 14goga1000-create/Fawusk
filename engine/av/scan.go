@@ -1,36 +1,34 @@
 package av
 
 import (
-	"bytes"
-	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-	"io"
-	"path/filepath"
-	"strings"
-	"time"
+	"engine/av/internal/compat"
+	"engine/internal/contextx"
+	"engine/internal/fmtx"
+	"engine/internal/iox"
+	"engine/internal/pathx"
+	"engine/internal/strx"
+	"engine/internal/timex"
 )
 
-func (e *Engine) ScanReader(ctx context.Context, in InputReader) (Report, error) {
-	start := time.Now()
+func (e *Engine) ScanReader(ctx contextx.Context, in InputReader) (Report, error) {
+	start := timex.Now()
 	if ctx == nil {
-		ctx = context.Background()
+		ctx = contextx.Background()
 	}
 	if err := ctx.Err(); err != nil {
 		return Report{}, err
 	}
 	if in.Reader == nil {
-		in.Reader = bytes.NewReader(nil)
+		in.Reader = iox.NewReader(nil)
 	}
 	if in.Size > 0 && uint64(in.Size) > e.opts.MaxBytes {
-		return Report{}, fmt.Errorf("%w: input exceeds MaxBytes", ErrLimit)
+		return Report{}, fmtx.Errorf("%w: input exceeds MaxBytes", ErrLimit)
 	}
 	name := in.Name
 	if name == "" {
 		name = "input"
 	}
-	ext := strings.ToLower(filepath.Ext(name))
+	ext := strx.ToLower(pathx.Ext(name))
 	isScript := avScriptLanguage(ext) != ""
 	sampleCap := e.opts.SampleLimit
 	var sample []byte
@@ -46,7 +44,7 @@ func (e *Engine) ScanReader(ctx context.Context, in InputReader) (Report, error)
 			avReturnSample(sample, sampleCap)
 		}
 	}()
-	sum := sha256.New()
+	sum := compat.NewSHA256()
 	var buf []byte
 	pooledBuf := false
 	if in.Size > 0 && in.Size < avChunkSize {
@@ -73,7 +71,7 @@ func (e *Engine) ScanReader(ctx context.Context, in InputReader) (Report, error)
 		if n == 0 && err == nil {
 			emptyReads++
 			if emptyReads >= 100 {
-				return Report{}, io.ErrNoProgress
+				return Report{}, iox.ErrNoProgress
 			}
 			continue
 		}
@@ -81,7 +79,7 @@ func (e *Engine) ScanReader(ctx context.Context, in InputReader) (Report, error)
 		if n > 0 {
 			total += uint64(n)
 			if total > e.opts.MaxBytes {
-				return Report{}, fmt.Errorf("%w: input exceeds MaxBytes", ErrLimit)
+				return Report{}, fmtx.Errorf("%w: input exceeds MaxBytes", ErrLimit)
 			}
 			chunk := buf[:n]
 			_, _ = sum.Write(chunk)
@@ -104,7 +102,7 @@ func (e *Engine) ScanReader(ctx context.Context, in InputReader) (Report, error)
 				}
 			}
 		}
-		if err == io.EOF {
+		if err == iox.EOF {
 			break
 		}
 		if err != nil {
@@ -173,8 +171,8 @@ func (e *Engine) ScanReader(ctx context.Context, in InputReader) (Report, error)
 		}
 	}
 	cov := Coverage{Status: "full", BytesTotal: total, BytesAnalyzed: total, FilesTotal: 1, FilesFull: 1}
-	shaHex := hex.EncodeToString(sum.Sum(nil))
-	stats := &avResultStats{Files: 1, Bytes: total, Findings: len(findings), SignatureHits: sigHits, HeuristicHits: heurHits, DecodedStages: run.v2Stages, DurationMS: time.Since(start).Milliseconds()}
+	shaHex := compat.HexEncode(sum.Sum(nil))
+	stats := &avResultStats{Files: 1, Bytes: total, Findings: len(findings), SignatureHits: sigHits, HeuristicHits: heurHits, DecodedStages: run.v2Stages, DurationMS: timex.Since(start).Milliseconds()}
 	file := File{Path: name, Size: total, SHA256: shaHex, Format: kind, State: state, Entry: "", ContainerFormat: "file", ScanComplete: true, Verdict: verdict, Complete: true, Coverage: cov, Analysis: an}
 	rep := Report{
 		Engine: EngineName, Version: PackageVersion, ReportVersion: ReportVersion,
@@ -182,7 +180,7 @@ func (e *Engine) ScanReader(ctx context.Context, in InputReader) (Report, error)
 		Verdict: verdict, State: state, ArchiveSHA256: shaHex, ArchiveSize: int64(total),
 		ContainerFormat: "file", ScanScope: "all_entries", IntegrityOK: true, ReportTruncated: false,
 		Score: score, MalwareSignal: run.malware, TestSignal: run.test, ReviewSignal: run.review,
-		Complete: true, ScanComplete: true, CheckedAt: start.UTC().Format(time.RFC3339),
+		Complete: true, ScanComplete: true, CheckedAt: start.UTC().Format(timex.RFC3339),
 		Findings: findings, Files: []File{file}, Coverage: cov, Stats: stats,
 		Limitations: []string{
 			"Static bounded heuristics only: no code execution, cloud reputation, sandbox or third-party libraries.",

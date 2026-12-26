@@ -1,6 +1,6 @@
-﻿# Engine 0.4.0 — own zero-dependency engine for Fawusk and CustomAV
+﻿# Engine 1.0.0 — own zero-dependency engine for Fawusk and CustomAV
 
-This directory is the **engine/** module (`module engine`, Go 1.25 directive) used by Fawusk on the `new-engine` branch. It is a single self-contained Go engine: **no external modules, no third-party libraries, no downloads**. The only build-time dependencies are the Go toolchain and its standard library (stdlib removal is the target for engine v1.0).
+This directory is the **engine/** module (`module engine`, Go 1.25 directive) used by Fawusk on the `new-engine` branch. It is a single self-contained Go engine: **no external modules, no third-party libraries, no downloads**. The Go standard library is used only behind documented ABI boundary seams (`internal/iox`, `contextx`, `timex`, `sys`, `fmtx`) to keep `io`/`context`/`time`/`os` types in public Go signatures; production `av`, `archive`, `cmd/fawarc` and `facade` contain no direct stdlib imports and every codec/parser is implemented inside the module.
 
 ## What is inside
 
@@ -11,11 +11,12 @@ This directory is the **engine/** module (`module engine`, Go 1.25 directive) us
   - `internal/sevenzip` — 7z container reader (multi-volume `.7z.001`), Copy, LZMA, LZMA2, BCJ x86, BCJ2, Delta, Deflate, BZip2, Zstd; AES detected as encrypted; PPMd/Brotli/LZ4/unknown coders return explicit `unsupported` errors;
   - `internal/rar` — RAR 1.5–4.x and RAR 5.x decoder (stored/LZ, solid, multi-volume, Unicode names, links/encryption detection, CRC checks).
 - **Root public facade (`engine`)** — the engine is consumed as one module:
+  - unified `Engine` facade (`New`, `Default`, `Engine`, `Config`, `Kind`, `FormatInfo`, `DetectFormat`, `ErrNotRegularFile`), aliases of `engine/facade.Engine`, implemented over `av`/`archive`;
   - `NewZstdReader`, `NewZstdDecoder`, `NewZstdWriter`, `ZstdDecodeAll`, `ZstdDecodeOptions`, `ZstdEncodeOptions`, `ZstdFastest`/`ZstdDefault`/`ZstdBest`, `ErrZstdSizeExceeded`, `ErrZstdWindowTooLarge`;
   - `NewXZReader`, `NewXZReaderOptions`, `NewXZWriter`;
   - `OpenRARReader`, `NewRARReader`, `RARFileHeader`, `RAROptions`, `RARLink*`, `ErrRAR*`;
   - `OpenSevenZip`, `NewSevenZipReader`, `SevenZipFile`, `SevenZipReader`, `SevenZipReadCloser`, `SevenZipReadError`, `ErrSevenZipUnsupported`;
-  - `Version = "0.4.0"`.
+  - `Version = "1.0.0"`.
 - **Subpackages of the same module:** `engine/archive` (FAWARC01 archive layer + context-aware APIs, `cmd/fawarc`), `engine/av` (library-free CustomAV v2 static antivirus engine: streaming `Scan`/`ScanReader`, `SignatureDB` v1/v2, report v2, PE/ELF/PDF/Office/CFB/MS-OVBA detectors, `ScanFAWARC`/`ScanFAWENG`), `engine/cmd/engine` CLI.
 
 ## Usage
@@ -23,7 +24,7 @@ This directory is the **engine/** module (`module engine`, Go 1.25 directive) us
 From the Fawusk repository root, `Fawusk/go.mod` contains only a local module reference — no external `require`, no `go.sum`:
 
 ```go
-require engine v0.4.0
+require engine v1.0.0
 replace engine => ./engine
 ```
 
@@ -44,4 +45,56 @@ All external imports are forbidden in engine and Fawusk; `go list -deps ./...` c
 
 ## Roadmap
 
-See `ROADMAP.md`. Current milestone: **engine 0.4.0 / Fawusk Alpha 0.15 (working tree, no release yet)** — 100% own codecs, zero external libraries. Next: encoder/ratio/speed upgrades, own media codecs (including video) on the shared entropy core, and **v1.0 stdlib-free** via private shims (`internal/sys`, `internal/encode`, `internal/hash`, `internal/defscr`, `internal/pattern`) with a unified `engine.Engine` facade.
+See `ROADMAP.md`. Current milestone: **engine 1.0.0 / Fawusk Alpha 0.17 (mega release)** — own codecs, zero direct stdlib imports in production layers, unified `engine.Engine` facade, CustomAV v3. Next: real zero-stdlib backends for the remaining ABI seams (E2, `E13_DESIGN.md`), then encoder/ratio/speed upgrades and own media codecs (including video) on the shared entropy core.
+
+## E1-3 design (AV v3 / engine 1.0-dev, working tree, no release bump)
+
+- Stdlib inventory of remaining production imports in `av/`, `archive/`,
+  `cmd/fawarc/`: `E13_STDLIB_INVENTORY.md`; full plan: `E13_DESIGN.md`.
+- Remaining stdlib after E1-2/P2 is base-only: `bytes` (21 files), `strings`
+  (19), `fmt` (15), `io` (15), `context` (9), `time` (8), `os` (8),
+  `path/filepath` (8), `errors` (5), `flag` (3), `io/fs` (3), `debug/pe` (2),
+  `hash` (2), `sync` (2), `math`/`sort`/`strconv`/`unicode/utf16`/`utf8` (1
+  each). Codec/format stdlib is fully replaced by
+  `internal/{checksum,encode,deflate,json,pattern,zip}`.
+- Shim plan: zero-import `internal/{bytex,strx,strconvx,unicodepoint,sortx,
+  mathx,pathx,fmtx,errcore,pefmt,hashx,syncx}`, stdlib-backed seams
+  `internal/{sys,timex}` (then syscall backends), and boundary ABI-only
+  imports (`context`, `io`, `io/fs`, `os`, `time`) that remain in public Go
+  APIs for compatibility.
+
+## Unified Engine facade (`engine.Engine`)
+
+- Root package `engine` re-exports the unified facade via type aliases and
+  wrappers (`engine/facade.go`, `engine/faweng_api.go`): `Engine` (= `facade.Engine`),
+  `Config`, `Kind`, `FormatInfo`, `ErrNotRegularFile`, `Kind*` constants,
+  `New`, `Default`, `DetectFormat`; `*Engine` methods: `Scan`, `ScanReader`,
+  `ScanArchive`, `ScanFAWARC`, `ScanFAWENG`, `Pack`, `Extract`, `DetectFormat`.
+- The FAWENG01 container core moved from root `engine` to
+  `engine/internal/faweng` (Options, Level, Writer, Reader, Indexed, BlockInfo,
+  EncodeBlock/DecodeBlock, Compress/Decompress, constants/errors); root keeps
+  the original public API through aliases/wrappers in `faweng_api.go`.
+  `archive`, `av`, `cmd/fawarc` and the facade now import
+  `engine/internal/faweng`, so root `engine` -> `engine/facade` ->
+  `engine/av|archive` no longer forms an import cycle.
+- `engine/facade` still exists and remains directly importable; `engine.Engine`
+  is an alias so both spellings are the same type. `ScanArchive`
+  auto-dispatches FAWARC01/FAWENG01 by magic and streams other regular files via
+  `ScanReader`; `Extract` checks context before open, after validation and after
+  extraction. Fawusk's `customav_lawo_adapter.go` uses `engine.Default()`.
+- Tests: `engine/facade/facade_test.go` and root `engine/facade_alias_test.go`
+  (root aliases, EICAR score 100 via facade, limits, ErrNotRegularFile).
+
+- E1-3b (working tree): zero-stdlib internal/{unicodepoint,strconvx,strx,bytex,sortx,syncx,mathx} with parity/bench tests; production imports reduced from 19 to 11 packages (ytes only for NewReader boundary). Root-promotion checklist for engine/facade -> engine.Engine appended to E13_DESIGN.md (requires moving FAWENG core to internal/faweng first; root engine/*.go untouched by agent-1).
+
+- E1-3b (new-engine, 21.12.2026, no release bump): zero-stdlib internal packages bytex, strx, strconvx, unicodepoint, sortx, syncx, mathx with parity/bench tests; production av/archive/fawarc migrated off strings/bytes(except NewReader)/strconv/unicode/sort/sync/math/hash. Remaining stdlib imports: bytes(NewReader), context, debug/pe, errors, flag, fmt, io, io/fs, os, path/filepath, time (E13_STDLIB_INVENTORY.md). Full engine vet/test green.
+
+## E1-3c status (working tree, no release bump)
+
+- Added internal packages: iox, contextx, timex, sys, pathx, fmtx, clix, errcore, pefmt.
+- errcore, pefmt and pathx are zero-stdlib (pefmt uses internal/encode only; pathx is a pure lexical implementation in abs/clean/join/rel/pathx + platform files using sys.Getwd/errcore, with parity tests on Windows and `GOOS=linux` cross-compile check); iox/contextx/timex/sys/fmtx/clix are stdlib-backed ABI seams with parity/unit tests.
+- Migrated av/archive/fawarc/facade/compat off all remaining 11 stdlib imports. go list Imports for ./facade ./av ./archive ./cmd/fawarc ./av/internal/compat ./archive/internal/compat shows only engine/... packages (0 direct stdlib imports).
+- debug/pe replaced by own pefmt (PE32/PE32+, sections, entry, import libraries/symbols, bounded parsing), verified by pefmt fixture tests and all existing AV PE tests.
+- Public ABI preserved via aliases: contextx.Context, timex.Time, sys.FileMode/FileInfo, iox.Reader/Writer/Closer/ReaderAt.
+- Full engine go vet ./... = 0; go test -count=1 ./... PASS.
+- Follow-up: `internal/iox` split into a minimal stdlib ABI boundary (`iox.go`: aliases/sentinels/NewReader) and zero-stdlib `ReadAll`/`ReadFull`/`LimitReader`/`SectionReader`/`Pipe` implementations (imports only `syncx`/`errcore`; `iox_core_test.go` edge tests); `facade/facade_ready_test.go` covers EICAR, nested FAWARC ScanArchive and concurrent scans.

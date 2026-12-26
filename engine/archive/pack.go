@@ -1,18 +1,16 @@
 package archive
 
 import (
-	"crypto/sha256"
-	"errors"
-	"hash"
-	"io"
-	"os"
-	"sort"
-
-	"engine"
+	"engine/archive/internal/compat"
+	"engine/internal/errcore"
+	faweng "engine/internal/faweng"
+	"engine/internal/iox"
+	"engine/internal/sortx"
+	"engine/internal/sys"
 )
 
 type countWriter struct {
-	w io.Writer
+	w iox.Writer
 	n uint64
 }
 
@@ -26,7 +24,7 @@ func (c *countWriter) Write(p []byte) (int, error) {
 // on w. Entry paths are the base names of roots and descendants, sorted
 // bytewise, and the archive bytes are deterministic for identical inputs and
 // options. Symlinks and special files are rejected, never followed.
-func Pack(w io.Writer, roots []string, opts Options) (err error) {
+func Pack(w iox.Writer, roots []string, opts Options) (err error) {
 	if w == nil || len(roots) == 0 {
 		return ErrInvalidOption
 	}
@@ -35,10 +33,10 @@ func Pack(w io.Writer, roots []string, opts Options) (err error) {
 		return err
 	}
 	if opts.Engine.BlockSize == 0 {
-		opts.Engine.BlockSize = engine.DefaultBlockSize
+		opts.Engine.BlockSize = faweng.DefaultBlockSize
 	}
-	if opts.Engine.BlockSize < 1 || opts.Engine.BlockSize > engine.MaxBlockSize ||
-		opts.Engine.Level < engine.LevelFast || opts.Engine.Level > engine.LevelBest ||
+	if opts.Engine.BlockSize < 1 || opts.Engine.BlockSize > faweng.MaxBlockSize ||
+		opts.Engine.Level < faweng.LevelFast || opts.Engine.Level > faweng.LevelBest ||
 		opts.Engine.Workers < 0 {
 		return ErrInvalidOption
 	}
@@ -46,7 +44,7 @@ func Pack(w io.Writer, roots []string, opts Options) (err error) {
 	if err != nil {
 		return err
 	}
-	sort.Slice(items, func(i, j int) bool { return items[i].entry.Path < items[j].entry.Path })
+	sortx.Slice(items, func(i, j int) bool { return items[i].entry.Path < items[j].entry.Path })
 	if len(items) == 0 || len(items) > opts.MaxEntries {
 		return ErrLimit
 	}
@@ -91,7 +89,7 @@ func Pack(w io.Writer, roots []string, opts Options) (err error) {
 		return err
 	}
 	cw := &countWriter{w: w}
-	ew, err := engine.NewWriter(cw, opts.Engine)
+	ew, err := faweng.NewWriter(cw, opts.Engine)
 	if err != nil {
 		return err
 	}
@@ -137,13 +135,13 @@ func Pack(w io.Writer, roots []string, opts Options) (err error) {
 	return nil
 }
 
-func packFile(ew *engine.Writer, src string, e *Entry, buf []byte) error {
-	f, err := os.Open(src)
+func packFile(ew *faweng.Writer, src string, e *Entry, buf []byte) error {
+	f, err := sys.Open(src)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	h := sha256.New()
+	h := compat.NewSHA256()
 	var copied uint64
 	for {
 		n, rerr := f.Read(buf)
@@ -154,10 +152,10 @@ func packFile(ew *engine.Writer, src string, e *Entry, buf []byte) error {
 			_, _ = h.Write(buf[:n])
 			copied += uint64(n)
 			if copied > e.Size {
-				return errors.New("fawarc: source changed during pack")
+				return errcore.New("fawarc: source changed during pack")
 			}
 		}
-		if rerr == io.EOF {
+		if rerr == iox.EOF {
 			break
 		}
 		if rerr != nil {
@@ -165,10 +163,8 @@ func packFile(ew *engine.Writer, src string, e *Entry, buf []byte) error {
 		}
 	}
 	if copied != e.Size {
-		return errors.New("fawarc: source size changed during pack")
+		return errcore.New("fawarc: source size changed during pack")
 	}
 	copy(e.SHA256[:], h.Sum(nil))
 	return nil
 }
-
-var _ hash.Hash

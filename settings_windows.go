@@ -27,6 +27,7 @@ const (
 	cfgCheck
 	cfgUpdStatus
 	cfgOpenUpdate
+	cfgClose
 )
 
 const (
@@ -73,7 +74,8 @@ func cfgAddTab(hwnd uintptr, index int, text string) {
 
 func cfgShowTab(tab int) {
 	gen := []uintptr{cfgGenTitle, cfgCPU, cfgGenCPU, cfgGenMem, cfgMemory, cfgGenNote, cfgGenSec}
-	upd := []uintptr{cfgUpdCurrent, cfgUpdNote, cfgCheck, cfgUpdStatus, cfgOpenUpdate}
+	genBtns := []uintptr{cfgReset, cfgSave, cfgCancel}
+	upd := []uintptr{cfgUpdCurrent, cfgUpdNote, cfgCheck, cfgUpdStatus, cfgOpenUpdate, cfgClose}
 	show := func(ids []uintptr, on bool) {
 		v := uintptr(0)
 		if on {
@@ -86,6 +88,7 @@ func cfgShowTab(tab int) {
 		}
 	}
 	show(gen, tab == 0)
+	show(genBtns, tab == 0)
 	show(upd, tab == 1)
 }
 
@@ -95,6 +98,9 @@ func cfgProc(h uintptr, m uint32, w, l uintptr) uintptr {
 		cfgWindow = h
 		cfgControls = map[int]uintptr{}
 		cfgManualUpdateURL = ""
+		manualUpdateMu.Lock()
+		manualUpdateValid = false
+		manualUpdateMu.Unlock()
 		tab := cfgControl(int(cfgTab), "SysTabControl32", "", 0x0, 12, 10, 532, 352)
 		cfgAddTab(tab, 0, tr("Основные"))
 		cfgAddTab(tab, 1, tr("Проверить на наличие обновлений"))
@@ -121,6 +127,7 @@ func cfgProc(h uintptr, m uint32, w, l uintptr) uintptr {
 		cfgControl(int(cfgReset), "BUTTON", tr("По умолчанию"), 0x10000, 24, 374, 152, 36)
 		cfgControl(int(cfgSave), "BUTTON", tr("Сохранить"), 0x10000|1, 282, 374, 110, 36)
 		cfgControl(int(cfgCancel), "BUTTON", tr("Отмена"), 0x10000, 400, 374, 110, 36)
+		cfgControl(int(cfgClose), "BUTTON", tr("Закрыть"), 0x10000, 400, 374, 110, 36)
 		cfgFill(currentSettings())
 		cfgShowTab(0)
 		return 0
@@ -144,6 +151,8 @@ func cfgProc(h uintptr, m uint32, w, l uintptr) uintptr {
 			status(resourceSummary())
 		case int(cfgCancel):
 			proc(user, "DestroyWindow").Call(h)
+		case int(cfgClose):
+			proc(user, "DestroyWindow").Call(h)
 		case int(cfgReset):
 			def := defaultSettings()
 			def.Language = currentSettings().Language
@@ -154,24 +163,17 @@ func cfgProc(h uintptr, m uint32, w, l uintptr) uintptr {
 			}
 		case int(cfgCheck):
 			status := cfgControls[int(cfgUpdStatus)]
+			enable.Call(cfgControls[int(cfgCheck)], 0)
 			setText.Call(status, ptr(u(tr("Проверка…"))))
-			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-			info, ok, e := checkLatestUpdate(ctx)
-			cancel()
-			openBtn := cfgControls[int(cfgOpenUpdate)]
-			if e != nil {
-				enable.Call(openBtn, 0)
-				cfgManualUpdateURL = ""
-				setText.Call(status, ptr(u(fmt.Sprintf(tr("Не удалось проверить обновления: %s"), e.Error()))))
-			} else if !ok {
-				enable.Call(openBtn, 0)
-				cfgManualUpdateURL = ""
-				setText.Call(status, ptr(u(fmt.Sprintf(tr("У вас установлена последняя версия: %s"), appVersion))))
-			} else {
-				cfgManualUpdateURL = info.URL
-				enable.Call(openBtn, 1)
-				setText.Call(status, ptr(u(fmt.Sprintf(tr("Доступна новая версия: %s"), info.Label))))
-			}
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+				info, ok, e := checkLatestUpdate(ctx)
+				cancel()
+				manualUpdateMu.Lock()
+				manualUpdateInfo, manualUpdateOK, manualUpdateErr, manualUpdateValid = info, ok, e, true
+				manualUpdateMu.Unlock()
+				proc(user, "PostMessageW").Call(h, wmManualUpdateCheck, 0, 0)
+			}()
 		}
 		return 0
 	case 0x4E:
@@ -188,9 +190,37 @@ func cfgProc(h uintptr, m uint32, w, l uintptr) uintptr {
 				return 0
 			}
 		}
+	case wmManualUpdateCheck:
+		manualUpdateMu.Lock()
+		valid := manualUpdateValid
+		info, ok, e := manualUpdateInfo, manualUpdateOK, manualUpdateErr
+		manualUpdateValid = false
+		manualUpdateMu.Unlock()
+		if !valid || cfgWindow == 0 {
+			return 0
+		}
+		enable.Call(cfgControls[int(cfgCheck)], 1)
+		status := cfgControls[int(cfgUpdStatus)]
+		openBtn := cfgControls[int(cfgOpenUpdate)]
+		if e != nil {
+			enable.Call(openBtn, 0)
+			cfgManualUpdateURL = ""
+			setText.Call(status, ptr(u(fmt.Sprintf(tr("Не удалось проверить обновления: %s"), e.Error()))))
+		} else if !ok {
+			enable.Call(openBtn, 0)
+			cfgManualUpdateURL = ""
+			setText.Call(status, ptr(u(fmt.Sprintf(tr("У вас установлена последняя версия: %s"), appVersion))))
+		} else {
+			cfgManualUpdateURL = info.URL
+			enable.Call(openBtn, 1)
+			setText.Call(status, ptr(u(fmt.Sprintf(tr("Доступна новая версия: %s"), info.Label))))
+		}
+		return 0
 	case 0x10:
+		proc(user, "DestroyWindow").Call(h)
+		return 0
+	case 0x2:
 		cfgWindow = 0
-		proc(user, "PostQuitMessage").Call(0)
 		return 0
 	}
 	r, _, _ := defWindow.Call(h, uintptr(m), w, l)
@@ -234,9 +264,6 @@ func showSettings() {
 		var m msg
 		r, _, _ := proc(user, "GetMessageW").Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
 		if int32(r) <= 0 {
-			if r == 0 {
-				proc(user, "PostQuitMessage").Call(m.Wparam)
-			}
 			break
 		}
 		if m.Message == 0x100 && m.Wparam == 27 {

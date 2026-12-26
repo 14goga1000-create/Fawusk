@@ -1,5 +1,13 @@
 # Changelog
 
+## Alpha 0.17 (new-engine, mega update)
+
+- **Engine 1.0.0 (own codecs, single facade).** Production `engine/av`, `engine/archive`, `engine/cmd/fawarc` and `engine/facade` have zero direct stdlib imports: codecs/parsers moved to own packages `internal/{checksum,encode,json,deflate,pattern,zip}` (SHA-256 with amd64 SHA-NI assembly + scalar fallback, MD5/CRC/XXH64; base64/hex/varint; strict JSON; DEFLATE/zlib/gzip; Thompson NFA regex; ZIP + Zip64 reader/writer), zero-import helpers `internal/{bytex,strx,strconvx,unicodepoint,sortx,syncx,mathx,pathx,errcore,pefmt}` and ABI seams `internal/{iox,contextx,timex,sys,fmtx,clix}`. Root `engine` exposes the unified typed `Engine` facade (`Default`/`New`, `Scan`, `ScanReader`, `ScanArchive`, `ScanFAWARC`, `ScanFAWENG`, `Pack`, `Extract`, `DetectFormat`); FAWENG core moved to `engine/internal/faweng`; Fawusk adapter switched to `engine.Default()`. Fully stdlib-free boundary backends (E2) remain documented follow-up work (`engine/E13_DESIGN.md`).
+- **CustomAV v3.** PE overlay/imports/entry-outside/overlapping sections, ELF no-section-headers, LNK command analysis, Office DDE, PDF Encrypt/ActiveContent, script multi-stage obfuscation, `analysis.v3.indicators`, bounded limits/cancel, stream parity, fuzz; dense DFA Aho-Corasick context scanner ~372-378 MB/s on 64 MiB clean text (~21 allocs/op); EICAR 100, clean FP score 0.
+- **Windows UI/UX.** Settings tabs (General / Updates) with dedicated Close button, fixed window close, async manual update check, startup update prompt Update/Later with 3-day snooze, localization; **Linux web UI** ARIA tabs, update check states/prompt, keyboard navigation/focus management, responsive fixes.
+- **Checks:** engine `gofmt`/`go vet ./...` clean, `go test -count=1 ./...` PASS, Linux cross-build OK; Fawusk `go vet`/tests PASS; `fawusk.verify(full, linuxBuild)` PASS; `fawusk.fpCheck` on the release EXE: source tree 696/696 non-clean 0, score 0, EICAR 100.
+- Release assets: `Fawusk-alpha-0.17.exe`, `Fawusk-alpha-0.17-setup.exe`, `Fawusk-alpha-0.17-linux-x64.tar.gz`, `Fawusk-alpha-0.17-linux-x64-installer.run`, `SHA256SUMS.txt`; cover `RELEASE_COVER_ALPHA017.png`.
+
 ## Alpha 0.16 (new-engine)
 
 - Engine 0.5.0: optimization, stability and hardening across the engine packages (see engine/ROADMAP.md).

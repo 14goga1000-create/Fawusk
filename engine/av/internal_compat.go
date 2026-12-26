@@ -1,8 +1,8 @@
 package av
 
 import (
-	"context"
-	"time"
+	"engine/internal/contextx"
+	"engine/internal/timex"
 )
 
 const (
@@ -39,11 +39,11 @@ func (a *avRun) addWithMeta(severity, rule, p, detail, category string, points i
 }
 
 type avRun struct {
-	ctx         context.Context
+	ctx         contextx.Context
 	result      avResult
 	v2Analyses  map[string]*avFileAnalysis
 	v2Stages    int
-	v2Started   time.Time
+	v2Started   timex.Time
 	malware     int
 	test        int
 	review      int

@@ -1,6 +1,6 @@
 package av
 
-import "bytes"
+import "engine/internal/bytex"
 
 // avV2StageStrong examines one decoded stage with the same contextual command
 // rules and script download+URL logic used for top-level files, plus an
@@ -12,7 +12,7 @@ func avV2StageStrong(st avV2Stage) (bool, []string) {
 	if !avV2LooksText(st.text) {
 		return false, nil
 	}
-	low := bytes.ToLower(st.text)
+	low := bytex.ToLower(st.text)
 	var inds []string
 	download, url := false, false
 	n := len(low)
@@ -43,10 +43,10 @@ func avV2StageStrong(st avV2Stage) (bool, []string) {
 					}
 				}
 			}
-			if (!ready || mask&(uint64(1)<<avPrefilterBitDownload) != 0) && avScriptDownloadRe.Match(line) {
+			if (!ready || mask&(uint64(1)<<avPrefilterBitDownload) != 0) && avScriptDownloadMatch(line) {
 				download = true
 			}
-			if (!ready || mask&(uint64(1)<<avPrefilterBitHTTP) != 0) && avURL.Match(line) {
+			if (!ready || mask&(uint64(1)<<avPrefilterBitHTTP) != 0) && avURLMatch(line) {
 				url = true
 			}
 		}

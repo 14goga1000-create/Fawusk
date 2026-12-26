@@ -1,24 +1,24 @@
 package main
 
 import (
-	"flag"
-	"fmt"
-	"io"
-	"strings"
+	"engine/internal/clix"
+	"engine/internal/fmtx"
+	"engine/internal/iox"
+	"engine/internal/strx"
 
 	"engine/archive"
 )
 
 type stringList []string
 
-func (s *stringList) String() string { return strings.Join(*s, ",") }
+func (s *stringList) String() string { return strx.Join(*s, ",") }
 func (s *stringList) Set(v string) error {
 	*s = append(*s, v)
 	return nil
 }
 
-func cmdUnpack(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("unpack", flag.ContinueOnError)
+func cmdUnpack(args []string, stdout, stderr iox.Writer) int {
+	fs := clix.NewFlagSet("unpack", clix.ContinueOnError)
 	fs.SetOutput(stderr)
 	overwrite := fs.Bool("overwrite", false, "overwrite existing files")
 	if err := fs.Parse(args); err != nil {
@@ -26,7 +26,7 @@ func cmdUnpack(args []string, stdout, stderr io.Writer) int {
 	}
 	pos := fs.Args()
 	if len(pos) != 2 {
-		fmt.Fprintln(stderr, "fawarc: usage: unpack [-overwrite] <archive> <dir>")
+		fmtx.Fprintln(stderr, "fawarc: usage: unpack [-overwrite] <archive> <dir>")
 		return 2
 	}
 	arc, err := archive.Open(pos[0])
@@ -37,12 +37,12 @@ func cmdUnpack(args []string, stdout, stderr io.Writer) int {
 	if err := arc.ExtractTo(pos[1], archive.ExtractOptions{Overwrite: *overwrite}); err != nil {
 		return fail(stderr, err)
 	}
-	fmt.Fprintf(stdout, "extracted %d entries to %s\n", len(arc.Entries()), pos[1])
+	fmtx.Fprintf(stdout, "extracted %d entries to %s\n", len(arc.Entries()), pos[1])
 	return 0
 }
 
-func cmdExtract(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("extract", flag.ContinueOnError)
+func cmdExtract(args []string, stdout, stderr iox.Writer) int {
+	fs := clix.NewFlagSet("extract", clix.ContinueOnError)
 	fs.SetOutput(stderr)
 	overwrite := fs.Bool("overwrite", false, "overwrite existing files")
 	var names, prefixes, dirs stringList
@@ -54,7 +54,7 @@ func cmdExtract(args []string, stdout, stderr io.Writer) int {
 	}
 	pos := fs.Args()
 	if len(pos) != 2 || len(names)+len(prefixes)+len(dirs) == 0 {
-		fmt.Fprintln(stderr, "fawarc: usage: extract [-overwrite] [-name P]... [-prefix P]... [-dir D]... <archive> <dir>")
+		fmtx.Fprintln(stderr, "fawarc: usage: extract [-overwrite] [-name P]... [-prefix P]... [-dir D]... <archive> <dir>")
 		return 2
 	}
 	arc, err := archive.Open(pos[0])
@@ -72,6 +72,6 @@ func cmdExtract(args []string, stdout, stderr io.Writer) int {
 			n++
 		}
 	}
-	fmt.Fprintf(stdout, "extracted %d entries to %s\n", n, pos[1])
+	fmtx.Fprintf(stdout, "extracted %d entries to %s\n", n, pos[1])
 	return 0
 }

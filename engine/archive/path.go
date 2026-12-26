@@ -1,8 +1,8 @@
 package archive
 
 import (
-	"path/filepath"
-	"strings"
+	"engine/internal/pathx"
+	"engine/internal/strx"
 )
 
 func trimSlash(p string) string {
@@ -31,19 +31,19 @@ func validatePath(p string, maxLen int) error {
 			return ErrUnsafePath
 		}
 	}
-	parts := strings.Split(p, "/")
+	parts := strx.Split(p, "/")
 	for _, part := range parts {
 		if part == "" || part == "." || part == ".." || len(part) > 255 {
 			return ErrUnsafePath
 		}
-		if strings.HasSuffix(part, " ") || strings.HasSuffix(part, ".") {
+		if strx.HasSuffix(part, " ") || strx.HasSuffix(part, ".") {
 			return ErrUnsafePath
 		}
 		base := part
-		if i := strings.IndexByte(base, '.'); i >= 0 {
+		if i := strx.IndexByte(base, '.'); i >= 0 {
 			base = base[:i]
 		}
-		base = strings.ToUpper(strings.TrimRight(base, " ."))
+		base = strx.ToUpper(strx.TrimRight(base, " ."))
 		base = normalizeSuperscriptDigits(base)
 		switch base {
 		case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
@@ -56,7 +56,7 @@ func validatePath(p string, maxLen int) error {
 }
 
 func normalizeSuperscriptDigits(s string) string {
-	return strings.Map(func(r rune) rune {
+	return strx.Map(func(r rune) rune {
 		switch r {
 		case '⁰':
 			return '0'
@@ -87,9 +87,9 @@ func safeJoin(root, archivePath string) (string, error) {
 	if err := ValidatePath(archivePath); err != nil {
 		return "", err
 	}
-	target := filepath.Join(root, filepath.FromSlash(archivePath))
-	rel, err := filepath.Rel(root, target)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+	target := pathx.Join(root, pathx.FromSlash(archivePath))
+	rel, err := pathx.Rel(root, target)
+	if err != nil || rel == ".." || strx.HasPrefix(rel, ".."+string(pathx.Separator)) || pathx.IsAbs(rel) {
 		return "", ErrUnsafePath
 	}
 	return target, nil

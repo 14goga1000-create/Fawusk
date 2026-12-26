@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
 <title>Fawusk</title>
 <link rel="stylesheet" href="/style.css">
 </head>
@@ -20,6 +21,11 @@
   <symbol id="i-app" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5" fill="#5B6778"/><rect x="5.5" y="9.5" width="13" height="8" rx="1" fill="#fff"/><rect x="7" y="6.5" width="3" height="1.3" fill="#fff"/></symbol>
   <symbol id="i-text" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 21V4.5A1.5 1.5 0 0 1 6 3z" fill="#fff" stroke="#C4BEB7" stroke-width="1.5"/><path d="M8 12h8M8 15h8M8 18h5" stroke="#BA8E5A" stroke-width="1.5" stroke-linecap="round"/></symbol>
   <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10v-6z" fill="currentColor"/><path d="M8.2 12.2l2.7 2.7 5-5.2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h8M16 6h4M4 12h3M11 12h9M4 18h10M18 18h2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="14" cy="6" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16" cy="18" r="2" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-update" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="1 20 1 14 7 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5l9.5 16.5h-19z" fill="currentColor"/><path d="M12 9.5v5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.2" fill="#fff"/></symbol>
 </svg>
 
 <header class="top">
@@ -31,47 +37,52 @@
     </div>
   </div>
   <div class="top-actions">
-    <select id="lang" class="sel mini" title="Language / Язык"><option value="RU">RU</option><option value="EN">EN</option></select>
-    <button id="btnSettings" class="btn ghost" data-i18n="settings"></button>
-    <button id="btnQuit" class="btn ghost" data-i18n="quit"></button>
+    <select id="lang" class="sel mini" title="Language / Язык" data-i18n-aria="languageTitle" data-i18n-title="languageTitle"><option value="RU">RU</option><option value="EN">EN</option></select>
+    <button id="btnSettings" class="btn ghost" type="button"><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg><span data-i18n="settings"></span></button>
+    <button id="btnQuit" class="btn ghost" type="button"><svg class="ico" aria-hidden="true"><use href="#i-power"/></svg><span data-i18n="quit"></span></button>
   </div>
 </header>
 
 <main class="wrap">
   <section class="card pathbar">
-    <button id="btnOpen" class="btn primary" data-i18n="open"></button>
-    <input id="pathInput" class="path" spellcheck="false" autocomplete="off">
-    <button id="btnGo" class="btn ghost" data-i18n="go"></button>
-    <button id="btnUp" class="btn ghost" data-i18n="up"></button>
+    <button id="btnOpen" class="btn primary" type="button" data-i18n="open"></button>
+    <input id="pathInput" class="path" spellcheck="false" autocomplete="off" data-i18n-placeholder="pathPh" data-i18n-aria="pathLabel">
+    <button id="btnGo" class="btn ghost" type="button" data-i18n="go"></button>
+    <button id="btnUp" class="btn ghost" type="button" data-i18n="up"></button>
   </section>
 
   <section id="statusCard" class="card status hidden">
-    <div class="status-ico"><svg class="ico big"><use href="#i-shield"/></svg></div>
+    <div class="status-ico"><svg class="ico big" aria-hidden="true"><use href="#i-shield"/></svg></div>
     <div class="status-txt">
       <div id="statusTitle" class="status-title"></div>
       <div id="statusSub" class="status-sub"></div>
     </div>
-    <button id="btnReport" class="btn ghost" data-i18n="report"></button>
+    <button id="btnReport" class="btn ghost" type="button" data-i18n="report"></button>
   </section>
 
   <section class="card listcard">
     <div class="list-head">
-      <nav id="crumbs" class="crumbs" aria-label="path"></nav>
-      <div id="listMeta" class="list-meta"></div>
+      <nav id="crumbs" class="crumbs" aria-label="Путь" data-i18n-aria="pathAria"></nav>
+      <div id="listMeta" class="list-meta" aria-live="polite"></div>
     </div>
-    <div class="table-wrap">
+    <div id="listAlert" class="alert hidden" role="alert">
+      <svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg>
+      <div id="listAlertText" class="alert-txt"></div>
+      <button id="listAlertX" class="icon-x sm" type="button" data-i18n-aria="dismiss">&times;</button>
+    </div>
+    <div id="tableWrap" class="table-wrap" tabindex="0" role="region" data-i18n-aria="filesAria">
       <table class="tbl">
         <thead>
           <tr>
-            <th class="col-name" data-sort="name"><span data-i18n="colName"></span><span class="arrow" id="arrName"></span></th>
-            <th class="col-size" data-sort="size"><span data-i18n="colSize"></span><span class="arrow" id="arrSize"></span></th>
-            <th class="col-date" data-sort="date"><span data-i18n="colDate"></span><span class="arrow" id="arrDate"></span></th>
+            <th class="col-name" data-sort="name" scope="col" tabindex="0" aria-sort="none"><span class="th-in"><span data-i18n="colName"></span><span class="arrow" id="arrName" aria-hidden="true"></span></span></th>
+            <th class="col-size" data-sort="size" scope="col" tabindex="0" aria-sort="none"><span class="th-in"><span data-i18n="colSize"></span><span class="arrow" id="arrSize" aria-hidden="true"></span></span></th>
+            <th class="col-date" data-sort="date" scope="col" tabindex="0" aria-sort="none"><span class="th-in"><span data-i18n="colDate"></span><span class="arrow" id="arrDate" aria-hidden="true"></span></span></th>
           </tr>
         </thead>
         <tbody id="rows"></tbody>
       </table>
       <div id="empty" class="empty hidden">
-        <div class="empty-art"><svg class="ico big"><use href="#i-archive"/></svg></div>
+        <div class="empty-art"><svg class="ico big" aria-hidden="true"><use href="#i-archive"/></svg></div>
         <div id="emptyTitle" class="empty-title"></div>
         <div id="emptyHint" class="empty-hint"></div>
       </div>
@@ -81,7 +92,7 @@
   <section id="actions" class="card actions hidden">
     <div id="packPanel" class="pack hidden">
       <div class="field">
-        <label data-i18n="format"></label>
+        <label for="format" data-i18n="format"></label>
         <select id="format" class="sel">
           <option value="faw3" data-i18n="fmtFaw3"></option>
           <option value="faw2" data-i18n="fmtFaw2"></option>
@@ -90,7 +101,7 @@
         </select>
       </div>
       <div class="field narrow">
-        <label data-i18n="level"></label>
+        <label for="level" data-i18n="level"></label>
         <select id="level" class="sel">
           <option value="1" data-i18n="lvlFast"></option>
           <option value="6" data-i18n="lvlGood"></option>
@@ -98,39 +109,39 @@
         </select>
       </div>
       <div class="field grow">
-        <label data-i18n="output"></label>
+        <label for="packOut" data-i18n="output"></label>
         <div class="input-row">
-          <input id="packOut" class="inp" spellcheck="false" autocomplete="off">
-          <button id="packOutBrowse" class="btn ghost" data-i18n="browse"></button>
+          <input id="packOut" class="inp" spellcheck="false" autocomplete="off" data-i18n-placeholder="outPh">
+          <button id="packOutBrowse" class="btn ghost" type="button" data-i18n="browse"></button>
         </div>
       </div>
-      <button id="btnPack" class="btn primary big" data-i18n="pack"></button>
+      <button id="btnPack" class="btn primary big" type="button" data-i18n="pack"></button>
     </div>
     <div id="unpackPanel" class="pack hidden">
       <div class="field grow">
-        <label data-i18n="dest"></label>
+        <label for="unpackDest" data-i18n="dest"></label>
         <div class="input-row">
-          <input id="unpackDest" class="inp" spellcheck="false" autocomplete="off">
-          <button id="unpackBrowse" class="btn ghost" data-i18n="browse"></button>
+          <input id="unpackDest" class="inp" spellcheck="false" autocomplete="off" data-i18n-placeholder="destPh">
+          <button id="unpackBrowse" class="btn ghost" type="button" data-i18n="browse"></button>
         </div>
       </div>
-      <button id="btnUnpackSel" class="btn ghost big hidden"></button>
-      <button id="btnUnpack" class="btn primary big" data-i18n="unpackAll"></button>
+      <button id="btnUnpackSel" class="btn ghost big hidden" type="button"></button>
+      <button id="btnUnpack" class="btn primary big" type="button" data-i18n="unpackAll"></button>
     </div>
   </section>
   <div id="lockHint" class="lock hidden"></div>
   <footer class="foot"><span id="footL"></span><span id="footR"></span></footer>
 </main>
 
-<div id="modal" class="modal hidden" role="dialog" aria-modal="true">
-  <div class="modal-card">
-    <div class="modal-head"><h2 id="modalTitle"></h2><button id="modalX" class="icon-x" aria-label="Close">&times;</button></div>
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal-card" tabindex="-1">
+    <div class="modal-head"><h2 id="modalTitle"></h2><button id="modalX" class="icon-x" type="button" aria-label="Закрыть" data-i18n-aria="close">&times;</button></div>
     <div id="modalBody" class="modal-body"></div>
     <div id="modalFoot" class="modal-foot"></div>
   </div>
 </div>
 
-<div id="busy" class="busy hidden"><div class="spinner"></div><div id="busyText" class="busy-txt"></div></div>
+<div id="busy" class="busy hidden" role="status" aria-live="polite"><div class="spinner" aria-hidden="true"></div><div id="busyText" class="busy-txt"></div></div>
 <div id="toasts" class="toasts"></div>
 <script src="/app.js"></script>
 </body>

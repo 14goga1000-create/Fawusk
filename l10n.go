@@ -11,12 +11,13 @@ func tr(s string) string {
 }
 
 var englishText = map[string]string{
-	"Обновление Fawusk":               "Fawusk update",
-	"Хотите обновить Fawusk до %s?":   "Do you want to update Fawusk to %s?",
-	"Доступна новая версия Fawusk.":   "A new Fawusk version is available.",
-	"Обновить":                        "Update",
-	"Позже":                           "Later",
-	"Основные":                        "General",
+	"Обновление Fawusk":             "Fawusk update",
+	"Хотите обновить Fawusk до %s?": "Do you want to update Fawusk to %s?",
+	"Доступна новая версия Fawusk.": "A new Fawusk version is available.",
+	"Обновить":                      "Update",
+	"Позже":                         "Later",
+	"Закрыть":                       "Close",
+	"Основные":                      "General",
 	"Проверить на наличие обновлений": "Check for updates",
 	"Проверить обновления":            "Check for updates",
 	"Проверка…":                       "Checking…",
@@ -88,7 +89,7 @@ var englishText = map[string]string{
 	" · Двойной клик — открыть":                                                                      " · Double-click to open",
 	" · Двойной клик — просмотр":                                                                     " · Double-click to preview",
 	" не декодирован": " was not decoded",
-	"%s\n\nCustomAV Faw Edition · alpha 0.16\nSHA-256 архива: %s\nРазмер архива: %d байт\nПроверено записей файлов: %d\n\n": "%s\n\nCustomAV Faw Edition · alpha 0.16\nArchive SHA-256: %s\nArchive size: %d bytes\nFile entries checked: %d\n\n",
+	"%s\n\nCustomAV Faw Edition · alpha 0.17\nSHA-256 архива: %s\nРазмер архива: %d байт\nПроверено записей файлов: %d\n\n": "%s\n\nCustomAV Faw Edition · alpha 0.17\nArchive SHA-256: %s\nArchive size: %d bytes\nFile entries checked: %d\n\n",
 	", обнаружен формат ": ", detected format ",
 	". Продолжить?":       ". Continue?",
 	"0 КБ":                "0 KB",

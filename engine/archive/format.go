@@ -1,11 +1,11 @@
 package archive
 
 import (
-	"errors"
-	"io/fs"
-	"time"
+	"engine/internal/errcore"
+	"engine/internal/sys"
+	"engine/internal/timex"
 
-	"engine"
+	faweng "engine/internal/faweng"
 )
 
 const (
@@ -23,18 +23,18 @@ const (
 )
 
 var (
-	ErrCorrupt       = errors.New("fawarc: corrupt archive")
-	ErrUnsafePath    = errors.New("fawarc: unsafe path")
-	ErrUnsupported   = errors.New("fawarc: unsupported entry type")
-	ErrLimit         = errors.New("fawarc: limit exceeded")
-	ErrExists        = errors.New("fawarc: destination exists")
-	ErrNotFound      = errors.New("fawarc: entry not found")
-	ErrInvalidOption = errors.New("fawarc: invalid option")
+	ErrCorrupt       = errcore.New("fawarc: corrupt archive")
+	ErrUnsafePath    = errcore.New("fawarc: unsafe path")
+	ErrUnsupported   = errcore.New("fawarc: unsupported entry type")
+	ErrLimit         = errcore.New("fawarc: limit exceeded")
+	ErrExists        = errcore.New("fawarc: destination exists")
+	ErrNotFound      = errcore.New("fawarc: entry not found")
+	ErrInvalidOption = errcore.New("fawarc: invalid option")
 )
 
 // Options controls packing limits and the underlying FAWENG container.
 type Options struct {
-	Engine       engine.Options
+	Engine       faweng.Options
 	MaxEntries   int
 	MaxTotalSize uint64
 	MaxFileSize  uint64
@@ -67,8 +67,8 @@ func (o Options) normalized() (Options, error) {
 type Entry struct {
 	Path       string
 	Size       uint64
-	Mode       fs.FileMode
-	ModTime    time.Time
+	Mode       sys.FileMode
+	ModTime    timex.Time
 	IsDir      bool
 	SHA256     [32]byte
 	DataOffset uint64

@@ -1,6 +1,6 @@
 package av
 
-import "bytes"
+import "engine/internal/bytex"
 
 func avV2LocalLower(c byte) byte {
 	if c >= 'A' && c <= 'Z' {
@@ -35,7 +35,7 @@ func avV2ContainsFold(b []byte, word string) bool {
 func avV2PDFMarkNames(b []byte, p *avPDFAnalysis) bool {
 	objstm := false
 	for i := 0; i < len(b); {
-		rel := bytes.IndexByte(b[i:], '/')
+		rel := bytex.IndexByte(b[i:], '/')
 		if rel < 0 {
 			break
 		}

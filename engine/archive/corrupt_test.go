@@ -6,12 +6,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"engine"
+	faweng "engine/internal/faweng"
 )
 
 func TestTruncationAndCorruption(t *testing.T) {
 	root := testTree(t)
-	opts := Options{Engine: engine.Options{BlockSize: 64 << 10, Workers: 2, Level: engine.LevelFast}}
+	opts := Options{Engine: faweng.Options{BlockSize: 64 << 10, Workers: 2, Level: faweng.LevelFast}}
 	data := packTestArchive(t, []string{root}, opts)
 	ap := filepath.Join(t.TempDir(), "a.faw")
 	if err := os.WriteFile(ap, data, 0o644); err != nil {

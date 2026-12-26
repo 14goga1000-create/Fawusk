@@ -1,14 +1,18 @@
 package archive
 
 import (
-	"bytes"
-	"crypto/sha256"
-	"hash"
-	"io"
+	"engine/archive/internal/compat"
+	"engine/internal/bytex"
+	"engine/internal/iox"
 )
 
+type archiveHash interface {
+	Write([]byte) (int, error)
+	Sum([]byte) []byte
+}
+
 // WriteEntry writes one entry's file bytes to w. Directories are rejected.
-func (a *Archive) WriteEntry(w io.Writer, path string) error {
+func (a *Archive) WriteEntry(w iox.Writer, path string) error {
 	if w == nil {
 		return ErrInvalidOption
 	}
@@ -39,7 +43,7 @@ func (a *Archive) WriteEntry(w io.Writer, path string) error {
 type verifyFile struct {
 	size, done uint64
 	want       [32]byte
-	h          hash.Hash
+	h          archiveHash
 }
 
 // Verify checks the FAWENG container blocks, whole-stream SHA-256 and every
@@ -54,7 +58,7 @@ func (a *Archive) Verify() error {
 			if e.Size != 0 {
 				return ErrCorrupt
 			}
-			if !e.IsDir && e.SHA256 != (sha256.Sum256(nil)) {
+			if !e.IsDir && e.SHA256 != (compat.SHA256Sum(nil)) {
 				return ErrCorrupt
 			}
 		}
@@ -71,14 +75,14 @@ func (a *Archive) Verify() error {
 			continue
 		}
 		if e.Size == 0 {
-			if e.SHA256 != sha256.Sum256(nil) {
+			if e.SHA256 != compat.SHA256Sum(nil) {
 				return ErrCorrupt
 			}
 			continue
 		}
-		files = append(files, verifyFile{size: e.Size, want: e.SHA256, h: sha256.New()})
+		files = append(files, verifyFile{size: e.Size, want: e.SHA256, h: compat.NewSHA256()})
 	}
-	whole := sha256.New()
+	whole := compat.NewSHA256()
 	var pos, vi, fiDone uint64
 	for bi := 0; bi < idx.BlockCount(); bi++ {
 		data, err := idx.ReadBlock(bi)
@@ -102,7 +106,7 @@ func (a *Archive) Verify() error {
 			off += int(take)
 			pos += take
 			if f.done == f.size {
-				if !bytes.Equal(f.h.Sum(nil), f.want[:]) {
+				if !bytex.Equal(f.h.Sum(nil), f.want[:]) {
 					return ErrCorrupt
 				}
 				vi++
@@ -114,7 +118,7 @@ func (a *Archive) Verify() error {
 	if vi != uint64(len(files)) || pos != a.totalData {
 		return ErrCorrupt
 	}
-	if want := idx.SHA256(); !bytes.Equal(whole.Sum(nil), want[:]) {
+	if want := idx.SHA256(); !bytex.Equal(whole.Sum(nil), want[:]) {
 		return ErrCorrupt
 	}
 	return nil

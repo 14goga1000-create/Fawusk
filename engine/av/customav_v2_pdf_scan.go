@@ -1,6 +1,6 @@
 package av
 
-import "bytes"
+import "engine/internal/bytex"
 
 // avV2PDFScanStream inspects one decoded/raw PDF stream with bounded script
 // stage extraction and command rules. The caller limits stream size/count and
@@ -12,7 +12,7 @@ func avV2PDFScanStream(data []byte) (js bool, inds []string, strong bool, pe boo
 	if !avV2LooksText(data) {
 		return false, nil, false, false
 	}
-	low := bytes.ToLower(data)
+	low := bytex.ToLower(data)
 	if avV2PDFNamePresent(low, "/javascript") || avV2PDFNamePresent(low, "/js") || avV2PDFNamePresent(low, "/openaction") {
 		js = true
 	}

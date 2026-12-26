@@ -708,6 +708,9 @@ func pathProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 }
 func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 	switch messageID {
+	case wmUpdateCheck:
+		handleStartupUpdatePrompt()
+		return 0
 	case 0x4e:
 		return tableNotification(lparam)
 	case 0x2b:

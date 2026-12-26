@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"engine"
+	faweng "engine/internal/faweng"
 )
 
 func TestSymlinkOptions(t *testing.T) {
@@ -23,7 +23,7 @@ func TestSymlinkOptions(t *testing.T) {
 	if err := os.Symlink("a.txt", link); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
-	opts := Options{Engine: engine.Options{BlockSize: 64 << 10, Workers: 1, Level: engine.LevelFast}}
+	opts := Options{Engine: faweng.Options{BlockSize: 64 << 10, Workers: 1, Level: faweng.LevelFast}}
 	var buf = new(bytes.Buffer)
 	if err := Pack(buf, []string{root}, opts); !errors.Is(err, ErrUnsafePath) && !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("Pack with symlink error = %v", err)

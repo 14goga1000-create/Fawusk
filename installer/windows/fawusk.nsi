@@ -1,4 +1,4 @@
-﻿; Fawusk alpha 0.16 — Windows installer (NSIS 3 / Modern UI 2)
+﻿; Fawusk alpha 0.17 — Windows installer (NSIS 3 / Modern UI 2)
 ; Per-user installation (no administrator rights), Russian + English UI.
 ; The file is stored as UTF-8 with BOM: NSIS needs the BOM for Unicode strings.
 ; Build from the repository root (or installer/windows):
@@ -12,10 +12,10 @@ ManifestDPIAware true
 !include "FileFunc.nsh"
 
 !ifndef VERSION
-  !define VERSION "0.16"
+  !define VERSION "0.17"
 !endif
 !ifndef VERSION_FULL
-  !define VERSION_FULL "alpha 0.16"
+  !define VERSION_FULL "alpha 0.17"
 !endif
 !ifndef EXE_PATH
   !define EXE_PATH "..\..\dist\Fawusk-alpha-${VERSION}.exe"

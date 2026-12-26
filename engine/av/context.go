@@ -1,12 +1,12 @@
 package av
 
 import (
-	"bytes"
-	"context"
-	"strings"
+	"engine/internal/bytex"
+	"engine/internal/contextx"
+	"engine/internal/strx"
 )
 
-func (a *avRun) scanContext(ctx context.Context, name string, data []byte, ext, kind string) error {
+func (a *avRun) scanContext(ctx contextx.Context, name string, data []byte, ext, kind string) error {
 	isScript := avScriptLanguage(ext) != ""
 	if kind != "text" && !isScript {
 		return nil
@@ -21,7 +21,7 @@ func (a *avRun) scanContext(ctx context.Context, name string, data []byte, ext, 
 			}
 		}
 		lines++
-		rel := bytes.IndexByte(data[pos:], '\n')
+		rel := bytex.IndexByte(data[pos:], '\n')
 		end, next := len(data), len(data)
 		if rel >= 0 {
 			end = pos + rel
@@ -32,27 +32,29 @@ func (a *avRun) scanContext(ctx context.Context, name string, data []byte, ext, 
 			line = line[:1<<20]
 		}
 		if len(line) > 0 {
-			low := bytes.ToLower(line)
-			var mask uint64
 			pre := avRulePrefilterAC != nil
+			var mask uint64
 			if pre {
-				mask = avRulePrefilterAC.scanLineMask(low, false)
+				mask = avRulePrefilterAC.scanLineMask(line, true)
 			}
-			for ri := range avTextCmdRules {
-				if pre && len(avTextCmdRules[ri].any) > 0 && mask&(uint64(1)<<uint(ri)) == 0 {
-					continue
+			if !pre || mask != 0 {
+				low := bytex.ToLower(line)
+				for ri := range avTextCmdRules {
+					if pre && len(avTextCmdRules[ri].any) > 0 && mask&(uint64(1)<<uint(ri)) == 0 {
+						continue
+					}
+					if _, ok := avTextCmdRules[ri].match(low); ok {
+						strong = true
+						evidence = append(evidence, avTextCmdRules[ri].terms...)
+					}
 				}
-				if _, ok := avTextCmdRules[ri].match(low); ok {
-					strong = true
-					evidence = append(evidence, avTextCmdRules[ri].terms...)
-				}
-			}
-			if isScript {
-				if (!pre || mask&(uint64(1)<<avPrefilterBitDownload) != 0) && avScriptDownloadRe.Match(low) {
-					dl = true
-				}
-				if (!pre || mask&(uint64(1)<<avPrefilterBitHTTP) != 0) && avURL.Match(low) {
-					ul = true
+				if isScript {
+					if (!pre || mask&(uint64(1)<<avPrefilterBitDownload) != 0) && avScriptDownloadMatch(low) {
+						dl = true
+					}
+					if (!pre || mask&(uint64(1)<<avPrefilterBitHTTP) != 0) && avURLMatch(low) {
+						ul = true
+					}
 				}
 			}
 		}
@@ -70,11 +72,11 @@ func (a *avRun) scanContext(ctx context.Context, name string, data []byte, ext, 
 		if len(ev) > 8 {
 			ev = ev[:8]
 		}
-		detail := "high-risk command indicators: " + strings.Join(ev, ", ")
+		detail := "high-risk command indicators: " + strx.Join(ev, ", ")
 		if isScript {
-			a.addWithMeta("high", "SCRIPT_CAPABILITY", name, detail, "malware", 45, avFindingMeta{Confidence: "high", Tags: []string{"script", "context", "lawo-av"}})
+			a.addWithMeta("high", "SCRIPT_CAPABILITY", name, detail, "malware", 45, avFindingMeta{Confidence: "high", Tags: []string{"script", "engine/internal/contextx", "lawo-av"}})
 		} else {
-			a.addWithMeta("medium", "HIGH_RISK_TEXT", name, detail, "review", 30, avFindingMeta{Confidence: "medium", Tags: []string{"text", "context", "lawo-av"}})
+			a.addWithMeta("medium", "HIGH_RISK_TEXT", name, detail, "review", 30, avFindingMeta{Confidence: "medium", Tags: []string{"text", "engine/internal/contextx", "lawo-av"}})
 		}
 	}
 	return nil

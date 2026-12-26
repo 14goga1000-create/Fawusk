@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"engine"
+	faweng "engine/internal/faweng"
 )
 
 func TestOpenRejectsUnsafePath(t *testing.T) {
@@ -23,7 +23,7 @@ func TestOpenRejectsUnsafePath(t *testing.T) {
 	binary.LittleEndian.PutUint32(z[24:28], 0o644)
 	idx.Write(z[:])
 	ib := idx.Bytes()
-	h := encodeHeader(64<<10, engine.LevelFast)
+	h := encodeHeader(64<<10, faweng.LevelFast)
 	ft := encodeFooter(footer{indexOffset: HeaderSize, indexLength: uint64(len(ib)), entryCount: 1, indexCRC: indexCRC(ib)})
 	raw := append(append(h[:], ib...), ft[:]...)
 	if _, err := OpenReaderAt(bytes.NewReader(raw), int64(len(raw))); !errors.Is(err, ErrUnsafePath) {

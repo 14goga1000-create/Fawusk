@@ -1,13 +1,13 @@
 package archive
 
 import (
-	"context"
-	"io"
+	"engine/internal/contextx"
+	"engine/internal/iox"
 )
 
 type contextWriter struct {
-	ctx context.Context
-	w   io.Writer
+	ctx contextx.Context
+	w   iox.Writer
 }
 
 func (c contextWriter) Write(p []byte) (int, error) {
@@ -21,7 +21,7 @@ func (c contextWriter) Write(p []byte) (int, error) {
 
 // OpenReaderAtContext validates ctx before opening; existing OpenReaderAt
 // semantics are unchanged.
-func OpenReaderAtContext(ctx context.Context, ra io.ReaderAt, size int64) (*Archive, error) {
+func OpenReaderAtContext(ctx contextx.Context, ra iox.ReaderAt, size int64) (*Archive, error) {
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -31,7 +31,7 @@ func OpenReaderAtContext(ctx context.Context, ra io.ReaderAt, size int64) (*Arch
 }
 
 // WriteEntryContext extracts one entry while checking ctx on every write.
-func (a *Archive) WriteEntryContext(ctx context.Context, w io.Writer, path string) error {
+func (a *Archive) WriteEntryContext(ctx contextx.Context, w iox.Writer, path string) error {
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {
 			return err

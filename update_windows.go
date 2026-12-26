@@ -9,7 +9,10 @@ import (
 	"unsafe"
 )
 
-const wmUpdateCheck = 0x8001
+const (
+	wmUpdateCheck       = 0x8004
+	wmManualUpdateCheck = 0x8005
+)
 
 const (
 	updText    = 3001
@@ -18,13 +21,18 @@ const (
 )
 
 var (
-	updWindow       uintptr
-	updRegistered   bool
-	updAction       int // 1 update, 2 later
-	updInfoToShow   updateInfo
-	pendingUpdate   updateInfo
-	hasPending      bool
-	pendingUpdateMu sync.Mutex
+	updWindow         uintptr
+	updRegistered     bool
+	updAction         int // 1 update, 2 later
+	updInfoToShow     updateInfo
+	pendingUpdate     updateInfo
+	hasPending        bool
+	pendingUpdateMu   sync.Mutex
+	manualUpdateMu    sync.Mutex
+	manualUpdateInfo  updateInfo
+	manualUpdateOK    bool
+	manualUpdateErr   error
+	manualUpdateValid bool
 )
 
 func openUpdateURL(url string) {
@@ -56,9 +64,12 @@ func handleStartupUpdatePrompt() {
 }
 
 func startupUpdateCheck() {
+	pendingUpdateMu.Lock()
 	if hasPending {
+		pendingUpdateMu.Unlock()
 		return
 	}
+	pendingUpdateMu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
 	info, ok, err := checkLatestUpdate(ctx)

@@ -1,24 +1,16 @@
 package av
 
 import (
-	"crypto/sha256"
-	"encoding/base64"
-	"regexp"
-	"strconv"
-	"strings"
-	"unicode/utf16"
-	"unicode/utf8"
+	"engine/av/internal/compat"
+	"engine/internal/strconvx"
+	"engine/internal/strx"
+	"engine/internal/unicodepoint"
 )
 
 type avV2Cand struct {
 	encoding string
 	text     []byte
 }
-
-var (
-	avV2ChrTokRe = regexp.MustCompile(`(?i)chr\s*\(\s*(&?h[0-9a-f]+|\d+)\s*\)`)
-	avV2NumRe    = regexp.MustCompile(`\d+`)
-)
 
 func avV2DecodeUTF16(b []byte) ([]byte, bool) {
 	if len(b) < 4 || len(b)%2 != 0 {
@@ -43,20 +35,20 @@ func avV2DecodeUTF16(b []byte) ([]byte, bool) {
 	for i := 0; i < n; i++ {
 		units[i] = uint16(b[2*i]) | uint16(b[2*i+1])<<8
 	}
-	return []byte(string(utf16.Decode(units))), true
+	return []byte(string(unicodepoint.DecodeUTF16(units))), true
 }
 
 func avV2DecodeB64(raw []byte, preferUTF16 bool) ([]byte, bool) {
-	s := strings.TrimSpace(string(raw))
+	s := strx.TrimSpace(string(raw))
 	if len(s) < 8 || len(s) > 4<<20 {
 		return nil, false
 	}
 	if m := len(s) % 4; m != 0 {
-		s += strings.Repeat("=", 4-m)
+		s += strx.Repeat("=", 4-m)
 	}
-	dec, err := base64.StdEncoding.DecodeString(s)
+	dec, err := compat.Base64Decode(s)
 	if err != nil {
-		dec, err = base64.RawStdEncoding.DecodeString(strings.TrimRight(s, "="))
+		dec, err = compat.Base64DecodeRaw(strx.TrimRight(s, "="))
 		if err != nil {
 			return nil, false
 		}
@@ -71,7 +63,7 @@ func avV2DecodeHexEsc(s []byte) []byte {
 	out := make([]byte, 0, len(s)/4)
 	for i := 0; i+3 < len(s); i++ {
 		if s[i] == '\\' && (s[i+1] == 'x' || s[i+1] == 'X') {
-			if v, err := strconv.ParseUint(string(s[i+2:i+4]), 16, 8); err == nil {
+			if v, err := strconvx.ParseUint(string(s[i+2:i+4]), 16, 8); err == nil {
 				out = append(out, byte(v))
 				i += 3
 			}
@@ -88,13 +80,13 @@ func avV2DecodePct(s []byte) []byte {
 			continue
 		}
 		if s[i+1] == 'u' && i+5 < len(s) {
-			if v, err := strconv.ParseUint(string(s[i+2:i+6]), 16, 32); err == nil {
-				out = utf8.AppendRune(out, rune(v))
+			if v, err := strconvx.ParseUint(string(s[i+2:i+6]), 16, 32); err == nil {
+				out = unicodepoint.AppendRune(out, rune(v))
 				i += 5
 				continue
 			}
 		}
-		if v, err := strconv.ParseUint(string(s[i+1:i+3]), 16, 8); err == nil {
+		if v, err := strconvx.ParseUint(string(s[i+1:i+3]), 16, 8); err == nil {
 			out = append(out, byte(v))
 			i += 2
 			continue
@@ -106,16 +98,24 @@ func avV2DecodePct(s []byte) []byte {
 
 func avV2DecodeChr(seq []byte) []byte {
 	out := make([]byte, 0, 64)
-	for _, m := range avV2ChrTokRe.FindAllSubmatch(seq, 256) {
-		tok := strings.ToLower(string(m[1]))
+	count := 0
+	for pos := 0; pos < len(seq) && count < 256; {
+		end, st, te, ok := avV2ParseChrTokenAt(seq, pos)
+		if !ok {
+			pos++
+			continue
+		}
+		pos = end
+		count++
+		tok := strx.ToLower(string(seq[st:te]))
 		var v int64
 		var err error
-		if strings.HasPrefix(tok, "&h") {
-			v, err = strconv.ParseInt(tok[2:], 16, 32)
-		} else if strings.HasPrefix(tok, "h") {
-			v, err = strconv.ParseInt(tok[1:], 16, 32)
+		if strx.HasPrefix(tok, "&h") {
+			v, err = strconvx.ParseInt(tok[2:], 16, 32)
+		} else if strx.HasPrefix(tok, "h") {
+			v, err = strconvx.ParseInt(tok[1:], 16, 32)
 		} else {
-			v, err = strconv.ParseInt(tok, 10, 32)
+			v, err = strconvx.ParseInt(tok, 10, 32)
 		}
 		if err != nil || v < 0 || v > 0x10ffff {
 			continue
@@ -123,10 +123,37 @@ func avV2DecodeChr(seq []byte) []byte {
 		if v <= 255 {
 			out = append(out, byte(v))
 		} else {
-			out = utf8.AppendRune(out, rune(v))
+			out = unicodepoint.AppendRune(out, rune(v))
 		}
 	}
 	return out
+}
+
+func avV2DecodeFromCharDigits(s []byte) []byte {
+	var b []byte
+	count := 0
+	for i := 0; i < len(s) && count < 4096; {
+		if !avIsDigitByte(s[i]) {
+			i++
+			continue
+		}
+		j := i
+		for j < len(s) && avIsDigitByte(s[j]) {
+			j++
+		}
+		count++
+		v, err := strconvx.Atoi(string(s[i:j]))
+		i = j
+		if err != nil || v > 0x10ffff {
+			continue
+		}
+		if v <= 255 {
+			b = append(b, byte(v))
+		} else {
+			b = unicodepoint.AppendRune(b, rune(v))
+		}
+	}
+	return b
 }
 
 func avV2ExtractCandidates(data []byte, lang string, flags []bool) []avV2Cand {
@@ -145,17 +172,17 @@ func avV2ExtractCandidates(data []byte, lang string, flags []bool) []avV2Cand {
 		}
 	}
 	if flags[siEnc] {
-		for _, m := range avV2PSEncRe.FindAllSubmatch(data, 8) {
-			addB64("base64-utf16le", m[1], true)
+		for _, m := range avV2FindPSEnc(data, 8) {
+			addB64("base64-utf16le", m, true)
 		}
 	}
 	if flags[siFrom64] {
-		for _, m := range avV2FromB64Re.FindAllSubmatch(data, 8) {
-			addB64("base64", m[1], false)
+		for _, m := range avV2FindFromB64(data, 8) {
+			addB64("base64", m, false)
 		}
 	}
 	if flags[siBase64] || flags[siAtob] || flags[siUnescape] || flags[siExec] || flags[siFrom64] {
-		ms := avV2B64BlobRe.FindAllIndex(data, avV2MaxBlobs)
+		ms := avV2FindB64Blobs(data, avV2MaxBlobs)
 		for _, m := range ms {
 			if len(out) >= 20 {
 				break
@@ -168,38 +195,26 @@ func avV2ExtractCandidates(data []byte, lang string, flags []bool) []avV2Cand {
 		}
 	}
 	if flags[siFromChar] {
-		for _, m := range avV2FromCharRe.FindAllSubmatch(data, 8) {
-			var b []byte
-			for _, nm := range avV2NumRe.FindAll(m[1], 4096) {
-				v, err := strconv.Atoi(string(nm))
-				if err != nil || v > 0x10ffff {
-					continue
-				}
-				if v <= 255 {
-					b = append(b, byte(v))
-				} else {
-					b = utf8.AppendRune(b, rune(v))
-				}
-			}
-			addBytes("fromCharCode", b)
+		for _, m := range avV2FindFromChar(data, 8) {
+			addBytes("fromCharCode", avV2DecodeFromCharDigits(m))
 		}
 	}
 	if flags[siUnescape] || flags[siExec] || flags[siAtob] || flags[siBase64] {
-		for _, m := range avV2HexEscRe.FindAll(data, 8) {
-			addBytes("hex-escape", avV2DecodeHexEsc(m))
+		for _, m := range avV2FindHexEsc(data, 8) {
+			addBytes("hex-escape", avV2DecodeHexEsc(data[m[0]:m[1]]))
 		}
-		for _, m := range avV2PctEscRe.FindAll(data, 8) {
-			addBytes("percent-escape", avV2DecodePct(m))
+		for _, m := range avV2FindPctEsc(data, 8) {
+			addBytes("percent-escape", avV2DecodePct(data[m[0]:m[1]]))
 		}
 	}
 	if flags[siChr] {
-		for _, m := range avV2ChrSeqRe.FindAll(data, 8) {
-			addBytes("chr", avV2DecodeChr(m))
+		for _, m := range avV2FindChrSeq(data, 8) {
+			addBytes("chr", avV2DecodeChr(data[m[0]:m[1]]))
 		}
 	}
 	if flags[siStrRev] {
-		for _, m := range avV2StrRevRe.FindAllSubmatch(data, 8) {
-			rev := append([]byte(nil), m[1]...)
+		for _, m := range avV2FindStrRev(data, 8) {
+			rev := append([]byte(nil), m...)
 			for i, j := 0, len(rev)-1; i < j; i, j = i+1, j-1 {
 				rev[i], rev[j] = rev[j], rev[i]
 			}
@@ -252,7 +267,7 @@ func avV2ExtractStages(b []byte, lang string, flags []bool) ([]avV2Stage, int, i
 				truncated = true
 				break
 			}
-			h := sha256.Sum256(c.text)
+			h := compat.SHA256Sum(c.text)
 			if seen[h] {
 				continue
 			}

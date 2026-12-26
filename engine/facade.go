@@ -1,0 +1,48 @@
+package engine
+
+// Unified facade re-exports: engine.Engine is the typed entry point for v1.0
+// over the FAWENG01 container, CustomAV (engine/av) and FAWARC archives
+// (engine/archive). Implementation lives in engine/facade.
+
+import "engine/facade"
+
+// Engine is an immutable, concurrency-safe unified facade.
+type Engine = facade.Engine
+
+// Config groups the typed sub-engine settings.
+type Config = facade.Config
+
+// Kind identifies a detected file/container format.
+type Kind = facade.Kind
+
+// FormatInfo is the result of magic/signature based format detection.
+type FormatInfo = facade.FormatInfo
+
+// ErrNotRegularFile is returned when a path expected to be a file is a
+// directory or another non-regular file.
+var ErrNotRegularFile = facade.ErrNotRegularFile
+
+// Detected format kinds.
+const (
+	KindUnknown = facade.KindUnknown
+	KindFAWARC  = facade.KindFAWARC
+	KindFAWENG  = facade.KindFAWENG
+	KindPE      = facade.KindPE
+	KindELF     = facade.KindELF
+	KindPDF     = facade.KindPDF
+	KindOLE2    = facade.KindOLE2
+	KindZIP     = facade.KindZIP
+	KindGZIP    = facade.KindGZIP
+	KindText    = facade.KindText
+	KindBinary  = facade.KindBinary
+)
+
+// New creates a facade with the given sub-engine options.
+func New(cfg Config) *Engine { return facade.New(cfg) }
+
+// Default creates a facade with default options.
+func Default() *Engine { return facade.Default() }
+
+// DetectFormat detects engine containers, common executable/document/archive
+// magic and otherwise falls back to a bounded text/binary heuristic.
+func DetectFormat(data []byte) FormatInfo { return facade.DetectFormat(data) }

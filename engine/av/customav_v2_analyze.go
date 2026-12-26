@@ -21,6 +21,7 @@ func (a *avRun) runV2Analyzers(name string, b []byte, full bool, ext, kind strin
 		scope = ""
 	}
 	an := &avFileAnalysis{EntropyBits: avShannonEntropy(b), EntropyScope: scope}
+	avV3Ensure(an)
 	if len(b) > 0 {
 		if lang := avScriptLanguage(ext); lang != "" {
 			if sa, _ := a.analyzeScriptsV2(name, b, ext); sa != nil {
@@ -40,6 +41,11 @@ func (a *avRun) runV2Analyzers(name string, b []byte, full bool, ext, kind strin
 		if avV2OfficeExt(ext) {
 			avAnalyzeOfficeV2(a, name, b, ext, an)
 		}
+		if v3 := avV3Ensure(an); v3 != nil {
+			v3.MaxWindowEntropy, v3.HighEntropyRatio = avV3EntropyWindows(b)
+			avV3AnalyzeLNK(a, name, b, an)
+		}
+		avV3Profile(an)
 	}
 	return an
 }

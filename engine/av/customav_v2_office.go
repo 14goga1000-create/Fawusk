@@ -1,9 +1,9 @@
 package av
 
 import (
-	"bytes"
-	"fmt"
-	"strings"
+	"engine/internal/bytex"
+	"engine/internal/fmtx"
+	"engine/internal/strx"
 )
 
 var avV2OfficeAutoExec = []string{"autoopen", "auto_open", "autoexec", "workbook_open", "document_open", "workbook_activate", "document_new"}
@@ -72,7 +72,7 @@ func avV2OfficeScanMacro(data []byte) (auto bool, calls []string) {
 	}
 	for _, w := range avV2OfficeCalls {
 		if avV2FoldContains(data, w) {
-			calls = append(calls, strings.TrimSpace(w))
+			calls = append(calls, strx.TrimSpace(w))
 		}
 	}
 	return auto, avUniqueStrings(calls)
@@ -84,12 +84,12 @@ func avAnalyzeOfficeV2(a *avRun, name string, b []byte, ext string, an *avFileAn
 	p := &avOfficeAnalysis{}
 	embeddedPE := false
 	switch {
-	case bytes.HasPrefix(b, []byte("PK\x03\x04")):
+	case bytex.HasPrefix(b, []byte("PK\x03\x04")):
 		p.Kind = "ooxml"
 		if !avV2OfficeOOXML(a.ctx, b, p, &embeddedPE) {
 			p.Signals = avV2AddSignal(p.Signals, "zip_prefix")
 		}
-	case len(b) >= 8 && bytes.Equal(b[:8], []byte{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1}):
+	case len(b) >= 8 && bytex.Equal(b[:8], []byte{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1}):
 		p.Kind = "ole"
 		auto, calls := avV2OfficeScanMacro(b)
 		if ca, cc := avV2CFBScanMacros(a.ctx, b); ca || len(cc) > 0 {
@@ -121,17 +121,22 @@ func avAnalyzeOfficeV2(a *avRun, name string, b []byte, ext string, an *avFileAn
 	an.Office = p
 	if p.AutoExec && len(p.SuspiciousCalls) > 0 {
 		a.addWithMeta("high", "OFFICE_MACRO_AUTOEXEC", name,
-			fmt.Sprintf("macro auto-exec with suspicious calls: %s", strings.Join(p.SuspiciousCalls, ", ")),
+			fmtx.Sprintf("macro auto-exec with suspicious calls: %s", strx.Join(p.SuspiciousCalls, ", ")),
 			"malware", 50, avFindingMeta{Confidence: "high", Stage: "macro", Tags: []string{"v2", "office", "vba", "autoexec"}})
 	}
 	if p.Macros && p.ExternalTargets > 0 {
 		a.addWithMeta("medium", "OFFICE_MACRO_EXTERNAL", name,
-			fmt.Sprintf("macros with %d external relationship target(s)", p.ExternalTargets),
+			fmtx.Sprintf("macros with %d external relationship target(s)", p.ExternalTargets),
 			"review", 30, avFindingMeta{Confidence: "medium", Stage: "macro", Tags: []string{"v2", "office", "external"}})
 	}
 	if embeddedPE {
 		a.addWithMeta("high", "OFFICE_EMBEDDED_EXECUTABLE", name,
 			"Office embedded object contains a PE header", "malware", 55,
 			avFindingMeta{Confidence: "high", Stage: "embedded", Tags: []string{"v2", "office", "embedded-pe"}})
+	}
+	if avV2HasSignal(p.Signals, "dde") {
+		a.addWithMeta("high", "OFFICE_DDE_EXECUTION", name,
+			"Office document contains DDE/DDEAUTO field instruction", "malware", 45,
+			avFindingMeta{Confidence: "high", Stage: "dde", Tags: []string{"v3", "office", "dde"}})
 	}
 }

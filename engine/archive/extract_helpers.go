@@ -1,73 +1,73 @@
 package archive
 
 import (
-	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
-	"strings"
+	"engine/internal/errcore"
+	"engine/internal/fmtx"
+	"engine/internal/pathx"
+	"engine/internal/strx"
+	"engine/internal/sys"
 )
 
 func prepareRoot(root string) error {
-	fi, err := os.Lstat(root)
+	fi, err := sys.Lstat(root)
 	if err == nil {
-		if fi.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("%w: destination root is symlink", ErrUnsafePath)
+		if fi.Mode()&sys.ModeSymlink != 0 {
+			return fmtx.Errorf("%w: destination root is symlink", ErrUnsafePath)
 		}
 		if !fi.IsDir() {
 			return ErrExists
 		}
 		return nil
 	}
-	if !errors.Is(err, os.ErrNotExist) {
+	if !errcore.Is(err, sys.ErrNotExist) {
 		return err
 	}
-	return os.MkdirAll(root, 0o755)
+	return sys.MkdirAll(root, 0o755)
 }
 
 func checkNoSymlink(root, rel string) error {
 	cur := root
-	for _, part := range strings.Split(rel, "/") {
-		cur = filepath.Join(cur, part)
-		fi, err := os.Lstat(cur)
+	for _, part := range strx.Split(rel, "/") {
+		cur = pathx.Join(cur, part)
+		fi, err := sys.Lstat(cur)
 		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
+			if errcore.Is(err, sys.ErrNotExist) {
 				return nil
 			}
 			return err
 		}
-		if fi.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("%w: symlink in destination", ErrUnsafePath)
+		if fi.Mode()&sys.ModeSymlink != 0 {
+			return fmtx.Errorf("%w: symlink in destination", ErrUnsafePath)
 		}
 	}
 	return nil
 }
 
 func makeDir(path string) error {
-	fi, err := os.Lstat(path)
+	fi, err := sys.Lstat(path)
 	if err == nil {
-		if fi.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("%w: symlink in destination", ErrUnsafePath)
+		if fi.Mode()&sys.ModeSymlink != 0 {
+			return fmtx.Errorf("%w: symlink in destination", ErrUnsafePath)
 		}
 		if !fi.IsDir() {
 			return ErrExists
 		}
 		return nil
 	}
-	if !errors.Is(err, os.ErrNotExist) {
+	if !errcore.Is(err, sys.ErrNotExist) {
 		return err
 	}
-	return os.MkdirAll(path, 0o755)
+	return sys.MkdirAll(path, 0o755)
 }
 
 func extractFile(a *Archive, root, target string, e Entry, overwrite bool) error {
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+	if err := sys.MkdirAll(pathx.Dir(target), 0o755); err != nil {
 		return err
 	}
-	fi, err := os.Lstat(target)
+	fi, err := sys.Lstat(target)
 	if err == nil {
-		if fi.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("%w: symlink in destination", ErrUnsafePath)
+		if fi.Mode()&sys.ModeSymlink != 0 {
+			return fmtx.Errorf("%w: symlink in destination", ErrUnsafePath)
 		}
 		if fi.IsDir() {
 			return ErrExists
@@ -75,13 +75,13 @@ func extractFile(a *Archive, root, target string, e Entry, overwrite bool) error
 		if !overwrite {
 			return ErrExists
 		}
-		if err := os.Remove(target); err != nil {
+		if err := sys.Remove(target); err != nil {
 			return err
 		}
-	} else if !errors.Is(err, os.ErrNotExist) {
+	} else if !errcore.Is(err, sys.ErrNotExist) {
 		return err
 	}
-	f, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	f, err := sys.OpenFile(target, sys.O_CREATE|sys.O_EXCL|sys.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
@@ -91,18 +91,18 @@ func extractFile(a *Archive, root, target string, e Entry, overwrite bool) error
 		werr = cerr
 	}
 	if werr != nil {
-		_ = os.Remove(target)
+		_ = sys.Remove(target)
 		return werr
 	}
 	mode := e.Mode.Perm()
 	if mode == 0 {
 		mode = 0o644
 	}
-	if err := os.Chmod(target, mode); err != nil {
+	if err := sys.Chmod(target, mode); err != nil {
 		return err
 	}
 	if !e.ModTime.IsZero() {
-		if err := os.Chtimes(target, e.ModTime, e.ModTime); err != nil {
+		if err := sys.Chtimes(target, e.ModTime, e.ModTime); err != nil {
 			return err
 		}
 	}
@@ -116,11 +116,11 @@ func finishDirs(dirs []dirSnap) error {
 		if mode == 0 {
 			mode = 0o755
 		}
-		if err := os.Chmod(d.path, mode); err != nil {
+		if err := sys.Chmod(d.path, mode); err != nil {
 			return err
 		}
 		if !d.mt.IsZero() {
-			if err := os.Chtimes(d.path, d.mt, d.mt); err != nil {
+			if err := sys.Chtimes(d.path, d.mt, d.mt); err != nil {
 				return err
 			}
 		}

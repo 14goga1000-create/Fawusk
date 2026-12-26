@@ -1,50 +1,50 @@
 package main
 
 import (
-	"errors"
-	"flag"
-	"fmt"
-	"io"
-	"os"
-	"path/filepath"
-	"strings"
+	"engine/internal/clix"
+	"engine/internal/errcore"
+	"engine/internal/fmtx"
+	"engine/internal/iox"
+	"engine/internal/pathx"
+	"engine/internal/strx"
+	"engine/internal/sys"
 
-	"engine"
 	"engine/archive"
+	faweng "engine/internal/faweng"
 )
 
-func parseLevel(s string) (engine.Level, error) {
-	switch strings.ToLower(strings.TrimSpace(s)) {
+func parseLevel(s string) (faweng.Level, error) {
+	switch strx.ToLower(strx.TrimSpace(s)) {
 	case "fast":
-		return engine.LevelFast, nil
+		return faweng.LevelFast, nil
 	case "balanced", "":
-		return engine.LevelBalanced, nil
+		return faweng.LevelBalanced, nil
 	case "best":
-		return engine.LevelBest, nil
+		return faweng.LevelBest, nil
 	default:
-		return 0, fmt.Errorf("%w: unknown level %q", archive.ErrInvalidOption, s)
+		return 0, fmtx.Errorf("%w: unknown level %q", archive.ErrInvalidOption, s)
 	}
 }
 
 func pathInsideRoot(out string, roots []string) bool {
-	ao, err := filepath.Abs(out)
+	ao, err := pathx.Abs(out)
 	if err != nil {
 		return false
 	}
 	for _, r := range roots {
-		ar, err := filepath.Abs(r)
+		ar, err := pathx.Abs(r)
 		if err != nil {
 			continue
 		}
-		fi, err := os.Stat(ar)
+		fi, err := sys.Stat(ar)
 		if err == nil && !fi.IsDir() {
 			if samePath(ao, ar) {
 				return true
 			}
 			continue
 		}
-		rel, err := filepath.Rel(ar, ao)
-		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+		rel, err := pathx.Rel(ar, ao)
+		if err == nil && rel != ".." && !strx.HasPrefix(rel, ".."+string(pathx.Separator)) && !pathx.IsAbs(rel) {
 			return true
 		}
 	}
@@ -52,14 +52,14 @@ func pathInsideRoot(out string, roots []string) bool {
 }
 
 func samePath(a, b string) bool {
-	if ae := filepath.Clean(a); strings.EqualFold(ae, filepath.Clean(b)) {
+	if ae := pathx.Clean(a); strx.EqualFold(ae, pathx.Clean(b)) {
 		return true
 	}
 	return false
 }
 
-func cmdPack(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("pack", flag.ContinueOnError)
+func cmdPack(args []string, stdout, stderr iox.Writer) int {
+	fs := clix.NewFlagSet("pack", clix.ContinueOnError)
 	fs.SetOutput(stderr)
 	levelStr := fs.String("level", "balanced", "compression level: fast|balanced|best")
 	blockSize := fs.Int("block-size", 0, "engine block size in bytes (0=default)")
@@ -69,7 +69,7 @@ func cmdPack(args []string, stdout, stderr io.Writer) int {
 	}
 	pos := fs.Args()
 	if len(pos) < 2 {
-		fmt.Fprintln(stderr, "fawarc: usage: pack [options] <archive> <path>...")
+		fmtx.Fprintln(stderr, "fawarc: usage: pack [options] <archive> <path>...")
 		return 2
 	}
 	level, err := parseLevel(*levelStr)
@@ -79,21 +79,21 @@ func cmdPack(args []string, stdout, stderr io.Writer) int {
 	out := pos[0]
 	roots := pos[1:]
 	if pathInsideRoot(out, roots) {
-		return fail(stderr, errors.New("archive path must not be inside a packed directory or equal to a packed file"))
+		return fail(stderr, errcore.New("archive path must not be inside a packed directory or equal to a packed file"))
 	}
-	opts := archive.Options{Engine: engine.Options{BlockSize: *blockSize, Workers: *workers, Level: level}}
-	dir := filepath.Dir(out)
+	opts := archive.Options{Engine: faweng.Options{BlockSize: *blockSize, Workers: *workers, Level: level}}
+	dir := pathx.Dir(out)
 	if dir == "" {
 		dir = "."
 	}
-	tmp, err := os.CreateTemp(dir, ".fawarc-*.tmp")
+	tmp, err := sys.CreateTemp(dir, ".fawarc-*.tmp")
 	if err != nil {
 		return fail(stderr, err)
 	}
 	tmpName := tmp.Name()
 	cleanup := func() {
 		_ = tmp.Close()
-		_ = os.Remove(tmpName)
+		_ = sys.Remove(tmpName)
 	}
 	if err := archive.Pack(tmp, roots, opts); err != nil {
 		cleanup()
@@ -104,17 +104,17 @@ func cmdPack(args []string, stdout, stderr io.Writer) int {
 		return fail(stderr, err)
 	}
 	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmpName)
+		_ = sys.Remove(tmpName)
 		return fail(stderr, err)
 	}
-	if err := os.Rename(tmpName, out); err != nil {
-		_ = os.Remove(tmpName)
+	if err := sys.Rename(tmpName, out); err != nil {
+		_ = sys.Remove(tmpName)
 		return fail(stderr, err)
 	}
-	if fi, err := os.Stat(out); err == nil {
-		fmt.Fprintf(stdout, "packed %d bytes -> %s (FAWARC01)\n", fi.Size(), out)
+	if fi, err := sys.Stat(out); err == nil {
+		fmtx.Fprintf(stdout, "packed %d bytes -> %s (FAWARC01)\n", fi.Size(), out)
 	} else {
-		fmt.Fprintf(stdout, "packed -> %s (FAWARC01)\n", out)
+		fmtx.Fprintf(stdout, "packed -> %s (FAWARC01)\n", out)
 	}
 	return 0
 }

@@ -1,17 +1,17 @@
 package archive
 
 import (
-	"io"
-	"os"
-
-	"engine"
+	faweng "engine/internal/faweng"
+	"engine/internal/iox"
+	"engine/internal/syncx"
+	"engine/internal/sys"
 )
 
 const hardMaxIndexBytes = 256 << 20
 
 // Open opens a FAWARC01 archive file.
 func Open(path string) (*Archive, error) {
-	f, err := os.Open(path)
+	f, err := sys.Open(path)
 	if err != nil {
 		return nil, err
 	}
@@ -31,7 +31,7 @@ func Open(path string) (*Archive, error) {
 
 // OpenReaderAt validates an archive from a ReaderAt and byte size without
 // reading payload blocks.
-func OpenReaderAt(ra io.ReaderAt, size int64) (*Archive, error) {
+func OpenReaderAt(ra iox.ReaderAt, size int64) (*Archive, error) {
 	if ra == nil || size < int64(HeaderSize+FooterSize) {
 		return nil, ErrCorrupt
 	}
@@ -76,6 +76,7 @@ func OpenReaderAt(ra io.ReaderAt, size int64) (*Archive, error) {
 		return nil, err
 	}
 	a := &Archive{
+		mu:            syncx.NewMutex(),
 		ra:            ra,
 		entries:       entries,
 		byPath:        make(map[string]int, len(entries)),
@@ -88,7 +89,7 @@ func OpenReaderAt(ra io.ReaderAt, size int64) (*Archive, error) {
 	return a, nil
 }
 
-func (a *Archive) ensureEngine() (*engine.Indexed, error) {
+func (a *Archive) ensureEngine() (*faweng.Indexed, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.eng != nil || a.engErr != nil {
@@ -98,8 +99,8 @@ func (a *Archive) ensureEngine() (*engine.Indexed, error) {
 		a.engErr = ErrCorrupt
 		return nil, a.engErr
 	}
-	sec := io.NewSectionReader(a.ra, HeaderSize, int64(a.payloadLength))
-	idx, err := engine.OpenIndexed(sec, int64(a.payloadLength))
+	sec := iox.NewSectionReader(a.ra, HeaderSize, int64(a.payloadLength))
+	idx, err := faweng.OpenIndexed(sec, int64(a.payloadLength))
 	if err != nil {
 		a.engErr = wrapCorrupt(err)
 		return nil, a.engErr

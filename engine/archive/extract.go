@@ -1,24 +1,24 @@
 package archive
 
 import (
-	"os"
-	"path/filepath"
-	"time"
+	"engine/internal/pathx"
+	"engine/internal/sys"
+	"engine/internal/timex"
 )
 
 type dirSnap struct {
 	path string
-	mode os.FileMode
-	mt   time.Time
+	mode sys.FileMode
+	mt   timex.Time
 }
 
 // ExtractTo writes selected entries below dst, creating safe parents and
-// preserving file mode/mtime. It never follows symlinks in the destination.
+// preserving file mode/mtimex. It never follows symlinks in the destination.
 func (a *Archive) ExtractTo(dst string, opts ExtractOptions) error {
 	if dst == "" {
 		return ErrInvalidOption
 	}
-	root, err := filepath.Abs(dst)
+	root, err := pathx.Abs(dst)
 	if err != nil {
 		return err
 	}

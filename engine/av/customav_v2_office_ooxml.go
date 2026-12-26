@@ -1,20 +1,20 @@
 package av
 
 import (
-	"archive/zip"
-	"bytes"
-	"context"
-	"io"
-	"strings"
+	"engine/av/internal/compat"
+	"engine/internal/bytex"
+	"engine/internal/contextx"
+	"engine/internal/iox"
+	"engine/internal/strx"
 )
 
-func avV2OfficeOOXML(ctx context.Context, b []byte, p *avOfficeAnalysis, embeddedPE *bool) bool {
-	zr, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+func avV2OfficeOOXML(ctx contextx.Context, b []byte, p *avOfficeAnalysis, embeddedPE *bool) bool {
+	zr, err := compat.OpenZip(iox.NewReader(b), int64(len(b)))
 	if err != nil {
 		return false
 	}
 	count := 0
-	for _, f := range zr.File {
+	for _, f := range zr.Files() {
 		if ctx != nil && ctx.Err() != nil {
 			return false
 		}
@@ -23,15 +23,16 @@ func avV2OfficeOOXML(ctx context.Context, b []byte, p *avOfficeAnalysis, embedde
 			break
 		}
 		count++
-		if f.FileInfo().IsDir() {
+		if f.IsDir() {
 			continue
 		}
-		lname := strings.ToLower(f.Name)
-		isMacro := strings.HasSuffix(lname, "vbaproject.bin") || (strings.Contains(lname, "/vba") && strings.HasSuffix(lname, ".bin")) || strings.HasSuffix(lname, "vbadata.xml")
-		isEmb := strings.Contains(lname, "/embeddings/") || strings.HasPrefix(lname, "embeddings/")
-		isAX := strings.Contains(lname, "/activex/") || strings.HasPrefix(lname, "activex/")
-		isRels := strings.HasSuffix(lname, ".rels")
-		if !isMacro && !isEmb && !isAX && !isRels {
+		lname := strx.ToLower(f.Name)
+		isMacro := strx.HasSuffix(lname, "vbaproject.bin") || (strx.Contains(lname, "/vba") && strx.HasSuffix(lname, ".bin")) || strx.HasSuffix(lname, "vbadata.xml")
+		isEmb := strx.Contains(lname, "/embeddings/") || strx.HasPrefix(lname, "embeddings/")
+		isAX := strx.Contains(lname, "/activex/") || strx.HasPrefix(lname, "activex/")
+		isRels := strx.HasSuffix(lname, ".rels")
+		isDocXML := strx.HasSuffix(lname, ".xml") && (strx.Contains(lname, "document") || strx.Contains(lname, "header") || strx.Contains(lname, "footer") || strx.Contains(lname, "sheet"))
+		if !isMacro && !isEmb && !isAX && !isRels && !isDocXML {
 			continue
 		}
 		if isAX {
@@ -41,7 +42,7 @@ func avV2OfficeOOXML(ctx context.Context, b []byte, p *avOfficeAnalysis, embedde
 		if err != nil {
 			continue
 		}
-		data, _ := io.ReadAll(io.LimitReader(rc, 2<<20))
+		data, _ := iox.ReadAll(iox.LimitReader(rc, 2<<20))
 		rc.Close()
 		if isMacro {
 			p.Macros = true
@@ -62,8 +63,11 @@ func avV2OfficeOOXML(ctx context.Context, b []byte, p *avOfficeAnalysis, embedde
 			}
 		}
 		if isRels {
-			ld := bytes.ToLower(data)
-			p.ExternalTargets += bytes.Count(ld, []byte("targetmode=\"external\"")) + bytes.Count(ld, []byte("targetmode='external'"))
+			ld := bytex.ToLower(data)
+			p.ExternalTargets += bytex.Count(ld, []byte("targetmode=\"external\"")) + bytex.Count(ld, []byte("targetmode='external'"))
+		}
+		if isDocXML && (avV2ContainsFold(data, "ddeauto") || avV2ContainsFold(data, "ddelink")) {
+			p.Signals = avAddSignal(p.Signals, "dde")
 		}
 	}
 	return true

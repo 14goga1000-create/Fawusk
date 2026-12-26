@@ -1,23 +1,23 @@
 package archive
 
 import (
-	"fmt"
-	"io"
-	"sync"
+	"engine/internal/fmtx"
+	"engine/internal/iox"
+	"engine/internal/syncx"
 
-	"engine"
+	faweng "engine/internal/faweng"
 )
 
 // Archive is a validated, read-only FAWARC01 archive backed by a ReaderAt.
 type Archive struct {
-	ra            io.ReaderAt
-	closer        io.Closer
+	ra            iox.ReaderAt
+	closer        iox.Closer
 	entries       []Entry
 	byPath        map[string]int
 	payloadLength uint64
 	totalData     uint64
-	mu            sync.Mutex
-	eng           *engine.Indexed
+	mu            *syncx.Mutex
+	eng           *faweng.Indexed
 	engErr        error
 }
 
@@ -25,7 +25,7 @@ func wrapCorrupt(err error) error {
 	if err == nil {
 		return nil
 	}
-	return fmt.Errorf("%w: %v", ErrCorrupt, err)
+	return fmtx.Errorf("%w: %v", ErrCorrupt, err)
 }
 
 // Close closes the underlying file when the archive was opened with Open.

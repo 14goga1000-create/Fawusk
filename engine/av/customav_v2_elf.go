@@ -1,10 +1,33 @@
 package av
 
 import (
-	"bytes"
-	"encoding/binary"
-	"fmt"
+	"engine/internal/bytex"
+	"engine/internal/encode"
+	"engine/internal/fmtx"
 )
+
+type avELFOrder struct{ big bool }
+
+func (o avELFOrder) u16(b []byte) uint16 {
+	if o.big {
+		return encode.Uint16BE(b)
+	}
+	return encode.Uint16LE(b)
+}
+
+func (o avELFOrder) u32(b []byte) uint32 {
+	if o.big {
+		return encode.Uint32BE(b)
+	}
+	return encode.Uint32LE(b)
+}
+
+func (o avELFOrder) u64(b []byte) uint64 {
+	if o.big {
+		return encode.Uint64BE(b)
+	}
+	return encode.Uint64LE(b)
+}
 
 func avELFMachine(m uint16) string {
 	switch m {
@@ -23,7 +46,7 @@ func avELFMachine(m uint16) string {
 	case 243:
 		return "riscv"
 	}
-	return fmt.Sprintf("0x%04x", m)
+	return fmtx.Sprintf("0x%04x", m)
 }
 
 // avAnalyzeELFv2 parses ELF headers/program headers from the bounded sample
@@ -37,11 +60,11 @@ func avAnalyzeELFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 		return
 	}
 	class := b[4]
-	var bo binary.ByteOrder
+	var bo avELFOrder
 	if b[5] == 2 {
-		bo = binary.BigEndian
+		bo.big = true
 	} else if b[5] == 1 {
-		bo = binary.LittleEndian
+		bo.big = false
 	} else {
 		return
 	}
@@ -55,19 +78,19 @@ func avAnalyzeELFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 	if class == 2 {
 		p.Class = "64"
 	}
-	p.Machine = avELFMachine(bo.Uint16(b[18:20]))
+	p.Machine = avELFMachine(bo.u16(b[18:20]))
 	var phoff, shoff, maxEnd uint64
 	var phentsize, phnum, shentsize, shnum uint16
 	if class == 1 {
-		phoff = uint64(bo.Uint32(b[28:32]))
-		shoff = uint64(bo.Uint32(b[32:36]))
-		phentsize, phnum = bo.Uint16(b[42:44]), bo.Uint16(b[44:46])
-		shentsize, shnum = bo.Uint16(b[46:48]), bo.Uint16(b[48:50])
+		phoff = uint64(bo.u32(b[28:32]))
+		shoff = uint64(bo.u32(b[32:36]))
+		phentsize, phnum = bo.u16(b[42:44]), bo.u16(b[44:46])
+		shentsize, shnum = bo.u16(b[46:48]), bo.u16(b[48:50])
 	} else {
-		phoff = bo.Uint64(b[32:40])
-		shoff = bo.Uint64(b[40:48])
-		phentsize, phnum = bo.Uint16(b[54:56]), bo.Uint16(b[56:58])
-		shentsize, shnum = bo.Uint16(b[58:60]), bo.Uint16(b[60:62])
+		phoff = bo.u64(b[32:40])
+		shoff = bo.u64(b[40:48])
+		phentsize, phnum = bo.u16(b[54:56]), bo.u16(b[56:58])
+		shentsize, shnum = bo.u16(b[58:60]), bo.u16(b[60:62])
 	}
 	maxPH := uint64(phnum)
 	if maxPH > 256 {
@@ -87,13 +110,13 @@ func avAnalyzeELFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 			var ptype, pflags uint32
 			var poff, pfilesz uint64
 			if class == 1 {
-				ptype = bo.Uint32(ph[0:4])
-				poff, pfilesz = uint64(bo.Uint32(ph[4:8])), uint64(bo.Uint32(ph[16:20]))
-				pflags = bo.Uint32(ph[24:28])
+				ptype = bo.u32(ph[0:4])
+				poff, pfilesz = uint64(bo.u32(ph[4:8])), uint64(bo.u32(ph[16:20]))
+				pflags = bo.u32(ph[24:28])
 			} else {
-				ptype = bo.Uint32(ph[0:4])
-				pflags = bo.Uint32(ph[4:8])
-				poff, pfilesz = bo.Uint64(ph[8:16]), bo.Uint64(ph[32:40])
+				ptype = bo.u32(ph[0:4])
+				pflags = bo.u32(ph[4:8])
+				poff, pfilesz = bo.u64(ph[8:16]), bo.u64(ph[32:40])
 			}
 			if ptype == 1 { // PT_LOAD
 				p.Segments++
@@ -106,7 +129,7 @@ func avAnalyzeELFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 			}
 			if ptype == 3 && poff < uint64(len(b)) && p.Interp == "" { // PT_INTERP
 				end := minU64(poff+pfilesz, uint64(len(b)))
-				interp := bytes.TrimRight(b[poff:end], "\x00")
+				interp := bytex.TrimRight(b[poff:end], "\x00")
 				if len(interp) > 0 && len(interp) <= 256 {
 					p.Interp = string(interp)
 				}
@@ -131,10 +154,18 @@ func avAnalyzeELFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 	if p.RWX {
 		p.Signals = append(p.Signals, "rwx_segment")
 	}
+	if shnum == 0 && phnum > 0 {
+		p.Signals = append(p.Signals, "no_section_headers")
+	}
 	an.ELF = p
+	if shnum == 0 && phnum > 0 {
+		a.addWithMeta("medium", "ELF_NO_SECTION_HEADERS", name,
+			"ELF has program headers but no section headers (stripped/anti-analysis)",
+			"review", 15, avFindingMeta{Confidence: "medium", Tags: []string{"v3", "elf", "anti-evasion"}})
+	}
 	if p.RWX || p.Packed {
 		a.addWithMeta("medium", "ELF_STRUCTURAL_ANOMALY", name,
-			fmt.Sprintf("elf %s machine=%s rwx=%v packed=%v entropy=%.2f", p.Class, p.Machine, p.RWX, p.Packed, an.EntropyBits),
+			fmtx.Sprintf("elf %s machine=%s rwx=%v packed=%v entropy=%.2f", p.Class, p.Machine, p.RWX, p.Packed, an.EntropyBits),
 			"review", 25, avFindingMeta{Confidence: "medium", Tags: []string{"v2", "elf", "heuristic"}})
 	}
 }

@@ -1,11 +1,11 @@
 package av
 
 import (
-	"bytes"
-	"context"
+	"engine/internal/bytex"
+	"engine/internal/contextx"
 )
 
-func avV2CFBScanMacros(ctx context.Context, data []byte) (auto bool, calls []string) {
+func avV2CFBScanMacros(ctx contextx.Context, data []byte) (auto bool, calls []string) {
 	c, ok := avV2CFBOpen(data)
 	if !ok {
 		return false, nil
@@ -33,7 +33,7 @@ func avV2CFBScanMacros(ctx context.Context, data []byte) (auto bool, calls []str
 			if !ok || len(dec) == 0 {
 				continue
 			}
-			text = bytes.TrimRight(dec, "\x00")
+			text = bytex.TrimRight(dec, "\x00")
 		} else if !avV2LooksText(stream) {
 			continue
 		}

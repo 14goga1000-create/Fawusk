@@ -18,11 +18,11 @@ Delivered in 0.4.0 (working tree):
 - [x] Fawusk alpha 0.15 version bump and docs; all Fawusk tests green, FP/EICAR checks pass, `go list -deps` shows zero external modules.
 - [x] `engine/av` and `engine/archive` remain stdlib-only and unchanged in public API (PackageVersion unchanged at 0.3.0; next functional iteration bumps it).
 
-## Engine 0.5.0 (Fawusk Alpha 0.16, branch new-engine)
+## Engine 1.0.0 (Fawusk Alpha 0.16, branch new-engine)
 
-- [x] AV stability/perf (agent-1): context scanner folds lowercase inline and skips copying lines without AC candidates; PDF single-pass `/ObjStm`/`/FlateDecode` recognition without 16 MiB lower copy. `BenchmarkScanCleanText64MiB`: ~0.227–0.236 s/op (~285–296 MB/s, 17.8 MB/op, 30 allocs/op), up from ~0.278 s / ~241 MB/s / 32 allocs in 0.3.0. Versions: `engine/av` PackageVersion 0.5.0, `engine-av/0.5.0`.
+- [x] AV stability/perf (agent-1): context scanner folds lowercase inline and skips copying lines without AC candidates; PDF single-pass `/ObjStm`/`/FlateDecode` recognition without 16 MiB lower copy. `BenchmarkScanCleanText64MiB`: ~0.227–0.236 s/op (~285–296 MB/s, 17.8 MB/op, 30 allocs/op), up from ~0.278 s / ~241 MB/s / 32 allocs in 0.3.0. Versions: `engine/av` PackageVersion 1.0.0, `engine-av/1.0.0`.
 - [x] Closed holes: `Reader` returning `(0, nil)` no longer hangs scans (`io.ErrNoProgress`); exact short-read checks in archive ReaderAt (`readAtFull`); PDF/CFB/OOXML/PE/ELF mutation tests (120 mutations, no panics/hangs), `FuzzScanAVInput` (2s: ~108.7k execs), mid-stream cancel, parallel/pooled scans, archive mutation/truncate/ctx-cancel/symlink-destination tests.
-- [x] Engine root version 0.5.0; Fawusk Alpha 0.16 adds the update checker on both branches (`alpha-0.16` new-engine, `alpha-0.16-main` main/library). Tests: engine `go vet ./...` and `go test -count=1 ./...` PASS.
+- [x] Engine root version 1.0.0; Fawusk Alpha 0.16 adds the update checker on both branches (`alpha-0.16` new-engine, `alpha-0.16-main` main/library). Tests: engine `go vet ./...` and `go test -count=1 ./...` PASS.
 
 ## Next (after 0.4.0 baseline)
 
@@ -34,3 +34,50 @@ Delivered in 0.4.0 (working tree):
 
 - Lawo remains the engine's working name in some internal strings/versions (`lawo-av/0.3.0`, `LAWO_METRICS`, error prefixes) until the next cleanup iteration; module, folder, and imports are `engine`.
 - Every new codec must include: conformance fixtures, corrupt/truncated/fuzz tests, memory/time bounds, explicit typed errors outside the supported matrix, and zero external imports.
+
+## E1-3: stdlib-free plan + unified facade (working tree `new-engine`)
+
+- Goal: move the remaining base stdlib imports in `av/archive/fawarc` to
+  zero-import internal packages (inventory: `E13_STDLIB_INVENTORY.md`, plan:
+  `E13_DESIGN.md`), keeping report v2 / FAWARC01 / FAWENG01 / CLI
+  compatibility and FP `clear` score 0 / EICAR 100.
+- Phases: (b) `bytex/strx/strconvx/unicodepoint/sortx/syncx`, (c)
+  `errcore/fmtx`, (d) `pathx/sys`, (e) `timex/mathx/hashx/pefmt`, (f)
+  `clix` + optional build-tagged syscall backend. Boundary ABI packages
+  (`context`, `io`, `io/fs`, `os`, `time` types) stay in public APIs pending
+  a v2 API decision.
+- Facade: implemented `engine/facade` (`Engine{Scan, ScanReader, ScanArchive,
+  ScanFAWARC, ScanFAWENG, Pack, Extract, DetectFormat}`) over typed
+  `av`/`archive`; package placement avoids the root `engine <-> av/archive`
+  cycle. Next: optionally switch Fawusk adapter to `engine/facade` and
+  continue E1-3b shims, then rerun AV benchmarks after SHA-256 optimization.
+
+- E1-3b done in new-engine: bytex/strx/strconvx/unicodepoint/sortx/syncx/mathx zero stdlib imports, av/archive/fawarc migrated (bytes left only at NewReader sites); remaining inventory in E13_STDLIB_INVENTORY.md; next batch errors/fmt/pathx/sys/timex/clix/pefmt + boundary seams; facade root promotion plan in E13_DESIGN.md.
+
+- E1-3b (new-engine, 21.12.2026, no release bump): zero-stdlib internal packages bytex, strx, strconvx, unicodepoint, sortx, syncx, mathx with parity/bench tests; production av/archive/fawarc migrated off strings/bytes(except NewReader)/strconv/unicode/sort/sync/math/hash. Remaining stdlib imports: bytes(NewReader), context, debug/pe, errors, flag, fmt, io, io/fs, os, path/filepath, time (E13_STDLIB_INVENTORY.md). Full engine vet/test green.
+
+## E1-3c status (working tree, no release bump)
+
+- Added internal packages: iox, contextx, timex, sys, pathx, fmtx, clix, errcore, pefmt.
+- errcore and pefmt are zero-stdlib (pefmt uses internal/encode only); iox/contextx/timex/sys/pathx/fmtx/clix are stdlib-backed ABI seams with parity/unit tests.
+- Migrated av/archive/fawarc/facade/compat off all remaining 11 stdlib imports. go list Imports for ./facade ./av ./archive ./cmd/fawarc ./av/internal/compat ./archive/internal/compat shows only engine/... packages (0 direct stdlib imports).
+- debug/pe replaced by own pefmt (PE32/PE32+, sections, entry, import libraries/symbols, bounded parsing), verified by pefmt fixture tests and all existing AV PE tests.
+- Public ABI preserved via aliases: contextx.Context, timex.Time, sys.FileMode/FileInfo, iox.Reader/Writer/Closer/ReaderAt.
+- Full engine go vet ./... = 0; go test -count=1 ./... PASS.
+
+## Facade promotion + zero-stdlib pathx (26.12.2026, `new-engine`, no release bump)
+
+- FAWENG01 container core moved to `engine/internal/faweng`; root `engine` now re-exports the container API (`faweng_api.go`) and the unified facade (`facade.go`: `Engine = facade.Engine`, `Config`, `Kind`, `FormatInfo`, `New`, `Default`, `DetectFormat`, `ErrNotRegularFile`, `Kind*`).
+- `archive`, `av`, `cmd/fawarc`, `facade` import `engine/internal/faweng`; root `engine` -> `engine/facade` import cycle removed (`go list -deps ./av ./archive ./facade ./cmd/fawarc` contains no root `engine`).
+- Fawusk `customav_lawo_adapter.go` switched to `engine.Default()` (`Scan`, `ScanFAWARC`).
+- `context_api_test.go` updated for aliasing (mid-read cancel uses public `OpenIndexed(cancelReadAt)` instead of unexported field); root `facade_alias_test.go` added.
+- `internal/pathx` rewritten zero-stdlib (`abs.go`, `clean.go`, `join.go`, `rel.go`, `pathx.go`, platform files) with parity tests against `path/filepath`.
+- Verification: `go vet ./...` 0; `go test -count=1 ./...` PASS for engine (all packages) and Fawusk; `GOOS=linux` and Windows Fawusk builds OK.
+- AV v3 final perf (26.12.2026, working tree): context-stream AC switched to dense DFA tables (dense + fold) with precomputed output mask and no lowercase copy on clean lines; `BenchmarkScanCleanText64MiB` ~380–389 MB/s (~0.172–0.176 s/op, 21–25 allocs/op), `BenchmarkScanStreamCleanText64MiB` ~358–371 MB/s (21 allocs/op); `FuzzScanAVInput` 8s 1 070 110 execs PASS; EICAR/clear, V3 FP/streaming/limits tests PASS; full `go vet ./...` 0 and `go test -count=1 ./...` PASS.
+- `internal/iox`: zero-stdlib core (`readall.go`/`section.go`/`pipe*.go`, only syncx/errcore) behind minimal stdlib ABI boundary `iox.go`; parity + edge tests (partial reads, SectionReader Seek/ReadAt, pipe Close/CloseWithError). `facade/facade_ready_test.go`: EICAR, nested FAWARC ScanArchive, 16 concurrent scans PASS.
+
+## Release (26.12.2026, agent-2)
+
+- Fawusk Alpha 0.17 mega update shipped from `new-engine`: Engine 1.0.0 (own codecs, zero direct stdlib imports in production `av/archive/fawarc/facade`, root `engine.Engine` facade, FAWENG core in `internal/faweng`), CustomAV v3 (~372-378 MB/s clean 64 MiB, EICAR 100, FP score 0), Windows/Linux UI polish.
+- Verification: `go vet ./...` 0, `go test -count=1 ./...` PASS, `GOOS=linux go build ./...` OK; Fawusk `fawusk.verify(full, linuxBuild)` PASS; `fawusk.fpCheck` on `dist/Fawusk-alpha-0.17.exe`: 696/696 non-clean 0, score 0, EICAR 100.
+- Follow-up: E2 real zero-stdlib backends for boundary seams (`iox/contextx/timex/sys/fmtx/clix`) with public ABI aliases preserved.

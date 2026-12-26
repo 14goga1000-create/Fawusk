@@ -1,8 +1,8 @@
 package av
 
-import "sync"
+import "engine/internal/syncx"
 
-var avReadBufPool = sync.Pool{New: func() any { return make([]byte, avChunkSize) }}
+var avReadBufPool = syncx.NewPoolN(func() any { return make([]byte, avChunkSize) }, 16)
 
 func avBorrowReadBuf() []byte {
 	if v := avReadBufPool.Get(); v != nil {
@@ -17,7 +17,7 @@ func avReturnReadBuf(b []byte) {
 	}
 }
 
-var avSamplePool = sync.Pool{New: func() any { return make([]byte, 0, MaxSampleBytes) }}
+var avSamplePool = syncx.NewPoolN(func() any { return make([]byte, 0, MaxSampleBytes) }, 1)
 
 func avBorrowSample(capacity int) []byte {
 	if capacity == MaxSampleBytes {

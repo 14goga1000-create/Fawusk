@@ -1,10 +1,10 @@
 package archive
 
 import (
-	"fmt"
-	"os"
-	"path/filepath"
-	"strings"
+	"engine/internal/fmtx"
+	"engine/internal/pathx"
+	"engine/internal/strx"
+	"engine/internal/sys"
 )
 
 type packItem struct {
@@ -15,24 +15,24 @@ type packItem struct {
 func collectPackItems(roots []string, opts Options) ([]packItem, error) {
 	var items []packItem
 	seen := map[string]string{}
-	addEntry := func(path, src string, info os.FileInfo) error {
+	addEntry := func(path, src string, info sys.FileInfo) error {
 		if err := validatePath(path, opts.MaxPathLen); err != nil {
 			return err
 		}
 		if prev, ok := seen[path]; ok {
-			return fmt.Errorf("%w: duplicate %q (%s and %s)", ErrUnsafePath, path, prev, src)
+			return fmtx.Errorf("%w: duplicate %q (%s and %s)", ErrUnsafePath, path, prev, src)
 		}
 		seen[path] = src
 		if len(items) >= opts.MaxEntries {
 			return ErrLimit
 		}
 		mode := info.Mode()
-		if mode&os.ModeSymlink != 0 {
-			return fmt.Errorf("%w: symlink %q", ErrUnsafePath, path)
+		if mode&sys.ModeSymlink != 0 {
+			return fmtx.Errorf("%w: symlink %q", ErrUnsafePath, path)
 		}
 		isDir := mode.IsDir()
 		if !isDir && !mode.IsRegular() {
-			return fmt.Errorf("%w: %q", ErrUnsupported, path)
+			return fmtx.Errorf("%w: %q", ErrUnsupported, path)
 		}
 		e := Entry{
 			Path:    path,
@@ -55,7 +55,7 @@ func collectPackItems(roots []string, opts Options) ([]packItem, error) {
 	}
 	var walk func(full, rel string) error
 	walk = func(full, rel string) error {
-		info, err := os.Lstat(full)
+		info, err := sys.Lstat(full)
 		if err != nil {
 			return err
 		}
@@ -65,14 +65,14 @@ func collectPackItems(roots []string, opts Options) ([]packItem, error) {
 		if !info.IsDir() {
 			return nil
 		}
-		ents, err := os.ReadDir(full)
+		ents, err := sys.ReadDir(full)
 		if err != nil {
 			return err
 		}
 		for _, de := range ents {
 			name := de.Name()
 			childRel := rel + "/" + name
-			if err := walk(filepath.Join(full, name), childRel); err != nil {
+			if err := walk(pathx.Join(full, name), childRel); err != nil {
 				return err
 			}
 		}
@@ -82,18 +82,18 @@ func collectPackItems(roots []string, opts Options) ([]packItem, error) {
 		if root == "" {
 			return nil, ErrUnsafePath
 		}
-		abs, err := filepath.Abs(root)
+		abs, err := pathx.Abs(root)
 		if err != nil {
 			return nil, err
 		}
-		base := filepath.Base(abs)
-		if base == "." || base == string(filepath.Separator) || base == "" {
+		base := pathx.Base(abs)
+		if base == "." || base == string(pathx.Separator) || base == "" {
 			return nil, ErrUnsafePath
 		}
 		if err := walk(abs, base); err != nil {
 			return nil, err
 		}
 	}
-	_ = strings.TrimSpace
+	_ = strx.TrimSpace
 	return items, nil
 }

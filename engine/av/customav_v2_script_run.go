@@ -1,9 +1,9 @@
 package av
 
 import (
-	"bytes"
-	"fmt"
-	"strings"
+	"engine/internal/bytex"
+	"engine/internal/fmtx"
+	"engine/internal/strx"
 )
 
 // analyzeScriptsV2 decodes bounded obfuscation stages without executing them
@@ -51,14 +51,19 @@ func (a *avRun) analyzeScriptsV2(name string, b []byte, ext string) (*avScriptAn
 			}
 		}
 	}
+	if len(stages) >= 2 {
+		a.addWithMeta("medium", "SCRIPT_MULTISTAGE_OBFUSCATION", name,
+			fmtx.Sprintf("%s uses %d decoded obfuscation stages (%d blobs, %d bytes)", lang, len(stages), blobs, total),
+			"review", 30, avFindingMeta{Confidence: "medium", Stage: "decoded:multi", Tags: []string{"v3", "script", "obfuscation"}})
+	}
 	if firstStrong == nil {
 		return an, false
 	}
 	indicators = avUniqueStrings(indicators)
 	an.Suspicious = indicators
-	detail := fmt.Sprintf("%s decoded stage %d (%s) contains high-risk indicators: %s", lang, firstStrong.depth, firstStrong.encoding, strings.Join(indicators, ", "))
+	detail := fmtx.Sprintf("%s decoded stage %d (%s) contains high-risk indicators: %s", lang, firstStrong.depth, firstStrong.encoding, strx.Join(indicators, ", "))
 	a.addWithMeta("high", "SCRIPT_OBFUSCATED_STAGE", name, detail, "malware", 55, avFindingMeta{
-		Confidence: "high", Stage: fmt.Sprintf("decoded:%d", firstStrong.depth),
+		Confidence: "high", Stage: fmtx.Sprintf("decoded:%d", firstStrong.depth),
 		Tags: []string{"obfuscation", "decoded-stage", "v2"},
 	})
 	return an, true
@@ -101,5 +106,5 @@ func avV2StageAllowed(b []byte) bool {
 }
 
 func avV2PEHeader(b []byte) bool {
-	return len(b) >= 0x40 && b[0] == 'M' && b[1] == 'Z' && bytes.Contains(b[:min(len(b), 4096)], []byte("PE\x00\x00"))
+	return len(b) >= 0x40 && b[0] == 'M' && b[1] == 'Z' && bytex.Contains(b[:min(len(b), 4096)], []byte("PE\x00\x00"))
 }

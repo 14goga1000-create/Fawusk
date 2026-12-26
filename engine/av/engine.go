@@ -1,11 +1,11 @@
 package av
 
 import (
-	"bytes"
-	"context"
-	"io"
-	"path/filepath"
-	"strings"
+	"engine/internal/bytex"
+	"engine/internal/contextx"
+	"engine/internal/iox"
+	"engine/internal/pathx"
+	"engine/internal/strx"
 )
 
 type Options struct {
@@ -22,7 +22,7 @@ type Input struct {
 
 type InputReader struct {
 	Name   string
-	Reader io.Reader
+	Reader iox.Reader
 	Size   int64
 }
 
@@ -50,23 +50,23 @@ func NewEngine(opts Options) *Engine {
 	return &Engine{opts: opts, db: opts.Signatures}
 }
 
-func Scan(ctx context.Context, in Input, opts Options) (Report, error) {
-	return ScanReader(ctx, InputReader{Name: in.Name, Reader: bytes.NewReader(in.Data), Size: int64(len(in.Data))}, opts)
+func Scan(ctx contextx.Context, in Input, opts Options) (Report, error) {
+	return ScanReader(ctx, InputReader{Name: in.Name, Reader: iox.NewReader(in.Data), Size: int64(len(in.Data))}, opts)
 }
 
-func ScanReader(ctx context.Context, in InputReader, opts Options) (Report, error) {
+func ScanReader(ctx contextx.Context, in InputReader, opts Options) (Report, error) {
 	return NewEngine(opts).ScanReader(ctx, in)
 }
 
 func detectKind(name string, b []byte) (string, string) {
-	ext := strings.ToLower(filepath.Ext(name))
-	trim := bytes.TrimLeft(b[:minInt(len(b), 16)], " \t\r\n")
+	ext := strx.ToLower(pathx.Ext(name))
+	trim := bytex.TrimLeft(b[:minInt(len(b), 16)], " \t\r\n")
 	switch {
-	case bytes.HasPrefix(trim, []byte("MZ")):
+	case bytex.HasPrefix(trim, []byte("MZ")):
 		return "pe", "PE"
-	case bytes.HasPrefix(trim, []byte("\x7fELF")):
+	case bytex.HasPrefix(trim, []byte("\x7fELF")):
 		return "elf", "ELF"
-	case bytes.HasPrefix(trim, []byte("%PDF-")):
+	case bytex.HasPrefix(trim, []byte("%PDF-")):
 		return "pdf", "PDF"
 	case ext == ".pdf":
 		return "pdf", "PDF"
@@ -75,7 +75,7 @@ func detectKind(name string, b []byte) (string, string) {
 	if len(probe) > 8192 {
 		probe = probe[:8192]
 	}
-	if bytes.IndexByte(probe, 0) >= 0 {
+	if bytex.IndexByte(probe, 0) >= 0 {
 		return "data", "binary"
 	}
 	return "text", "text"

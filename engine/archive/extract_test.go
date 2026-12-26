@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"engine"
+	faweng "engine/internal/faweng"
 )
 
 func openTestArchive(t *testing.T, roots []string) *Archive {
 	t.Helper()
-	opts := Options{Engine: engine.Options{BlockSize: 64 << 10, Workers: 2, Level: engine.LevelFast}}
+	opts := Options{Engine: faweng.Options{BlockSize: 64 << 10, Workers: 2, Level: faweng.LevelFast}}
 	data := packTestArchive(t, roots, opts)
 	p := filepath.Join(t.TempDir(), "a.faw")
 	if err := os.WriteFile(p, data, 0o644); err != nil {

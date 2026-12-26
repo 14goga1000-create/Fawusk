@@ -1,8 +1,8 @@
 package av
 
 import (
-	"math"
-	"time"
+	"engine/internal/mathx"
+	"engine/internal/timex"
 )
 
 // CustomAV v2 report schema constants. v2 is additive: existing root, file,
@@ -16,7 +16,7 @@ const (
 
 type avResultStats struct {
 	Files         int    `json:"files"`
-	Bytes         uint64 `json:"bytes"`
+	Bytes         uint64 `json:"engine/internal/iox"`
 	Findings      int    `json:"findings"`
 	SignatureHits int    `json:"signature_hits"`
 	HeuristicHits int    `json:"heuristic_hits"`
@@ -40,6 +40,7 @@ type avPEAnalysis struct {
 	OverlayBytes      int      `json:"overlay_bytes,omitempty"`
 	Packed            bool     `json:"packed,omitempty"`
 	Signals           []string `json:"signals,omitempty"`
+	SuspiciousImports []string `json:"suspicious_imports,omitempty"`
 }
 
 type avELFAnalysis struct {
@@ -99,6 +100,7 @@ type avFileAnalysis struct {
 	PDF          *avPDFAnalysis    `json:"pdf,omitempty"`
 	Office       *avOfficeAnalysis `json:"office,omitempty"`
 	Scripts      *avScriptAnalysis `json:"scripts,omitempty"`
+	V3           *avV3Analysis     `json:"v3,omitempty"`
 }
 
 func avShannonEntropy(b []byte) float64 {
@@ -116,9 +118,9 @@ func avShannonEntropy(b []byte) float64 {
 			continue
 		}
 		p := float64(c) / n
-		e -= p * math.Log2(p)
+		e -= p * mathx.Log2(p)
 	}
-	return math.Round(e*10000) / 10000
+	return mathx.Round(e*10000) / 10000
 }
 
 func avAddSignal(list []string, sig string) []string {
@@ -162,7 +164,7 @@ func (a *avRun) computeV2Stats() *avResultStats {
 		}
 	}
 	if !a.v2Started.IsZero() {
-		st.DurationMS = time.Since(a.v2Started).Milliseconds()
+		st.DurationMS = timex.Since(a.v2Started).Milliseconds()
 	}
 	return st
 }

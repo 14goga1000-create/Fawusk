@@ -1,8 +1,8 @@
 package av
 
 import (
-	"bytes"
-	"encoding/binary"
+	"engine/internal/bytex"
+	"engine/internal/encode"
 )
 
 var avV2OLEMagic = []byte{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1}
@@ -26,30 +26,30 @@ type avV2CFB struct {
 }
 
 func avV2CFBOpen(data []byte) (*avV2CFB, bool) {
-	if len(data) < 512 || !bytes.Equal(data[:8], avV2OLEMagic) {
+	if len(data) < 512 || !bytex.Equal(data[:8], avV2OLEMagic) {
 		return nil, false
 	}
-	shift := binary.LittleEndian.Uint16(data[30:])
-	miniShift := binary.LittleEndian.Uint16(data[32:])
+	shift := encode.Uint16LE(data[30:])
+	miniShift := encode.Uint16LE(data[32:])
 	if shift < 7 || shift > 16 || miniShift < 3 || miniShift > shift {
 		return nil, false
 	}
 	ss := 1 << int(shift)
 	ms := 1 << int(miniShift)
-	numFAT := binary.LittleEndian.Uint32(data[44:])
-	dirStart := binary.LittleEndian.Uint32(data[48:])
-	cutoff := binary.LittleEndian.Uint32(data[56:])
-	miniStart := binary.LittleEndian.Uint32(data[60:])
-	numMini := binary.LittleEndian.Uint32(data[64:])
-	difatStart := binary.LittleEndian.Uint32(data[68:])
-	numDIFAT := binary.LittleEndian.Uint32(data[72:])
+	numFAT := encode.Uint32LE(data[44:])
+	dirStart := encode.Uint32LE(data[48:])
+	cutoff := encode.Uint32LE(data[56:])
+	miniStart := encode.Uint32LE(data[60:])
+	numMini := encode.Uint32LE(data[64:])
+	difatStart := encode.Uint32LE(data[68:])
+	numDIFAT := encode.Uint32LE(data[72:])
 	if numFAT == 0 || numFAT > 65536 || numMini > 65536 || numDIFAT > 1024 {
 		return nil, false
 	}
 	c := &avV2CFB{data: data, sector: ss, mini: ms, cutoff: cutoff}
 	var fatSectors []uint32
 	for i := 0; i < 109 && uint32(len(fatSectors)) < numFAT; i++ {
-		id := binary.LittleEndian.Uint32(data[76+i*4:])
+		id := encode.Uint32LE(data[76+i*4:])
 		if id < 0xFFFFFFFA {
 			fatSectors = append(fatSectors, id)
 		}
@@ -62,12 +62,12 @@ func avV2CFBOpen(data []byte) (*avV2CFB, bool) {
 		}
 		per := ss/4 - 1
 		for i := 0; i < per && uint32(len(fatSectors)) < numFAT; i++ {
-			id := binary.LittleEndian.Uint32(sec[i*4:])
+			id := encode.Uint32LE(sec[i*4:])
 			if id < 0xFFFFFFFA {
 				fatSectors = append(fatSectors, id)
 			}
 		}
-		sid = binary.LittleEndian.Uint32(sec[per*4:])
+		sid = encode.Uint32LE(sec[per*4:])
 	}
 	if uint32(len(fatSectors)) < numFAT {
 		return nil, false
@@ -78,7 +78,7 @@ func avV2CFBOpen(data []byte) (*avV2CFB, bool) {
 			return nil, false
 		}
 		for j := 0; j < ss/4; j++ {
-			c.fat = append(c.fat, binary.LittleEndian.Uint32(sec[j*4:]))
+			c.fat = append(c.fat, encode.Uint32LE(sec[j*4:]))
 		}
 	}
 	if ss == 512 && cutoff > 0x10000 {
@@ -96,8 +96,8 @@ func avV2CFBOpen(data []byte) (*avV2CFB, bool) {
 		if typ != 1 && typ != 2 && typ != 5 {
 			continue
 		}
-		st := binary.LittleEndian.Uint32(dirBytes[off+116:])
-		sz := binary.LittleEndian.Uint64(dirBytes[off+120:])
+		st := encode.Uint32LE(dirBytes[off+116:])
+		sz := encode.Uint64LE(dirBytes[off+120:])
 		if ss == 512 {
 			sz &= 0xFFFFFFFF
 		}
@@ -119,7 +119,7 @@ func avV2CFBOpen(data []byte) (*avV2CFB, bool) {
 	if miniStart < 0xFFFFFFFA && numMini > 0 && numMini <= 1024 && len(c.miniData) > 0 {
 		if mfBytes, ok := c.readChain(miniStart, uint64(numMini)*uint64(ss)); ok {
 			for i := 0; i+4 <= len(mfBytes); i += 4 {
-				c.miniFat = append(c.miniFat, binary.LittleEndian.Uint32(mfBytes[i:]))
+				c.miniFat = append(c.miniFat, encode.Uint32LE(mfBytes[i:]))
 			}
 		}
 	}

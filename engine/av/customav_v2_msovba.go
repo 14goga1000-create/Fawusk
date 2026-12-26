@@ -1,7 +1,7 @@
 package av
 
 import (
-	"encoding/binary"
+	"engine/internal/encode"
 )
 
 const (
@@ -24,7 +24,7 @@ func avV2OVBADecompress(data []byte, limit int) ([]byte, bool) {
 		if p+2 > len(data) {
 			return nil, false
 		}
-		hdr := int(binary.LittleEndian.Uint16(data[p:]))
+		hdr := int(encode.Uint16LE(data[p:]))
 		p += 2
 		size := (hdr & 0x0FFF) + 3
 		if (hdr>>12)&0x7 != 3 || p+size-2 > len(data) {
@@ -58,7 +58,7 @@ func avV2OVBADecompress(data []byte, limit int) ([]byte, bool) {
 				if p+2 > chunkEnd {
 					return nil, false
 				}
-				tok := int(binary.LittleEndian.Uint16(data[p:]))
+				tok := int(encode.Uint16LE(data[p:]))
 				p += 2
 				off := (tok & 0x0FFF) + 1
 				lng := ((tok >> 12) & 0x0F) + 3

@@ -1,4 +1,12 @@
-# CustomAV 0.5 integration — Fawusk alpha 0.16
+# CustomAV 1.0 (v3) integration - Fawusk alpha 0.17
+
+## CustomAV v3 (engine 1.0.0 / Fawusk alpha 0.17)
+
+`engine/av` v3 keeps the bounded static-engine model and adds v3 analysis (`report_version: 2`, additive `analysis.v3.indicators`):
+- PE: overlay, imports, entry point outside sections, overlapping sections; ELF: missing section headers; LNK command analysis; Office DDE fields; PDF `/Encrypt` and active content (JavaScript/OpenAction/Launch/embedded files); script multi-stage obfuscation.
+- Own codec internals instead of stdlib: signature regex uses `engine/internal/pattern` (Thompson NFA, linear O(n*states), no backtracking; backreferences/lookarounds are rejected at compile time with `ErrSignatureDB`), OOXML ZIP uses `engine/internal/zip`, signature DB parsing uses `engine/internal/json`.
+- Bounded limits, cancellation, stream-vs-full parity, mutation/fuzz tests; dense DFA Aho-Corasick context scanner: ~372-378 MB/s on 64 MiB clean text (~21 allocs/op), clean FP score 0, EICAR 100.
+
 
 The mandatory user-supplied instruction was read before implementation. This is a **native adapted port of CustomAV 0.5**, not a commercial antivirus, sandbox, neural classifier or an interchangeable second detector. Original reference code and instruction are retained in reference/customav_faw_edition/ and its provenance/ instruction. The Python runtime and its external extraction utilities are not executed by Fawusk.
 
@@ -75,7 +83,7 @@ Opening scans before enabling operations. With the GUI skip checkbox unchecked, 
 ## Report and standalone mode
 The same pipeline can run without opening the GUI:
 ```
-Fawusk-alpha-0.16.exe --scan-customav archive.faw --report new-report.json
+Fawusk-alpha-0.17.exe --scan-customav archive.faw --report new-report.json
 ```
 When invoking it from a program, use an argument array with no shell, wait for process completion, and inspect both exit code and JSON. Code 0 = completed clear/review (read the verdict); 2 = blocking malware/test signal; 3 = incomplete/error; 64 = invalid arguments. Report filenames are not overwritten. Missing report is a failure, never clear. Existing encrypted/unsafe archives are not made readable by this mode.
 
@@ -115,7 +123,10 @@ UI captions distinguish suspicious indicators (not proven infection), test signa
 ## CustomAV v2 - iteration 1 (engine core, report v2, staged scripts, PE/ELF heuristics)
 CustomAV v2 is an additive evolution delivered in iterations. Existing report fields, verdict categories, FAWSEC1 envelopes, coverage reason strings/invariants, limits, allowlist-free design (no file/path exclusions), pure-Go/static-Linux/no-network rules and EICAR test semantics are unchanged.
 
-- **Report schema v2 (backward compatible).** Root adds eport_version: 2, engine_version, uleset_version and stats (iles, ytes, indings, signature_hits, heuristic_hits, decoded_stages, duration_ms). Per-file adds optional nalysis (entropy_bits, entropy_scope, packed, signals, optional pe, elf, pdf, office, scripts objects). Findings keep all old fields and may add optional confidence, stage, 	ags. Reports without eport_version remain readable as v1; the UI ignores unknown fields.
+- **Report schema v2 (backward compatible).** Root adds 
+eport_version: 2, engine_version, 
+uleset_version and stats (iles, ytes, indings, signature_hits, heuristic_hits, decoded_stages, duration_ms). Per-file adds optional nalysis (entropy_bits, entropy_scope, packed, signals, optional pe, elf, pdf, office, scripts objects). Findings keep all old fields and may add optional confidence, stage, 	ags. Reports without 
+eport_version remain readable as v1; the UI ignores unknown fields.
 - **Streaming core performance.** Files <= 16 MiB no longer pay for incremental streaming windows: they are analyzed once in a single final window at Close (signatures, context, terms, URL/embedded-PE passes) and direct full-file matching in analyze, without overlap re-scans or CRLF-normalization copies for CRLF-free exact signatures. Files > 16 MiB start streaming only when they exceed the sample; contains signatures and lowercase term groups use persistent Aho-Corasick matchers over each new byte once (bounded fallback for very large patterns), contextual rules use one keyword prefilter per line, script download/URL regexes and URL extraction use cheap prefilters, and long base64 runs are tracked as a streaming counter instead of a per-window regex. A pooled 16 MiB sample buffer removes repeated growth allocations for large files; the sample still bounds memory and streaming coverage remains exhaustive all-bytes.
 - **Staged script deobfuscation (bounded, never executed).** PowerShell -EncodedCommand/base64/UTF-16LE/FromBase64String, JS tob/eval/unescape/String.fromCharCode/hex escapes, VBScript Chr/StrReverse, shell/batch base64 blobs and percent escapes are decoded up to 3 stages (<=2 MiB per stage, <=4 MiB total, 48 blobs). Decoded stages are checked with the same contextual command rules, download+URL logic and PE-header check; high-risk stages add SCRIPT_OBFUSCATED_STAGE (malware 55, stage=decoded:N, tags obfuscation/decoded-stage/v2) and analysis scripts metadata. Benign scripts stay clear; limits set 	runcated.
 - **PE/ELF structural heuristics.** PE samples use Go debug/pe: machine, sections, imports, max section entropy, RWX sections, overlay and packer markers. PE_RWX_SECTION (review 20) and PE_PACKED_OR_OBFUSCATED (review 25; packer marker or high-entropy tiny-import executable image) are review-only. ELF headers/program headers yield class/machine/segments/sections/interp/overlay/entropy; ELF_STRUCTURAL_ANOMALY (review 25) fires for RWX loadable segments or strong packed/sectionless indicators. Both add nalysis.pe/nalysis.elf metadata.

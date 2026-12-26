@@ -57,7 +57,7 @@ def make_header():
     d = ImageDraw.Draw(im)
     draw_logo(im, 6, 11, 36)
     d.text((50, 9), 'Fawusk', font=bold(19), fill=(32, 44, 57))
-    d.text((51, 33), 'alpha 0.16', font=reg(11), fill=(106, 118, 131))
+    d.text((51, 33), 'alpha 0.17', font=reg(11), fill=(106, 118, 131))
     im.save(os.path.join(OUT, 'header.bmp'), format='BMP')
 
 
@@ -87,7 +87,7 @@ def make_welcome():
         d.text(((W - (b[2] - b[0])) / 2 - b[0], y), text, font=fnt, fill=fill)
     center('Fawusk', black(32), 144, (255, 255, 255))
     # version pill
-    label = 'alpha 0.16'
+    label = 'alpha 0.17'
     b = d.textbbox((0, 0), label, font=bold(14))
     tw = b[2] - b[0]
     d.rounded_rectangle([(W - tw) / 2 - 12, 184, (W + tw) / 2 + 12, 210], radius=13, fill=(255, 255, 255, 36))

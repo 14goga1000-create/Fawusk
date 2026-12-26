@@ -1,21 +1,18 @@
 package av
 
 import (
-	"bytes"
-	"compress/zlib"
-	"fmt"
-	"io"
-	"regexp"
-	"strings"
+	"engine/internal/bytex"
+	"engine/internal/deflate"
+	"engine/internal/fmtx"
+	"engine/internal/iox"
+	"engine/internal/strx"
 )
-
-var avV2PDFObjRe = regexp.MustCompile(`(?m)\b\d+\s+\d+\s+obj\b`)
 
 func avV2PDFNamePresent(low []byte, name string) bool {
 	needle := []byte(name)
 	from := 0
 	for {
-		i := bytes.Index(low[from:], needle)
+		i := bytex.Index(low[from:], needle)
 		if i < 0 {
 			return false
 		}
@@ -54,24 +51,27 @@ func avAnalyzePDFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 	if a.stopCtx() {
 		return
 	}
-	if len(b) < 4 || !bytes.Contains(b[:min(len(b), 1024)], []byte("%PDF-")) {
+	if len(b) < 4 || !bytex.Contains(b[:min(len(b), 1024)], []byte("%PDF-")) {
 		return
 	}
 	p := &avPDFAnalysis{}
-	p.Objects = len(avV2PDFObjRe.FindAllIndex(b, 2048))
+	p.Objects = avV2CountPDFObjects(b, 2048)
 	if avV2PDFMarkNames(b, p) {
 		p.Signals = avV2AddSignal(p.Signals, "object_stream")
+	}
+	if avV2ContainsFold(b, "/encrypt") {
+		p.Signals = avV2AddSignal(p.Signals, "encrypted")
 	}
 	var strongInds []string
 	strong, embeddedPE, obf := false, false, false
 	from, totalDecoded := 0, 0
 	for count := 0; count < 64; count++ {
-		rel := bytes.Index(b[from:], []byte("stream"))
+		rel := bytex.Index(b[from:], []byte("stream"))
 		if rel < 0 {
 			break
 		}
 		pos := from + rel
-		if pos >= 3 && bytes.Equal(b[pos-3:pos], []byte("end")) {
+		if pos >= 3 && bytex.Equal(b[pos-3:pos], []byte("end")) {
 			from = pos + 6
 			continue
 		}
@@ -86,7 +86,7 @@ func avAnalyzePDFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 			continue
 		}
 		p.Streams++
-		endRel := bytes.Index(b[ds:], []byte("endstream"))
+		endRel := bytex.Index(b[ds:], []byte("endstream"))
 		if endRel < 0 {
 			break
 		}
@@ -97,8 +97,8 @@ func avAnalyzePDFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 		dict := b[dictStart:pos]
 		var data []byte
 		if avV2ContainsFold(dict, "flatedecode") {
-			if zr, err := zlib.NewReader(bytes.NewReader(raw)); err == nil {
-				dec, _ := io.ReadAll(io.LimitReader(zr, int64(avV2MaxStageBytes)+1))
+			if zr, err := deflate.NewZlibReader(iox.NewReader(raw)); err == nil {
+				dec, _ := iox.ReadAll(iox.LimitReader(zr, int64(avV2MaxStageBytes)+1))
 				_ = zr.Close()
 				if len(dec) > avV2MaxStageBytes {
 					dec = dec[:avV2MaxStageBytes]
@@ -157,12 +157,22 @@ func avAnalyzePDFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 	if p.XFA && strong {
 		p.Signals = avV2AddSignal(p.Signals, "xfa_script")
 	}
+	if avV2HasSignal(p.Signals, "encrypted") {
+		a.addWithMeta("medium", "PDF_ENCRYPTED_CONTENT", name,
+			"PDF is encrypted (stream contents may be opaque)", "review", 20,
+			avFindingMeta{Confidence: "medium", Stage: "encrypted", Tags: []string{"v3", "pdf", "encrypted"}})
+	}
+	if p.JavaScript || p.OpenAction || p.Launch || p.EmbeddedFiles > 0 || p.XFA {
+		a.addWithMeta("medium", "PDF_ACTIVE_CONTENT", name,
+			fmtx.Sprintf("PDF active content: javascript=%v open_action=%v launch=%v embedded_files=%d xfa=%v", p.JavaScript, p.OpenAction, p.Launch, p.EmbeddedFiles, p.XFA),
+			"review", 15, avFindingMeta{Confidence: "medium", Stage: "active-content", Tags: []string{"v3", "pdf", "active-content"}})
+	}
 	if strong {
 		p.ObfuscatedJS = true
 		p.Signals = avV2AddSignal(p.Signals, "obfuscated_javascript")
 		inds := avUniqueStrings(strongInds)
 		a.addWithMeta("high", "PDF_OBFUSCATED_JAVASCRIPT", name,
-			fmt.Sprintf("PDF decoded stream contains high-risk script indicators: %s", strings.Join(inds, ", ")),
+			fmtx.Sprintf("PDF decoded stream contains high-risk script indicators: %s", strx.Join(inds, ", ")),
 			"malware", 50, avFindingMeta{Confidence: "high", Stage: "decoded:pdf-stream", Tags: []string{"v2", "pdf", "javascript"}})
 	}
 	if embeddedPE {

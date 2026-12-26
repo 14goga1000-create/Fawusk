@@ -1,33 +1,32 @@
 package archive
 
 import (
-	"encoding/binary"
-	"hash/crc32"
+	"engine/archive/internal/compat"
 
-	"engine"
+	faweng "engine/internal/faweng"
 )
 
-func encodeHeader(blockSize uint32, level engine.Level) [HeaderSize]byte {
+func encodeHeader(blockSize uint32, level faweng.Level) [HeaderSize]byte {
 	var h [HeaderSize]byte
 	copy(h[0:8], FormatName)
-	binary.LittleEndian.PutUint16(h[8:10], FormatVersion)
-	binary.LittleEndian.PutUint32(h[12:16], HeaderSize)
-	binary.LittleEndian.PutUint32(h[16:20], blockSize)
+	compat.PutUint16LE(h[8:10], FormatVersion)
+	compat.PutUint32LE(h[12:16], HeaderSize)
+	compat.PutUint32LE(h[16:20], blockSize)
 	h[20] = byte(level)
-	binary.LittleEndian.PutUint32(h[28:32], crc32.ChecksumIEEE(h[:28]))
+	compat.PutUint32LE(h[28:32], compat.CRC32IEEE(h[:28]))
 	return h
 }
 
-func parseHeader(h []byte) (uint32, engine.Level, error) {
-	if len(h) != HeaderSize || string(h[0:8]) != FormatName || binary.LittleEndian.Uint16(h[8:10]) != FormatVersion {
+func parseHeader(h []byte) (uint32, faweng.Level, error) {
+	if len(h) != HeaderSize || string(h[0:8]) != FormatName || compat.Uint16LE(h[8:10]) != FormatVersion {
 		return 0, 0, ErrCorrupt
 	}
-	if binary.LittleEndian.Uint16(h[10:12]) != 0 || binary.LittleEndian.Uint32(h[12:16]) != HeaderSize {
+	if compat.Uint16LE(h[10:12]) != 0 || compat.Uint32LE(h[12:16]) != HeaderSize {
 		return 0, 0, ErrCorrupt
 	}
-	blockSize := binary.LittleEndian.Uint32(h[16:20])
-	level := engine.Level(h[20])
-	if blockSize == 0 || blockSize > 16<<20 || level > engine.LevelBest {
+	blockSize := compat.Uint32LE(h[16:20])
+	level := faweng.Level(h[20])
+	if blockSize == 0 || blockSize > 16<<20 || level > faweng.LevelBest {
 		return 0, 0, ErrCorrupt
 	}
 	for i := 21; i < 28; i++ {
@@ -35,7 +34,7 @@ func parseHeader(h []byte) (uint32, engine.Level, error) {
 			return 0, 0, ErrCorrupt
 		}
 	}
-	if crc32.ChecksumIEEE(h[:28]) != binary.LittleEndian.Uint32(h[28:32]) {
+	if compat.CRC32IEEE(h[:28]) != compat.Uint32LE(h[28:32]) {
 		return 0, 0, ErrCorrupt
 	}
 	return blockSize, level, nil
@@ -53,30 +52,30 @@ type footer struct {
 func encodeFooter(f footer) [FooterSize]byte {
 	var b [FooterSize]byte
 	copy(b[0:8], TrailerMagic)
-	binary.LittleEndian.PutUint16(b[8:10], FormatVersion)
-	binary.LittleEndian.PutUint64(b[12:20], f.indexOffset)
-	binary.LittleEndian.PutUint64(b[20:28], f.indexLength)
-	binary.LittleEndian.PutUint64(b[28:36], f.payloadLength)
-	binary.LittleEndian.PutUint64(b[36:44], f.totalData)
-	binary.LittleEndian.PutUint32(b[44:48], f.entryCount)
-	binary.LittleEndian.PutUint32(b[48:52], f.indexCRC)
-	binary.LittleEndian.PutUint32(b[52:56], crc32.ChecksumIEEE(b[:52]))
+	compat.PutUint16LE(b[8:10], FormatVersion)
+	compat.PutUint64LE(b[12:20], f.indexOffset)
+	compat.PutUint64LE(b[20:28], f.indexLength)
+	compat.PutUint64LE(b[28:36], f.payloadLength)
+	compat.PutUint64LE(b[36:44], f.totalData)
+	compat.PutUint32LE(b[44:48], f.entryCount)
+	compat.PutUint32LE(b[48:52], f.indexCRC)
+	compat.PutUint32LE(b[52:56], compat.CRC32IEEE(b[:52]))
 	return b
 }
 
 func parseFooter(b []byte) (footer, error) {
 	var f footer
-	if len(b) != FooterSize || string(b[0:8]) != TrailerMagic || binary.LittleEndian.Uint16(b[8:10]) != FormatVersion {
+	if len(b) != FooterSize || string(b[0:8]) != TrailerMagic || compat.Uint16LE(b[8:10]) != FormatVersion {
 		return f, ErrCorrupt
 	}
-	if binary.LittleEndian.Uint16(b[10:12]) != 0 || crc32.ChecksumIEEE(b[:52]) != binary.LittleEndian.Uint32(b[52:56]) {
+	if compat.Uint16LE(b[10:12]) != 0 || compat.CRC32IEEE(b[:52]) != compat.Uint32LE(b[52:56]) {
 		return f, ErrCorrupt
 	}
-	f.indexOffset = binary.LittleEndian.Uint64(b[12:20])
-	f.indexLength = binary.LittleEndian.Uint64(b[20:28])
-	f.payloadLength = binary.LittleEndian.Uint64(b[28:36])
-	f.totalData = binary.LittleEndian.Uint64(b[36:44])
-	f.entryCount = binary.LittleEndian.Uint32(b[44:48])
-	f.indexCRC = binary.LittleEndian.Uint32(b[48:52])
+	f.indexOffset = compat.Uint64LE(b[12:20])
+	f.indexLength = compat.Uint64LE(b[20:28])
+	f.payloadLength = compat.Uint64LE(b[28:36])
+	f.totalData = compat.Uint64LE(b[36:44])
+	f.entryCount = compat.Uint32LE(b[44:48])
+	f.indexCRC = compat.Uint32LE(b[48:52])
 	return f, nil
 }

@@ -1,4 +1,4 @@
-/* Fawusk alpha 0.14 — local web UI for the Linux build (no external assets). */
+/* Fawusk alpha 0.16 — local web UI for the Linux build (no external assets). */
 (function () {
   'use strict';
 
@@ -21,6 +21,16 @@
     updLater: 'Позже',
     updTitle: 'Обновление Fawusk',
     updPrompt: 'Хотите обновить Fawusk до {v}?',
+    updPromptNote: 'Откроется страница релиза на GitHub в браузере. Текущая версия останется установленной.',
+    updCheckSub: 'Запрос к GitHub Releases…',
+    languageTitle: 'Язык интерфейса',
+    pathLabel: 'Путь к файлу, папке или архиву',
+    pathAria: 'Текущий путь',
+    filesAria: 'Содержимое папки или архива',
+    dismiss: 'Скрыть сообщение',
+    fatalTitle: 'Не удалось подключиться к локальному серверу Fawusk',
+    rowsOne: 'элемент', rowsFew: 'элемента', rowsMany: 'элементов',
+    selCount: 'выбрано: {n}',
       settings: 'Настройки', quit: 'Выход', open: 'Открыть…', go: 'Перейти', up: 'Вверх',
       report: 'Отчёт…', format: 'Формат архива', level: 'Сжатие', output: 'Сохранить архив как',
       browse: 'Обзор…', pack: 'Упаковать', dest: 'Куда распаковать (новая папка)', unpackAll: 'Распаковать всё…',
@@ -66,6 +76,16 @@
     updLater: 'Later',
     updTitle: 'Fawusk update',
     updPrompt: 'Do you want to update Fawusk to {v}?',
+    updPromptNote: 'The GitHub release page will open in your browser. Your current version will stay installed.',
+    updCheckSub: 'Contacting GitHub Releases…',
+    languageTitle: 'Interface language',
+    pathLabel: 'Path to a file, folder or archive',
+    pathAria: 'Current path',
+    filesAria: 'Folder or archive contents',
+    dismiss: 'Dismiss message',
+    fatalTitle: 'Could not connect to the local Fawusk server',
+    rowsOne: 'item', rowsFew: 'items', rowsMany: 'items',
+    selCount: '{n} selected',
       settings: 'Settings', quit: 'Quit', open: 'Open…', go: 'Go', up: 'Up',
       report: 'Report…', format: 'Archive format', level: 'Compression', output: 'Save archive as',
       browse: 'Browse…', pack: 'Pack', dest: 'Extract to (new folder)', unpackAll: 'Extract all…',
@@ -100,13 +120,13 @@
   };
 
   var S = {
-    lang: 'RU', version: '', home: '', settings: { cpu: 0, memory_mib: 512 },
+    lang: 'RU', version: '', home: '', settings: { cpu_threads: 0, memory_mib: 512, language: 'RU' },
     kind: '', path: '', listing: null, entries: [], prefix: '', av: null, entriesError: '', fileInfo: null,
     sel: new Set(), sort: { col: 'name', desc: false }, busy: false, outTouched: false, fmtTouched: false
   };
 
   function t(k, vars) {
-    var d = I18N[S.lang] || I18N.ru;
+    var d = I18N[String(S.lang || 'RU').toLowerCase()] || I18N.ru;
     var s = (d[k] !== undefined ? d[k] : (I18N.ru[k] !== undefined ? I18N.ru[k] : k));
     if (vars) { for (var v in vars) s = s.split('{' + v + '}').join(String(vars[v])); }
     return s;
@@ -125,17 +145,52 @@
       });
     });
   }
+  function settingCpu(s) {
+    if (!s) return 0;
+    var raw = (s.cpu_threads !== undefined && s.cpu_threads !== null) ? s.cpu_threads : s.cpu;
+    var v = parseInt(raw, 10);
+    return [0, 1, 2, 4].indexOf(v) >= 0 ? v : 0;
+  }
+  function settingMem(s) {
+    if (!s) return 512;
+    var v = parseInt(s.memory_mib, 10);
+    return [256, 512, 1024, 2048].indexOf(v) >= 0 ? v : 512;
+  }
+  function pluralRu(n, one, few, many) {
+    var m10 = n % 10, m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return one;
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+    return many;
+  }
+  function rowsLabel(n) {
+    if (S.lang === 'RU') return n + ' ' + pluralRu(n, t('rowsOne'), t('rowsFew'), t('rowsMany'));
+    return n + ' ' + (n === 1 ? t('rowsOne') : t('rowsMany'));
+  }
   function busy(on, text) {
     S.busy = on;
-    $('busy').classList.toggle('hidden', !on);
     $('busyText').textContent = text || '';
+    $('busy').classList.toggle('hidden', !on);
+    if (!on) setTimeout(maybeShowQueuedUpdate, 60);
   }
   function toast(msg, kind) {
+    var host = $('toasts');
     var el = document.createElement('div');
     el.className = 'toast' + (kind ? ' ' + kind : '');
+    el.setAttribute('role', kind === 'err' ? 'alert' : 'status');
     el.textContent = msg;
-    $('toasts').appendChild(el);
-    setTimeout(function () { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; setTimeout(function () { el.remove(); }, 320); }, kind === 'err' ? 6500 : 3800);
+    el.title = t('dismiss');
+    var closed = false;
+    function close() {
+      if (closed) return;
+      closed = true;
+      el.style.opacity = '0';
+      el.style.transition = 'opacity .25s';
+      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 280);
+    }
+    el.addEventListener('click', close);
+    host.appendChild(el);
+    while (host.children.length > 4) host.removeChild(host.firstChild);
+    setTimeout(close, kind === 'err' ? 7000 : 4000);
   }
   function joinPath(dir, name) {
     if (!dir) return name;
@@ -169,27 +224,30 @@
     if (!known || !ts) return '—';
     var d = new Date(ts * 1000);
     function p(x) { return (x < 10 ? '0' : '') + x; }
-    return p(d.getDate()) + '.' + p(d.getMonth() + 1) + '.' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    if (S.lang === 'RU') return p(d.getDate()) + '.' + p(d.getMonth() + 1) + '.' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
   }
   function iconFor(kind) {
     var m = { folder: 'i-folder', archive: 'i-archive', image: 'i-image', video: 'i-video', audio: 'i-audio', pdf: 'i-pdf', code: 'i-code', document: 'i-doc', spreadsheet: 'i-doc', presentation: 'i-doc', application: 'i-app', text: 'i-text', font: 'i-file', data: 'i-file', file: 'i-file' };
     return m[kind] || 'i-file';
   }
-  function iconHTML(kind) { return '<svg class="ico"><use href="#' + iconFor(kind) + '"/></svg>'; }
+  function iconHTML(kind) { return '<svg class="ico" aria-hidden="true"><use href="#' + iconFor(kind) + '"/></svg>'; }
 
   function applyI18n() {
     document.documentElement.lang = S.lang === 'RU' ? 'ru' : 'en';
     var nodes = document.querySelectorAll('[data-i18n]');
     for (var i = 0; i < nodes.length; i++) { nodes[i].textContent = t(nodes[i].getAttribute('data-i18n')); }
+    var ph = document.querySelectorAll('[data-i18n-placeholder]');
+    for (var j = 0; j < ph.length; j++) { ph[j].setAttribute('placeholder', t(ph[j].getAttribute('data-i18n-placeholder'))); }
+    var ar = document.querySelectorAll('[data-i18n-aria]');
+    for (var k = 0; k < ar.length; k++) { ar[k].setAttribute('aria-label', t(ar[k].getAttribute('data-i18n-aria'))); }
+    var tt = document.querySelectorAll('[data-i18n-title]');
+    for (var m = 0; m < tt.length; m++) { tt[m].setAttribute('title', t(tt[m].getAttribute('data-i18n-title'))); }
     $('ver').textContent = S.version;
     $('lang').value = S.lang;
-    $('pathInput').placeholder = t('pathPh');
-    $('packOut').placeholder = t('outPh');
-    $('unpackDest').placeholder = t('destPh');
     $('footL').textContent = t('footL');
     $('footR').textContent = t('footR');
-    $('btnSettings').textContent = t('settings');
-    $('btnQuit').textContent = t('quit');
+    document.title = S.version ? ('Fawusk ' + S.version) : 'Fawusk';
   }
 
   function archiveChildren(entries, prefix) {
@@ -244,25 +302,25 @@
     var c = $('crumbs');
     if (S.kind === 'dir' && S.listing) {
       var parts = S.listing.path.split('/').filter(Boolean);
-      var html = '<button data-dir="/">/</button>';
+      var html = '<button type="button" data-dir="/">/</button>';
       var acc = '';
       parts.forEach(function (p, i) {
         acc += '/' + p;
-        if (i === parts.length - 1) html += '<span class="cur">' + esc(p) + '</span>';
-        else html += '<span class="sep">›</span><button data-dir="' + esc(acc) + '">' + esc(p) + '</button>';
+        if (i === parts.length - 1) html += '<span class="cur" aria-current="page">' + esc(p) + '</span>';
+        else html += '<span class="sep" aria-hidden="true">›</span><button type="button" data-dir="' + esc(acc) + '">' + esc(p) + '</button>';
       });
       c.innerHTML = html;
       return;
     }
     if (S.kind === 'archive') {
-      var html2 = '<button data-prefix="">' + esc(basename(S.path)) + '</button>';
+      var html2 = '<button type="button" data-prefix="">' + esc(basename(S.path)) + '</button>';
       if (S.prefix) {
         var segs = S.prefix.replace(/\/$/, '').split('/');
         var pre = '';
         segs.forEach(function (p, i) {
           pre += p + '/';
-          if (i === segs.length - 1) html2 += '<span class="sep">›</span><span class="cur">' + esc(p) + '</span>';
-          else html2 += '<span class="sep">›</span><button data-prefix="' + esc(pre) + '">' + esc(p) + '</button>';
+          if (i === segs.length - 1) html2 += '<span class="sep" aria-hidden="true">›</span><span class="cur" aria-current="page">' + esc(p) + '</span>';
+          else html2 += '<span class="sep" aria-hidden="true">›</span><button type="button" data-prefix="' + esc(pre) + '">' + esc(p) + '</button>';
         });
       }
       c.innerHTML = html2;
@@ -300,6 +358,12 @@
     sub.textContent = t('scannedN', { n: n }) + cov;
   }
 
+  function setSortTh(id, col, arrId) {
+    var th = document.querySelector('.tbl thead th[data-sort="' + col + '"]');
+    if (th) th.setAttribute('aria-sort', S.sort.col === col ? (S.sort.desc ? 'descending' : 'ascending') : 'none');
+    $(arrId).textContent = S.sort.col === col ? (S.sort.desc ? '▼' : '▲') : '';
+  }
+
   function renderTable() {
     var rows = currentRows();
     var tb = $('rows'), empty = $('empty');
@@ -307,10 +371,10 @@
     var total = rows.length;
     var selCount = 0;
     S.sel.forEach(function (k) { for (var i = 0; i < rows.length; i++) if (rows[i].key === k) { selCount++; break; } });
-    listMeta.textContent = total ? (total + ' ' + t('rows') + (selCount ? ' · ' + selCount + ' ' + t('sel') : '')) : '';
-    $('arrName').textContent = S.sort.col === 'name' ? (S.sort.desc ? '▼' : '▲') : '';
-    $('arrSize').textContent = S.sort.col === 'size' ? (S.sort.desc ? '▼' : '▲') : '';
-    $('arrDate').textContent = S.sort.col === 'date' ? (S.sort.desc ? '▼' : '▲') : '';
+    listMeta.textContent = total ? (rowsLabel(total) + (selCount ? ' · ' + t('selCount', { n: selCount }) : '')) : '';
+    setSortTh('name', 'name', 'arrName');
+    setSortTh('size', 'size', 'arrSize');
+    setSortTh('date', 'date', 'arrDate');
     if (S.kind === '') {
       tb.innerHTML = '';
       empty.classList.remove('hidden');
@@ -343,6 +407,17 @@
         '<td class="col-date">' + esc(fmtDate(r.modified, r.date_known)) + '</td></tr>';
     }
     tb.innerHTML = html;
+  }
+
+  function showListAlert(msg) {
+    var box = $('listAlert');
+    if (!box) return;
+    $('listAlertText').textContent = msg;
+    box.classList.remove('hidden');
+  }
+  function clearListAlert() {
+    var box = $('listAlert');
+    if (box) box.classList.add('hidden');
   }
 
   function defaultOutput() {
@@ -411,8 +486,13 @@
     return api('/api/fs?path=' + encodeURIComponent(path)).then(function (j) {
       S.kind = 'dir'; S.path = j.listing.path; S.listing = j.listing; S.entries = []; S.av = null; S.entriesError = '';
       resetView();
+      clearListAlert();
       busy(false); renderAll();
-    }).catch(function (e) { busy(false); toast(e.message, 'err'); });
+    }).catch(function (e) {
+      busy(false);
+      showListAlert(t('errOpen') + ': ' + e.message);
+      toast(e.message, 'err');
+    });
   }
   function applyOpen(j) {
     resetView();
@@ -420,13 +500,19 @@
     if (j.kind === 'dir') { S.kind = 'dir'; S.listing = j.listing; S.entries = []; S.av = null; S.entriesError = ''; }
     else if (j.kind === 'archive') { S.kind = 'archive'; S.entries = j.entries || []; S.av = j.av || null; S.entriesError = j.entries_error || ''; S.listing = null; }
     else { S.kind = 'file'; S.fileInfo = j; S.entries = []; S.av = null; S.listing = null; S.entriesError = ''; }
+    clearListAlert();
     renderAll();
   }
   function openPath(path) {
     if (!path || !path.trim()) { toast(t('errEmpty'), 'err'); return; }
     busy(true, t('reading'));
     api('/api/open', { path: path.trim() }).then(function (j) { busy(false); applyOpen(j); })
-      .catch(function (e) { busy(false); toast(t('errOpen') + ': ' + e.message, 'err'); });
+      .catch(function (e) {
+        busy(false);
+        var msg = t('errOpen') + ': ' + e.message;
+        showListAlert(msg);
+        toast(msg, 'err');
+      });
   }
 
   function goUp() {
@@ -476,7 +562,7 @@
     }
     return p.join(' · ');
   }
-  function showReport(extraError) {
+  function showReport(extraError, opener) {
     var av = S.av;
     if (!av) return;
     var files = av.files || [];
@@ -515,14 +601,14 @@
       html += '<div class="rep-finding"><b>' + esc(f.rule) + '</b> <span class="pill ' + (f.category === 'malware' ? 'blocked' : 'incomplete') + '">' + esc(f.category) + ' · ' + esc(f.points) + '</span><div class="mono" style="margin:3px 0">' + esc(f.path) + '</div><div>' + esc(f.detail) + '</div>' + (fmeta.length ? '<div class="note">' + esc(fmeta.join(' · ')) + '</div>' : '') + '</div>';
     }
     html += '<div class="rep-sec">' + esc(t('filesTable')) + ' (' + files.length + ')</div>';
-    html += '<table class="rep-tbl"><thead><tr><th>' + esc(t('fileCol')) + '</th><th>' + esc(t('sizeCol')) + '</th><th>' + esc(t('stateCol')) + '</th><th>' + esc(t('coverCol')) + '</th></tr></thead><tbody>';
+    html += '<div class="rep-scroll"><table class="rep-tbl"><thead><tr><th>' + esc(t('fileCol')) + '</th><th>' + esc(t('sizeCol')) + '</th><th>' + esc(t('stateCol')) + '</th><th>' + esc(t('coverCol')) + '</th></tr></thead><tbody>';
     for (var k = 0; k < Math.min(files.length, 300); k++) {
       var fl = files[k];
       var cov = fl.coverage ? (fl.coverage.status + (fl.coverage.skipped_type ? ' (' + fl.coverage.skipped_type + ')' : '')) : '';
       var note = fileAnalysisNote(fl.analysis);
       html += '<tr><td class="mono">' + esc(fl.path) + (note ? '<div class="note" style="margin-top:2px">' + esc(note) + '</div>' : '') + '</td><td>' + esc(fmtBytes(fl.size, true)) + '</td><td><span class="pill ' + esc(fl.state) + '">' + esc(stateLabel(fl.state)) + '</span></td><td>' + esc(cov) + '</td></tr>';
     }
-    html += '</tbody></table>';
+    html += '</tbody></table></div>';
     if (files.length > 300) html += '<div class="note" style="margin-top:6px">' + esc(t('moreFiles', { n: 300 })) + '</div>';
     if (av.report_truncated) html += '<div class="warn">' + esc(t('truncated')) + '</div>';
     if (av.limitations && av.limitations.length) {
@@ -533,7 +619,7 @@
     openModal(t('reportTitle'), html, [
       { label: t('downloadJson'), cls: 'ghost', act: function () { downloadReport(); } },
       { label: t('close'), cls: 'primary', act: closeModal }
-    ], true);
+    ], true, { opener: opener || null });
   }
   function downloadReport() {
     if (!S.av) return;
@@ -549,93 +635,195 @@
 
   /* ---------------- Modal ---------------- */
   var modalActions = {};
-  function openModal(title, bodyHTML, actions, wide) {
+  var modalDismiss = null;
+  var modalSerial = 0;
+  var lastFocus = null;
+  var queuedUpdate = null;
+
+  function focusableIn(root) {
+    var sel = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+    var all = root.querySelectorAll(sel);
+    var out = [];
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0) out.push(el);
+    }
+    return out;
+  }
+
+  function openModal(title, bodyHTML, actions, wide, opts) {
+    opts = opts || {};
+    var modal = $('modal');
+    if (modal.classList.contains('hidden')) lastFocus = opts.opener || document.activeElement;
+    modalSerial++;
     $('modalTitle').textContent = title;
     $('modalBody').innerHTML = bodyHTML;
-    var card = document.querySelector('.modal-card');
-    card.classList.toggle('wide', !!wide);
+    var card = modal.querySelector('.modal-card');
+    card.classList.toggle('wide', wide === true || wide === 'wide' || opts.size === 'wide' || !!opts.wide);
+    card.classList.toggle('narrow', wide === 'narrow' || opts.size === 'narrow');
     var foot = $('modalFoot');
     foot.innerHTML = '';
     modalActions = {};
-    (actions || []).forEach(function (a, i) {
+    (actions || []).forEach(function (a) {
       var b = document.createElement('button');
+      b.type = 'button';
       b.className = 'btn ' + (a.cls || 'ghost');
       b.textContent = a.label;
       if (a.id) b.id = a.id;
+      if (a.title) b.title = a.title;
       b.addEventListener('click', function () { a.act(); });
       foot.appendChild(b);
     });
-    $('modal').classList.remove('hidden');
+    modalDismiss = typeof opts.onDismiss === 'function' ? opts.onDismiss : null;
+    modal.classList.remove('hidden');
+    document.body.classList.add('modal-open');
+    var target = null;
+    if (opts.initial) { try { target = modal.querySelector(opts.initial); } catch (e) { target = null; } }
+    if (!target) target = modal.querySelector('[data-autofocus]');
+    if (!target) target = card;
+    if (target && target.focus) { try { target.focus(); } catch (e2) {} }
   }
-  function closeModal() { $('modal').classList.add('hidden'); $('modalBody').innerHTML = ''; $('modalFoot').innerHTML = ''; }
-  $('modalX').addEventListener('click', closeModal);
-  $('modal').addEventListener('mousedown', function (e) { if (e.target === $('modal')) closeModal(); });
+
+  function closeModal() {
+    var modal = $('modal');
+    if (!modal || modal.classList.contains('hidden')) return;
+    modal.classList.add('hidden');
+    $('modalBody').innerHTML = '';
+    $('modalFoot').innerHTML = '';
+    modalActions = {};
+    modalDismiss = null;
+    document.body.classList.remove('modal-open');
+    var lf = lastFocus;
+    lastFocus = null;
+    if (lf && lf.focus && document.body.contains(lf)) { try { lf.focus(); } catch (e) {} }
+    setTimeout(maybeShowQueuedUpdate, 40);
+  }
+
+  function dismissModal() {
+    if (S.busy) return;
+    if (modalDismiss) { var fn = modalDismiss; fn(); return; }
+    closeModal();
+  }
+
+  function maybeShowQueuedUpdate() {
+    if (!queuedUpdate) return;
+    var modal = $('modal');
+    if (!modal || !modal.classList.contains('hidden') || S.busy) return;
+    var q = queuedUpdate;
+    queuedUpdate = null;
+    showUpdatePrompt(q.label, q.url);
+  }
+
+  $('modalX').addEventListener('click', dismissModal);
+  $('modal').addEventListener('mousedown', function (e) { if (e.target === $('modal')) dismissModal(); });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && !$('modal').classList.contains('hidden')) { e.preventDefault(); closeModal(); }
+    var modal = $('modal');
+    if (!modal || modal.classList.contains('hidden')) return;
+    if (e.key === 'Escape') { e.preventDefault(); dismissModal(); return; }
+    if (e.key === 'Tab') {
+      var card = modal.querySelector('.modal-card');
+      var f = focusableIn(card);
+      if (!f.length) { e.preventDefault(); card.focus(); return; }
+      var first = f[0], last = f[f.length - 1];
+      var active = document.activeElement;
+      if (e.shiftKey) {
+        if (active === first || active === card || !card.contains(active)) { e.preventDefault(); last.focus(); }
+      } else {
+        if (active === last || active === card || !card.contains(active)) { e.preventDefault(); first.focus(); }
+      }
+    }
   });
 
   /* ---------------- File browser ---------------- */
   function openBrowser(opts) {
-    var cur = { path: opts.start || S.home || '/', entries: [], parent: '', sel: null };
+    var cur = { path: opts.start || S.home || '/', entries: [], parent: '', sel: null, error: '' };
     function load(path) {
+      var listEl = $('brList');
+      if (listEl) listEl.innerHTML = '<div class="browser-loading"><span class="mini-spin" aria-hidden="true"></span><span>' + esc(t('loading')) + '</span></div>';
       return api('/api/fs?path=' + encodeURIComponent(path)).then(function (j) {
-        cur.path = j.listing.path; cur.parent = j.listing.parent; cur.entries = j.listing.entries; cur.sel = null;
+        cur.path = j.listing.path; cur.parent = j.listing.parent; cur.entries = j.listing.entries || []; cur.sel = null; cur.error = '';
         draw();
-      }).catch(function (e) { toast(e.message, 'err'); });
+      }).catch(function (e) {
+        cur.error = e && e.message ? e.message : String(e);
+        toast(cur.error, 'err');
+        draw();
+      });
+    }
+    function pickItem(it) {
+      var en = cur.entries[parseInt(it.getAttribute('data-i'), 10)];
+      if (!en) return;
+      if (en.dir) { load(en.path); return; }
+      if (opts.mode === 'file') { cur.sel = en.path; draw(); }
+      else if (opts.mode === 'save') { var nm = $('brName'); if (nm) nm.value = en.name; }
     }
     function draw() {
       var list = '';
-      if (cur.parent) list += '<div class="browser-item" data-nav="' + esc(cur.parent) + '">' + iconHTML('folder') + '<span class="nm">.. ' + esc(t('upFolder')) + '</span></div>';
+      if (cur.parent) list += '<div class="browser-item" role="option" aria-selected="false" tabindex="0" data-nav="' + esc(cur.parent) + '">' + iconHTML('folder') + '<span class="nm">.. ' + esc(t('upFolder')) + '</span></div>';
       cur.entries.forEach(function (e, i) {
-        var cls = (cur.sel === e.path) ? ' sel' : '';
-        list += '<div class="browser-item' + cls + '" data-i="' + i + '" data-dir="' + (e.dir ? '1' : '0') + '">' + iconHTML(e.kind || (e.dir ? 'folder' : 'file')) +
+        var sel = (cur.sel === e.path);
+        list += '<div class="browser-item' + (sel ? ' sel' : '') + '" role="option" aria-selected="' + (sel ? 'true' : 'false') + '" tabindex="0" data-i="' + i + '" data-dir="' + (e.dir ? '1' : '0') + '">' + iconHTML(e.kind || (e.dir ? 'folder' : 'file')) +
           '<span class="nm">' + esc(e.name) + '</span><span class="sz">' + (e.dir ? '' : esc(fmtBytes(e.size, e.size_known))) + '</span></div>';
       });
-      if (!cur.entries.length) list = '<div class="empty" style="padding:30px">' + esc(t('emptyFolder')) + '</div>';
-      var body = '<div class="browser-path"><input id="brPath" class="inp" value="' + esc(cur.path) + '" spellcheck="false" autocomplete="off"><button id="brGo" class="btn ghost">' + esc(t('go')) + '</button></div>' +
-        '<div class="browser-list" id="brList">' + list + '</div>';
+      if (cur.error) list = '<div class="browser-empty browser-error" role="alert">' + esc(t('errOpen')) + ': ' + esc(cur.error) + '</div>';
+      else if (!cur.entries.length) list = '<div class="browser-empty">' + esc(t('emptyFolder')) + '</div>';
+      var body = '<div class="browser-path"><input id="brPath" class="inp" value="' + esc(cur.path) + '" spellcheck="false" autocomplete="off" aria-label="' + esc(t('pathLabel')) + '"><button id="brGo" class="btn ghost" type="button">' + esc(t('go')) + '</button></div>' +
+        '<div class="browser-list" id="brList" role="listbox" aria-label="' + esc(opts.title || '') + '">' + list + '</div>';
       if (opts.mode === 'save') {
-        body += '<div class="rowline"><label style="font-weight:600;font-size:13px;color:var(--muted)">' + esc(t('fileName')) + '</label><input id="brName" class="inp" spellcheck="false" autocomplete="off" value="' + esc(opts.name || '') + '"></div>';
+        body += '<div class="rowline"><label class="row-label" for="brName">' + esc(t('fileName')) + '</label><input id="brName" class="inp" spellcheck="false" autocomplete="off" value="' + esc(opts.name || '') + '"></div>';
       }
       var actions = [{ label: t('cancel'), cls: 'ghost', act: closeModal }];
       if (opts.mode === 'dir') {
-        actions.push({ label: t('chooseFolder'), cls: 'primary', act: function () { var p = cur.path; closeModal(); opts.onPick(p); } });
+        actions.push({ label: t('chooseFolder'), cls: 'primary', id: 'brChoose', act: function () { var p = cur.path; closeModal(); opts.onPick(p); } });
       } else if (opts.mode === 'file') {
         actions.push({ label: t('choose'), cls: 'primary', id: 'brChoose', act: function () { if (!cur.sel) { toast(t('errEmpty'), 'err'); return; } var p = cur.sel; closeModal(); opts.onPick(p); } });
       } else {
-        actions.push({ label: t('save'), cls: 'primary', act: function () {
-          var nm = ($('brName').value || '').trim(); if (!nm) { toast(t('errEmpty'), 'err'); return; }
+        actions.push({ label: t('save'), cls: 'primary', id: 'brChoose', act: function () {
+          var nmEl = $('brName');
+          var nm = (nmEl && nmEl.value || '').trim(); if (!nm) { toast(t('errEmpty'), 'err'); return; }
           var p = /^\//.test(nm) ? nm : joinPath(cur.path, nm); closeModal(); opts.onPick(p);
         } });
       }
-      openModal(opts.title, body, actions, false);
-      $('brGo').addEventListener('click', function () { load($('brPath').value.trim()); });
-      $('brPath').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); load($('brPath').value.trim()); } });
+      openModal(opts.title, body, actions, false, { initial: cur.sel ? '.browser-item.sel' : '#brPath', opener: opts.opener || null });
+      $('brGo').addEventListener('click', function () { var p = $('brPath').value.trim(); if (p) load(p); });
+      $('brPath').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); var p = this.value.trim(); if (p) load(p); } });
+      $('brList').addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        var it = e.target.closest('.browser-item');
+        if (!it) return;
+        e.preventDefault();
+        var nav = it.getAttribute('data-nav');
+        if (nav) { load(nav); return; }
+        var en = cur.entries[parseInt(it.getAttribute('data-i'), 10)];
+        if (!en) return;
+        if (en.dir) { load(en.path); return; }
+        if (opts.mode === 'file') {
+          if (cur.sel === en.path) { closeModal(); opts.onPick(en.path); }
+          else { cur.sel = en.path; draw(); }
+        } else if (opts.mode === 'save') {
+          var nmEl = $('brName'); if (nmEl) nmEl.value = en.name;
+        }
+      });
       $('brList').addEventListener('click', function (e) {
         var nav = e.target.closest('[data-nav]');
         if (nav) { load(nav.getAttribute('data-nav')); return; }
         var it = e.target.closest('.browser-item[data-i]');
-        if (!it) return;
-        var en = cur.entries[parseInt(it.getAttribute('data-i'), 10)];
-        if (!en) return;
-        if (en.dir) { load(en.path); return; }
-        if (opts.mode === 'file') { cur.sel = en.path; draw(); }
-        else if (opts.mode === 'save') { $('brName').value = en.name; }
+        if (it) pickItem(it);
       });
       $('brList').addEventListener('dblclick', function (e) {
         var it = e.target.closest('.browser-item[data-i]');
         if (!it) return;
         var en = cur.entries[parseInt(it.getAttribute('data-i'), 10)];
-        if (en && en.dir) { load(en.path); return; }
-        if (en && opts.mode === 'file') { var p = en.path; closeModal(); opts.onPick(p); }
+        if (!en) return;
+        if (en.dir) { load(en.path); return; }
+        if (opts.mode === 'file') { var p = en.path; closeModal(); opts.onPick(p); }
       });
     }
-    openModal(opts.title || '', '', [{ label: t('cancel'), cls: 'ghost', act: closeModal }], false);
+    openModal(opts.title || '', '<div class="browser-loading"><span class="mini-spin" aria-hidden="true"></span><span>' + esc(t('loading')) + '</span></div>', [{ label: t('cancel'), cls: 'ghost', act: closeModal }], false, { opener: opts.opener || null });
     load(cur.path);
   }
 
   /* ---------------- Actions ---------------- */
-  function confirmPack() {
+  function confirmPack(opener) {
     var format = $('format').value, level = parseInt($('level').value, 10);
     var output = $('packOut').value.trim();
     if (!output) { toast(t('errEmpty'), 'err'); return; }
@@ -647,13 +835,13 @@
       '<div class="rep-stat"><div class="k">' + esc(t('formatW')) + '</div><div class="v">' + esc(format.toUpperCase()) + '</div></div>' +
       '<div class="rep-stat"><div class="k">' + esc(t('levelW')) + '</div><div class="v">' + esc(lvlLabel) + '</div></div>' +
       '<div class="rep-stat" style="grid-column: span 2"><div class="k">' + esc(t('outputW')) + '</div><div class="v mono">' + esc(output) + '</div></div></div>' +
-      '<div class="rowline"><label class="chk"><input type="checkbox" id="pkSkip"> <span>' + esc(t('skipScan')) + '</span></label></div>' +
+      '<label class="check-card" for="pkSkip"><input type="checkbox" id="pkSkip"> <span>' + esc(t('skipScan')) + '</span></label>' +
       '<div class="note" id="pkWarn">' + esc(t('skipWarn')) + '</div>' +
       '<div class="warn hidden" id="pkRisk">' + esc(t('skipWarn2')) + '</div>';
     openModal(t('packConfirmTitle'), body, [
       { label: t('cancel'), cls: 'ghost', act: closeModal },
       { label: t('packGo'), cls: 'primary', id: 'pkGo', act: function () { runPack($('pkSkip').checked, format, level, output); } }
-    ], false);
+    ], false, { initial: '#pkGo', opener: opener || null });
     $('pkSkip').addEventListener('change', function () {
       var on = this.checked;
       $('pkRisk').classList.toggle('hidden', !on);
@@ -712,95 +900,275 @@
       }).catch(function (e) { busy(false); toast(e.message, 'err'); });
   }
 
+  /* ---------------- Updates ---------------- */
+  function setUpdateResult(kind, title, sub, url, linkLabel) {
+    var box = $('updResult');
+    if (!box) return;
+    box.className = 'upd-result ' + kind;
+    var ico = kind === 'error' ? 'i-alert' : (kind === 'available' ? 'i-update' : 'i-check');
+    var html = '';
+    if (kind === 'loading') html += '<span class="mini-spin" aria-hidden="true"></span>';
+    else html += '<svg class="ico" aria-hidden="true"><use href="#' + ico + '"/></svg>';
+    html += '<div class="upd-result-txt"><div class="upd-result-title">' + esc(title) + '</div>';
+    if (sub) html += '<div class="upd-result-sub">' + esc(sub) + '</div>';
+    if (url) html += '<div class="upd-result-act"><a class="btn primary" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(linkLabel || t('updUpdate')) + '</a></div>';
+    html += '</div>';
+    box.innerHTML = html;
+    box.classList.remove('hidden');
+  }
+
+  function snoozeUpdate(label) {
+    api('/api/update-snooze', { version: label || '' }).catch(function () {});
+    closeModal();
+  }
+
+  function showUpdatePrompt(label, url) {
+    var body = '<div class="upd-prompt">' +
+      '<div class="upd-prompt-ico" aria-hidden="true"><svg class="ico"><use href="#i-update"/></svg></div>' +
+      '<div class="upd-prompt-txt">' +
+      '<p class="upd-lead">' + esc(t('updPrompt', { v: label || '' })) + '</p>' +
+      '<p class="note">' + esc(t('updPromptNote')) + '</p>' +
+      '</div></div>';
+    openModal(t('updTitle'), body, [
+      { label: t('updLater'), cls: 'ghost', id: 'updLater', act: function () { snoozeUpdate(label); } },
+      { label: t('updUpdate'), cls: 'primary', id: 'updGo', act: function () { closeModal(); if (url) window.open(url, '_blank', 'noopener'); } }
+    ], 'narrow', { initial: '#updGo', onDismiss: function () { snoozeUpdate(label); } });
+  }
+
   /* ---------------- Settings / quit ---------------- */
-  function showSettings() {
+  function showSettings(opener) {
     var s = S.settings || {};
-    var body = '<div style="display:flex;gap:8px;margin-bottom:12px">' +
-      '<button type="button" class="btn" id="tabGen">' + esc(t('settingsTabGeneral')) + '</button>' +
-      '<button type="button" class="btn ghost" id="tabUpd">' + esc(t('settingsTabUpdates')) + '</button></div>' +
-      '<div id="paneGen">' +
-      '<div class="rowline"><label style="width:170px;color:var(--muted)">' + esc(t('language')) + '</label><select id="stLang" class="sel" style="max-width:220px"><option value="RU">Русский</option><option value="EN">English</option></select></div>' +
-      '<div class="rowline"><label style="width:170px;color:var(--muted)">' + esc(t('cpu')) + '</label><select id="stCpu" class="sel" style="max-width:220px">' +
-      '<option value="0">' + esc(t('auto')) + '</option><option value="1">1</option><option value="2">2</option><option value="4">4</option></select></div>' +
-      '<div class="rowline"><label style="width:170px;color:var(--muted)">' + esc(t('mem')) + '</label><select id="stMem" class="sel" style="max-width:220px">' +
-      '<option value="256">256 MiB</option><option value="512">512 MiB</option><option value="1024">1024 MiB</option><option value="2048">2048 MiB</option></select></div>' +
-      '<div class="note">' + esc(t('noteRes')) + '</div></div>' +
-      '<div id="paneUpd" style="display:none"><p>' + esc(t('updCurrent')) + '<b>' + esc(S.version || '') + '</b></p>' +
-      '<p class="note">' + esc(t('updNote')) + '</p>' +
-      '<button type="button" class="btn" id="updCheckBtn">' + esc(t('updCheckBtn')) + '</button> ' +
-      '<span id="updStatus" class="note"></span></div>';
+    var body =
+      '<div class="tabs" role="tablist" aria-label="' + esc(t('settingsTitle')) + '">' +
+        '<button type="button" class="tab active" role="tab" id="tabGen" aria-controls="paneGen" aria-selected="true" tabindex="0"><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg><span>' + esc(t('settingsTabGeneral')) + '</span></button>' +
+        '<button type="button" class="tab" role="tab" id="tabUpd" aria-controls="paneUpd" aria-selected="false" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-update"/></svg><span>' + esc(t('settingsTabUpdates')) + '</span></button>' +
+      '</div>' +
+      '<div id="paneGen" class="tab-pane" role="tabpanel" aria-labelledby="tabGen">' +
+        '<div class="form-row">' +
+          '<label class="form-label" for="stLang">' + esc(t('language')) + '</label>' +
+          '<div class="form-control"><select id="stLang" class="sel"><option value="RU">Русский</option><option value="EN">English</option></select></div>' +
+        '</div>' +
+        '<div class="form-row">' +
+          '<label class="form-label" for="stCpu">' + esc(t('cpu')) + '</label>' +
+          '<div class="form-control"><select id="stCpu" class="sel">' +
+            '<option value="0">' + esc(t('auto')) + '</option><option value="1">1</option><option value="2">2</option><option value="4">4</option></select></div>' +
+        '</div>' +
+        '<div class="form-row">' +
+          '<label class="form-label" for="stMem">' + esc(t('mem')) + '</label>' +
+          '<div class="form-control"><select id="stMem" class="sel">' +
+            '<option value="256">256 MiB</option><option value="512">512 MiB</option><option value="1024">1024 MiB</option><option value="2048">2048 MiB</option></select></div>' +
+        '</div>' +
+        '<div class="hint-box">' + esc(t('noteRes')) + '</div>' +
+      '</div>' +
+      '<div id="paneUpd" class="tab-pane hidden" role="tabpanel" aria-labelledby="tabUpd">' +
+        '<div class="upd-card">' +
+          '<div class="upd-card-ico" aria-hidden="true"><svg class="ico"><use href="#i-update"/></svg></div>' +
+          '<div class="upd-card-txt"><div class="upd-k">' + esc(t('updCurrent')) + '</div><div class="upd-v">' + esc(S.version || '—') + '</div></div>' +
+        '</div>' +
+        '<p class="note upd-note">' + esc(t('updNote')) + '</p>' +
+        '<div class="upd-check-row">' +
+          '<button type="button" class="btn primary" id="updCheckBtn"><svg class="ico" aria-hidden="true"><use href="#i-update"/></svg><span id="updCheckLabel">' + esc(t('updCheckBtn')) + '</span></button>' +
+        '</div>' +
+        '<div id="updResult" class="upd-result hidden" role="status" aria-live="polite"></div>' +
+      '</div>';
+    var modalId = modalSerial + 1;
+    var checkSeq = 0;
     openModal(t('settingsTitle'), body, [
-      { label: t('cancel'), cls: 'ghost', act: closeModal },
-      { label: t('saveS'), cls: 'primary', act: function () {
-        api('/api/settings', { language: $('stLang').value, cpu: parseInt($('stCpu').value, 10), memory_mib: parseInt($('stMem').value, 10) }).then(function (j) {
-          S.settings = j.settings; S.lang = j.settings.language; closeModal(); toast(t('saved'), 'ok'); renderAll();
-        }).catch(function (e) { toast(e.message, 'err'); });
-      } }
-    ], false);
-    $('stLang').value = s.language || S.lang;
-    $('stCpu').value = String(s.cpu || 0);
-    $('stMem').value = String(s.memory_mib || 512);
-    function selectTab(upd) {
-      $('paneGen').style.display = upd ? 'none' : '';
-      $('paneUpd').style.display = upd ? '' : 'none';
-      $('tabGen').className = upd ? 'btn ghost' : 'btn';
-      $('tabUpd').className = upd ? 'btn' : 'btn ghost';
+      { label: t('cancel'), cls: 'ghost', id: 'stCancel', act: closeModal },
+      { label: t('saveS'), cls: 'primary', id: 'stSave', act: saveSettings }
+    ], false, { initial: '#tabGen', opener: opener || null });
+
+    $('stLang').value = s.language || S.lang || 'RU';
+    $('stCpu').value = String(settingCpu(s));
+    $('stMem').value = String(settingMem(s));
+
+    function selectTab(idx) {
+      var tabs = [$('tabGen'), $('tabUpd')], panes = [$('paneGen'), $('paneUpd')];
+      for (var i = 0; i < 2; i++) {
+        var on = i === idx;
+        tabs[i].classList.toggle('active', on);
+        tabs[i].setAttribute('aria-selected', on ? 'true' : 'false');
+        tabs[i].tabIndex = on ? 0 : -1;
+        panes[i].classList.toggle('hidden', !on);
+      }
     }
-    $('tabGen').onclick = function () { selectTab(false); };
-    $('tabUpd').onclick = function () { selectTab(true); };
+    function saveSettings() {
+      var btn = $('stSave');
+      if (btn && btn.disabled) return;
+      var langEl = $('stLang'), cpuEl = $('stCpu'), memEl = $('stMem');
+      if (!langEl || !cpuEl || !memEl) return;
+      var payload = { language: langEl.value, cpu: parseInt(cpuEl.value, 10), memory_mib: parseInt(memEl.value, 10) };
+      if (btn) btn.disabled = true;
+      api('/api/settings', payload).then(function (j) {
+        S.settings = j.settings || payload;
+        S.lang = (j.settings && j.settings.language) || payload.language;
+        closeModal();
+        toast(t('saved'), 'ok');
+        renderAll();
+      }).catch(function (e) {
+        var b = $('stSave');
+        if (b) b.disabled = false;
+        toast(e.message, 'err');
+      });
+    }
+    $('tabGen').onclick = function () { selectTab(0); };
+    $('tabUpd').onclick = function () { selectTab(1); };
+    $('modalBody').querySelector('.tabs').addEventListener('keydown', function (e) {
+      var activeTab = document.activeElement;
+      var idx = activeTab === $('tabUpd') ? 1 : (activeTab === $('tabGen') ? 0 : -1);
+      if (idx < 0) return;
+      var next = -1;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (idx + 1) % 2;
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (idx + 1) % 2;
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = 1;
+      if (next >= 0) {
+        e.preventDefault();
+        selectTab(next);
+        (next === 0 ? $('tabGen') : $('tabUpd')).focus();
+      }
+    });
     $('updCheckBtn').onclick = function () {
-      $('updStatus').textContent = t('updChecking');
+      var btn = this;
+      if (btn.disabled) return;
+      if (modalId !== modalSerial) return;
+      var seq = ++checkSeq;
+      btn.disabled = true;
+      btn.classList.add('is-loading');
+      var lbl = $('updCheckLabel');
+      if (lbl) lbl.textContent = t('updChecking');
+      setUpdateResult('loading', t('updChecking'), t('updCheckSub'));
+      function finish() {
+        if (seq !== checkSeq || modalId !== modalSerial) return;
+        var b = $('updCheckBtn');
+        if (!b) return;
+        b.disabled = false;
+        b.classList.remove('is-loading');
+        var l = $('updCheckLabel');
+        if (l) l.textContent = t('updCheckBtn');
+      }
       api('/api/update-check', {}).then(function (j) {
-        if (j.error) { $('updStatus').textContent = t('updFailed') + j.error; return; }
-        if (!j.available) { $('updStatus').textContent = t('updLatest') + (j.current || S.version || ''); return; }
-        $('updStatus').textContent = t('updAvailable') + (j.label || '');
-        if (j.url) { var a = document.createElement('a'); a.href = j.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = t('updUpdate'); a.style.marginLeft = '10px'; $('updStatus').appendChild(a); }
-      }).catch(function (e) { $('updStatus').textContent = t('updFailed') + e.message; });
+        if (seq !== checkSeq || modalId !== modalSerial) return;
+        finish();
+        j = j || {};
+        if (j.error) { setUpdateResult('error', t('updFailed') + j.error); return; }
+        if (!j.available) { setUpdateResult('ok', t('updLatest') + (j.current || S.version || '')); return; }
+        setUpdateResult('available', t('updAvailable') + (j.label || j.tag || ''), t('updPromptNote'), j.url || '', t('updUpdate'));
+      }).catch(function (e) {
+        if (seq !== checkSeq || modalId !== modalSerial) return;
+        finish();
+        setUpdateResult('error', t('updFailed') + (e && e.message ? e.message : String(e)));
+      });
     };
   }
-  function showUpdatePrompt(label, url) {
-    openModal(t('updTitle'), '<p>' + esc(t('updPrompt').replace('{v}', label || '')) + '</p>', [
-      { label: t('updLater'), cls: 'ghost', act: function () { api('/api/update-snooze', { version: label || '' }).catch(function () {}); closeModal(); } },
-      { label: t('updUpdate'), cls: 'primary', act: function () { closeModal(); if (url) window.open(url, '_blank', 'noopener'); } }
-    ], false);
-  }
-  function quitApp() {
+
+  function quitApp(opener) {
     openModal(t('quitTitle'), '<p>' + esc(t('quitText')) + '</p>', [
-      { label: t('cancel'), cls: 'ghost', act: closeModal },
-      { label: t('quitYes'), cls: 'danger', act: function () {
+      { label: t('cancel'), cls: 'ghost', id: 'quitCancel', act: closeModal },
+      { label: t('quitYes'), cls: 'danger', id: 'quitYes', act: function () {
         api('/api/quit', {}).then(function () {
           closeModal();
-          document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100vh;font:600 18px Segoe UI,system-ui,sans-serif;color:#42576d">' + esc(t('stopped')) + '</div>';
-        }).catch(function () { closeModal(); });
+          document.body.classList.remove('modal-open');
+          document.body.innerHTML = '<div class="stopped"><div class="stopped-card"><div class="stopped-ico" aria-hidden="true"><svg class="ico big" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="stopped-txt" role="status">' + esc(t('stopped')) + '</div></div></div>';
+        }).catch(function (e) { closeModal(); toast(e.message, 'err'); });
       } }
-    ], false);
+    ], false, { initial: '#quitCancel', opener: opener || null });
   }
 
   /* ---------------- Events ---------------- */
+  function selectedRowIndex(rows) {
+    for (var i = 0; i < rows.length; i++) if (S.sel.has(rows[i].key)) return i;
+    return -1;
+  }
+  function activateRow(row) {
+    if (!row) return;
+    if (row.dir) {
+      if (S.kind === 'dir') openDir(row.path);
+      else if (S.kind === 'archive') { S.prefix = row.name.replace(/\/?$/, '/'); S.sel = new Set(); renderAll(); }
+      return;
+    }
+    if (S.kind === 'archive') doPreview(row.name);
+  }
+  function sortFromTh(th) {
+    var col = th.getAttribute('data-sort');
+    if (S.sort.col === col) S.sort.desc = !S.sort.desc; else { S.sort.col = col; S.sort.desc = false; }
+    renderTable();
+    renderActions();
+  }
+  function focusTable() {
+    var tw = $('tableWrap');
+    if (tw && document.activeElement !== tw) { try { tw.focus({ preventScroll: true }); } catch (e) { try { tw.focus(); } catch (e2) {} } }
+  }
+
   $('btnOpen').addEventListener('click', function () {
     var start = S.path ? (S.kind === 'dir' ? S.path : dirname(S.path)) : '';
-    openBrowser({ mode: 'file', title: t('browserOpen'), start: start, onPick: function (p) { openPath(p); } });
+    openBrowser({ mode: 'file', title: t('browserOpen'), start: start, opener: this, onPick: function (p) { openPath(p); } });
   });
   $('btnGo').addEventListener('click', function () { openPath($('pathInput').value); });
   $('pathInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); openPath(this.value); } });
   $('btnUp').addEventListener('click', goUp);
-  $('btnReport').addEventListener('click', function () { showReport(); });
-  $('btnSettings').addEventListener('click', showSettings);
-  $('btnQuit').addEventListener('click', quitApp);
+  $('btnReport').addEventListener('click', function () { showReport(undefined, this); });
+  $('btnSettings').addEventListener('click', function () { showSettings(this); });
+  $('btnQuit').addEventListener('click', function () { quitApp(this); });
+  $('listAlertX').addEventListener('click', clearListAlert);
   $('lang').addEventListener('change', function () {
-    var lang = this.value;
-    api('/api/settings', { language: lang, cpu: S.settings.cpu || 0, memory_mib: S.settings.memory_mib || 512 }).then(function (j) {
-      S.settings = j.settings; S.lang = lang; renderAll();
-    }).catch(function (e) { toast(e.message, 'err'); });
+    var sel = this, lang = sel.value, prev = S.lang;
+    api('/api/settings', { language: lang, cpu: settingCpu(S.settings), memory_mib: settingMem(S.settings) }).then(function (j) {
+      S.settings = j.settings || S.settings;
+      S.lang = (j.settings && j.settings.language) || lang;
+      renderAll();
+    }).catch(function (e) { sel.value = prev; toast(e.message, 'err'); });
   });
   document.querySelectorAll('.tbl thead th').forEach(function (th) {
-    th.addEventListener('click', function () {
-      var col = th.getAttribute('data-sort');
-      if (S.sort.col === col) S.sort.desc = !S.sort.desc; else { S.sort.col = col; S.sort.desc = false; }
-      renderTable();
-      // refresh selection count/meta after sort
-      renderActions();
+    th.addEventListener('click', function () { sortFromTh(th); });
+    th.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sortFromTh(th); }
     });
+  });
+  $('tableWrap').addEventListener('keydown', function (e) {
+    if (S.busy) return;
+    var modal = $('modal');
+    if (modal && !modal.classList.contains('hidden')) return;
+    if (e.target && e.target.closest && e.target.closest('thead')) return;
+    var rows = currentRows();
+    if (!rows.length) return;
+    var idx = selectedRowIndex(rows);
+    var key = e.key;
+    if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Home' || key === 'End') {
+      e.preventDefault();
+      var next = idx;
+      if (key === 'ArrowDown') next = idx < 0 ? 0 : Math.min(rows.length - 1, idx + 1);
+      else if (key === 'ArrowUp') next = idx < 0 ? 0 : Math.max(0, idx - 1);
+      else if (key === 'Home') next = 0;
+      else next = rows.length - 1;
+      S.sel = new Set([rows[next].key]);
+      renderTable();
+      renderActions();
+      var tr = $('rows').children[next];
+      if (tr && tr.scrollIntoView) { try { tr.scrollIntoView({ block: 'nearest' }); } catch (e2) {} }
+      return;
+    }
+    if (key === 'Enter') {
+      if (idx >= 0) { e.preventDefault(); activateRow(rows[idx]); }
+      return;
+    }
+    if (key === 'Backspace') {
+      if (S.kind !== '') { e.preventDefault(); goUp(); }
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && (key === 'a' || key === 'A' || key === 'ф' || key === 'Ф')) {
+      e.preventDefault();
+      S.sel = new Set(rows.map(function (r) { return r.key; }));
+      renderTable();
+      renderActions();
+      return;
+    }
+    if (key === 'Escape' && S.sel.size) {
+      e.preventDefault();
+      S.sel = new Set();
+      renderTable();
+      renderActions();
+    }
   });
   $('crumbs').addEventListener('click', function (e) {
     var b = e.target.closest('[data-dir]');
@@ -814,6 +1182,7 @@
     var key = tr.getAttribute('data-key');
     if (e.ctrlKey || e.metaKey) { if (S.sel.has(key)) S.sel.delete(key); else S.sel.add(key); }
     else { S.sel = new Set([key]); }
+    focusTable();
     renderTable(); renderActions();
   });
   $('rows').addEventListener('dblclick', function (e) {
@@ -823,13 +1192,7 @@
     var rows = currentRows();
     var row = null;
     for (var i = 0; i < rows.length; i++) if (rows[i].key === key) { row = rows[i]; break; }
-    if (!row) return;
-    if (row.dir) {
-      if (S.kind === 'dir') openDir(row.path);
-      else if (S.kind === 'archive') { S.prefix = row.name.replace(/\/?$/, '/'); S.sel = new Set(); renderAll(); }
-      return;
-    }
-    if (S.kind === 'archive') doPreview(row.name);
+    activateRow(row);
   });
   $('format').addEventListener('change', function () {
     if (!S.outTouched) $('packOut').value = defaultOutput();
@@ -838,13 +1201,13 @@
   $('packOutBrowse').addEventListener('click', function () {
     var cur = $('packOut').value.trim();
     var dir = cur ? dirname(cur) : (S.kind === 'dir' ? dirname(S.path) : dirname(S.path));
-    openBrowser({ mode: 'save', title: t('browserSave') + ' — ' + basename(cur || defaultOutput()), start: dir, name: basename(cur || defaultOutput()), onPick: function (p) { $('packOut').value = p; S.outTouched = true; } });
+    openBrowser({ mode: 'save', title: t('browserSave') + ' — ' + basename(cur || defaultOutput()), start: dir, name: basename(cur || defaultOutput()), opener: this, onPick: function (p) { $('packOut').value = p; S.outTouched = true; } });
   });
-  $('btnPack').addEventListener('click', confirmPack);
+  $('btnPack').addEventListener('click', function () { confirmPack(this); });
   $('unpackDest').addEventListener('input', function () { S.unpackInit = true; });
   $('unpackBrowse').addEventListener('click', function () {
     var cur = $('unpackDest').value.trim();
-    openBrowser({ mode: 'dir', title: t('browserUnpack'), start: cur ? dirname(cur) : dirname(S.path), onPick: function (parent) {
+    openBrowser({ mode: 'dir', title: t('browserUnpack'), start: cur ? dirname(cur) : dirname(S.path), opener: this, onPick: function (parent) {
       var want = basename(cur || suggestUnpackName());
       $('unpackDest').value = joinPath(parent, want); S.unpackInit = true;
     } });
@@ -861,8 +1224,13 @@
     S.version = j.version || ''; S.lang = j.language || 'RU'; S.settings = j.settings || {}; S.home = j.home || '/';
     renderAll();
     if (START_PATH) { var sp = START_PATH; START_PATH = ''; openPath(sp); }
-    api('/api/update-check?startup=1', {}).then(function (j) { if (j && j.prompt && j.available) showUpdatePrompt(j.label, j.url); }).catch(function () {});
+    api('/api/update-check?startup=1', {}).then(function (u) {
+      if (!u || !u.prompt || !u.available) return;
+      var modal = $('modal');
+      if (modal && modal.classList.contains('hidden') && !S.busy) showUpdatePrompt(u.label, u.url);
+      else queuedUpdate = { label: u.label, url: u.url };
+    }).catch(function () {});
   }).catch(function (e) {
-    document.body.innerHTML = '<div style="padding:40px;font:16px Segoe UI,system-ui,sans-serif;color:#9d2a22">Fawusk: ' + esc(e.message) + '</div>';
+    document.body.innerHTML = '<div class="fatal" role="alert"><div class="fatal-card"><div class="fatal-ico" aria-hidden="true"><svg class="ico big" viewBox="0 0 24 24"><path d="M12 3.5l9.5 16.5h-19z" fill="currentColor"/><path d="M12 9.5v5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.2" fill="#fff"/></svg></div><div class="fatal-title">' + esc(t('fatalTitle')) + '</div><div class="fatal-msg">' + esc(e && e.message ? e.message : String(e)) + '</div></div></div>';
   });
 })();

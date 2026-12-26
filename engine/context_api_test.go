@@ -91,11 +91,15 @@ func TestContextCancellationDuringRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	_ = x
 	cctx, cancel = context.WithCancel(context.Background())
-	cr = &cancelReadAt{ra: bytes.NewReader(arc), cancel: cancel, armed: true}
-	x2 := *x
-	x2.ra = cr
-	if _, err := x2.ReadBlockContext(cctx, 0); !errors.Is(err, context.Canceled) {
+	cr = &cancelReadAt{ra: bytes.NewReader(arc), cancel: cancel}
+	crx, err := OpenIndexed(cr, int64(len(arc)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cr.armed = true
+	if _, err := crx.ReadBlockContext(cctx, 0); !errors.Is(err, context.Canceled) {
 		t.Fatalf("ReadBlockContext mid-read cancellation = %v", err)
 	}
 }

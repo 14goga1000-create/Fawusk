@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"engine"
+	faweng "engine/internal/faweng"
 )
 
 func TestRoundTripDeterminism(t *testing.T) {
 	root := testTree(t)
-	opts := Options{Engine: engine.Options{BlockSize: 64 << 10, Workers: 2, Level: engine.LevelFast}}
+	opts := Options{Engine: faweng.Options{BlockSize: 64 << 10, Workers: 2, Level: faweng.LevelFast}}
 	b1 := packTestArchive(t, []string{root}, opts)
 	b2 := packTestArchive(t, []string{root}, opts)
 	if !bytes.Equal(b1, b2) {

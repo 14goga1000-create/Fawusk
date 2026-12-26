@@ -1,16 +1,16 @@
 package av
 
 import (
-	"context"
-	"io"
-	"os"
-	"time"
+	"engine/internal/contextx"
+	"engine/internal/iox"
+	"engine/internal/sys"
+	"engine/internal/timex"
 
-	"engine"
 	"engine/archive"
+	faweng "engine/internal/faweng"
 )
 
-func aggregateReports(start time.Time, container, archivePath string, reps []Report) Report {
+func aggregateReports(start timex.Time, container, archivePath string, reps []Report) Report {
 	if len(reps) == 0 {
 		return Report{
 			Engine: EngineName, Version: PackageVersion, ReportVersion: ReportVersion,
@@ -18,10 +18,10 @@ func aggregateReports(start time.Time, container, archivePath string, reps []Rep
 			Verdict: "NO POSITIVE MALWARE INDICATORS", State: "clear",
 			ArchiveSize: 0, ContainerFormat: container, ScanScope: "all_entries",
 			IntegrityOK: true, Complete: true, ScanComplete: true,
-			CheckedAt: start.UTC().Format(time.RFC3339),
+			CheckedAt: start.UTC().Format(timex.RFC3339),
 			Findings:  []Finding{}, Files: []File{},
 			Coverage: Coverage{Status: "full", FilesTotal: 0, FilesFull: 0},
-			Stats:    &avResultStats{DurationMS: time.Since(start).Milliseconds()},
+			Stats:    &avResultStats{DurationMS: timex.Since(start).Milliseconds()},
 		}
 	}
 	var malware, test, review, sigHits, heurHits, stages int
@@ -60,19 +60,19 @@ func aggregateReports(start time.Time, container, archivePath string, reps []Rep
 		EngineVersion: EngineVersion, RulesetVersion: RulesetVersion,
 		Verdict: verdict, State: state, ArchiveSize: 0, ContainerFormat: container,
 		ScanScope: "all_entries", IntegrityOK: true, Complete: true, ScanComplete: true,
-		CheckedAt: start.UTC().Format(time.RFC3339), Score: score,
+		CheckedAt: start.UTC().Format(timex.RFC3339), Score: score,
 		MalwareSignal: malware, TestSignal: test, ReviewSignal: review,
 		Findings: findings, Files: files, Coverage: cov,
 		Stats: &avResultStats{Files: len(files), Bytes: cov.BytesTotal, Findings: len(findings),
 			SignatureHits: sigHits, HeuristicHits: heurHits, DecodedStages: stages,
-			DurationMS: time.Since(start).Milliseconds()},
+			DurationMS: timex.Since(start).Milliseconds()},
 		Limitations: reps[0].Limitations,
 	}
 }
-func (e *Engine) ScanFAWARC(ctx context.Context, path string, opts Options) (Report, error) {
-	start := time.Now()
+func (e *Engine) ScanFAWARC(ctx contextx.Context, path string, opts Options) (Report, error) {
+	start := timex.Now()
 	if ctx == nil {
-		ctx = context.Background()
+		ctx = contextx.Background()
 	}
 	if err := ctx.Err(); err != nil {
 		return Report{}, err
@@ -87,7 +87,7 @@ func (e *Engine) ScanFAWARC(ctx context.Context, path string, opts Options) (Rep
 		if en.IsDir {
 			continue
 		}
-		pr, pw := io.Pipe()
+		pr, pw := iox.Pipe()
 		wch := make(chan error, 1)
 		go func(p string) {
 			werr := a.WriteEntryContext(ctx, pw, p)
@@ -106,21 +106,21 @@ func (e *Engine) ScanFAWARC(ctx context.Context, path string, opts Options) (Rep
 		reps = append(reps, rep)
 	}
 	rep := aggregateReports(start, "FAWARC01", path, reps)
-	if st, err := os.Stat(path); err == nil {
+	if st, err := sys.Stat(path); err == nil {
 		rep.ArchiveSize = st.Size()
 	}
 	return rep, nil
 }
 
-func (e *Engine) ScanFAWENG(ctx context.Context, path string, opts Options) (Report, error) {
-	start := time.Now()
+func (e *Engine) ScanFAWENG(ctx contextx.Context, path string, opts Options) (Report, error) {
+	start := timex.Now()
 	if ctx == nil {
-		ctx = context.Background()
+		ctx = contextx.Background()
 	}
 	if err := ctx.Err(); err != nil {
 		return Report{}, err
 	}
-	f, err := os.Open(path)
+	f, err := sys.Open(path)
 	if err != nil {
 		return Report{}, err
 	}
@@ -129,11 +129,11 @@ func (e *Engine) ScanFAWENG(ctx context.Context, path string, opts Options) (Rep
 	if err != nil {
 		return Report{}, err
 	}
-	idx, err := engine.OpenIndexedContext(ctx, f, st.Size())
+	idx, err := faweng.OpenIndexedContext(ctx, f, st.Size())
 	if err != nil {
 		return Report{}, err
 	}
-	pr, pw := io.Pipe()
+	pr, pw := iox.Pipe()
 	wch := make(chan error, 1)
 	go func() {
 		_, werr := idx.ReadAllContext(ctx, pw)
@@ -154,17 +154,17 @@ func (e *Engine) ScanFAWENG(ctx context.Context, path string, opts Options) (Rep
 	if len(rep.Files) > 0 {
 		rep.ArchiveSHA256 = rep.Files[0].SHA256
 	}
-	rep.CheckedAt = start.UTC().Format(time.RFC3339)
+	rep.CheckedAt = start.UTC().Format(timex.RFC3339)
 	if rep.Stats != nil {
-		rep.Stats.DurationMS = time.Since(start).Milliseconds()
+		rep.Stats.DurationMS = timex.Since(start).Milliseconds()
 	}
 	return rep, nil
 }
 
-func ScanFAWARC(ctx context.Context, path string, opts Options) (Report, error) {
+func ScanFAWARC(ctx contextx.Context, path string, opts Options) (Report, error) {
 	return NewEngine(opts).ScanFAWARC(ctx, path, opts)
 }
 
-func ScanFAWENG(ctx context.Context, path string, opts Options) (Report, error) {
+func ScanFAWENG(ctx contextx.Context, path string, opts Options) (Report, error) {
 	return NewEngine(opts).ScanFAWENG(ctx, path, opts)
 }

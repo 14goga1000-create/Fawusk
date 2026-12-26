@@ -1,6 +1,6 @@
 package av
 
-import "bytes"
+import "engine/internal/bytex"
 
 type sigStreamState struct {
 	hits    []bool
@@ -50,13 +50,13 @@ func (st *sigStreamState) feed(db *SignatureDB, chunk []byte) {
 		e := &db.entries[i]
 		switch e.sig.Type {
 		case "contains":
-			if bytes.Contains(window, e.pat) {
+			if bytex.Contains(window, e.pat) {
 				st.hits[i] = true
 			} else {
 				allHit = false
 			}
 		case "regex":
-			if e.re != nil && e.re.Match(window) {
+			if e.re != nil && e.re.match(window) {
 				st.hits[i] = true
 			} else {
 				allHit = false

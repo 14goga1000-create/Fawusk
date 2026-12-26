@@ -5,15 +5,15 @@ import (
 	"errors"
 	"testing"
 
-	"engine"
+	faweng "engine/internal/faweng"
 )
 
 func TestPackInvalidEngineOptionsWriteNothing(t *testing.T) {
 	root := testTree(t)
-	cases := []engine.Options{
+	cases := []faweng.Options{
 		{BlockSize: -1},
-		{BlockSize: engine.MaxBlockSize + 1},
-		{Level: engine.LevelBest + 1},
+		{BlockSize: faweng.MaxBlockSize + 1},
+		{Level: faweng.LevelBest + 1},
 		{Workers: -1},
 	}
 	for _, eo := range cases {

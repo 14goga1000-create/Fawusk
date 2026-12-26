@@ -27,9 +27,13 @@ type avACNode struct {
 }
 
 type avAC struct {
-	root  [256]int32
-	nodes []avACNode
-	outs  []avACOut
+	root      [256]int32
+	nodes     []avACNode
+	outs      []avACOut
+	dense     []int32
+	denseFold []int32
+	outMask   []uint64
+	fullMask  uint64
 }
 
 func avBuildAC(patterns [][]byte, ids []int32) *avAC {
@@ -77,7 +81,68 @@ func avBuildAC(patterns [][]byte, ids []int32) *avAC {
 		return nil
 	}
 	m.buildFail()
+	m.buildDense()
 	return m
+}
+
+func (m *avAC) buildDense() {
+	n := len(m.nodes)
+	if n == 0 || n > 1024 {
+		return
+	}
+	mask := make([]uint64, n)
+	for v := 0; v < n; v++ {
+		for idx := m.nodes[v].outHead; idx >= 0; idx = m.outs[idx].next {
+			id := m.outs[idx].id
+			if id >= 0 && id < 64 {
+				bit := uint64(1) << uint(id)
+				mask[v] |= bit
+				m.fullMask |= bit
+			}
+		}
+	}
+	trans := make([]int32, n*256)
+	for c := 0; c < 256; c++ {
+		trans[c] = m.root[c]
+	}
+	queue := make([]int32, 0, n)
+	for c := 0; c < 256; c++ {
+		if ch := m.root[c]; ch != 0 {
+			queue = append(queue, ch)
+		}
+	}
+	for qi := 0; qi < len(queue); qi++ {
+		v := queue[qi]
+		f := m.nodes[v].fail
+		mask[v] |= mask[f]
+		row := int(v) << 8
+		frow := int(f) << 8
+		if f == 0 {
+			for c := 0; c < 256; c++ {
+				trans[row+c] = m.root[c]
+			}
+		} else {
+			copy(trans[row:row+256], trans[frow:frow+256])
+		}
+		for _, e := range m.nodes[v].edges {
+			trans[row+int(e.ch)] = e.nxt
+			queue = append(queue, e.nxt)
+		}
+	}
+	fold := make([]int32, n*256)
+	for v := 0; v < n; v++ {
+		row := v << 8
+		for c := 0; c < 256; c++ {
+			cc := byte(c)
+			if cc >= 'A' && cc <= 'Z' {
+				cc += 'a' - 'A'
+			}
+			fold[row+c] = trans[row+int(cc)]
+		}
+	}
+	m.dense = trans
+	m.denseFold = fold
+	m.outMask = mask
 }
 
 func avBuildStringAC(terms []string) *avAC {
@@ -247,6 +312,24 @@ func (m *avAC) feedFlags(state *int32, data []byte, flags []bool) {
 func (m *avAC) scanLineMask(data []byte, fold bool) uint64 {
 	if m == nil || len(data) == 0 {
 		return 0
+	}
+	if m.dense != nil {
+		table := m.dense
+		if fold {
+			table = m.denseFold
+		}
+		st := int32(0)
+		var mask uint64
+		om := m.outMask
+		full := m.fullMask
+		for i := 0; i < len(data); i++ {
+			st = table[int(st)<<8|int(data[i])]
+			mask |= om[st]
+			if mask == full {
+				break
+			}
+		}
+		return mask
 	}
 	st := int32(0)
 	var mask uint64

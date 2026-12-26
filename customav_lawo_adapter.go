@@ -8,14 +8,16 @@ import (
 	"engine/av"
 )
 
-// Thin CustomAV -> lawo/av adapter: it keeps the existing Fawusk engine and
-// report schema intact while making lawo and lawo/av part of the CustomAV path.
+// Thin CustomAV -> engine facade adapter: Fawusk talks to the unified
+// engine.Engine while keeping the existing report schema intact.
+var customAVLawoEngine = engine.Default()
+
 func customAVLawoVersion() string {
 	return engine.Version + "/" + av.PackageVersion
 }
 
 func customAVLawoProbe(ctx context.Context, name string, data []byte) (int, string, error) {
-	r, err := av.Scan(ctx, av.Input{Name: name, Data: data}, av.Options{})
+	r, err := customAVLawoEngine.Scan(ctx, av.Input{Name: name, Data: data})
 	if err != nil {
 		return 0, "", err
 	}
@@ -23,7 +25,7 @@ func customAVLawoProbe(ctx context.Context, name string, data []byte) (int, stri
 }
 
 func customAVLawoScanFAWARC(ctx context.Context, path string) (av.Report, error) {
-	return av.ScanFAWARC(ctx, path, av.Options{})
+	return customAVLawoEngine.ScanFAWARC(ctx, path)
 }
 
 func customAVLawoArchiveFormat() string { return lawoarch.FormatName }

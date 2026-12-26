@@ -5,12 +5,12 @@ import (
 	"errors"
 	"testing"
 
-	"engine"
+	faweng "engine/internal/faweng"
 )
 
 func TestPackLimits(t *testing.T) {
 	root := testTree(t)
-	base := Options{Engine: engine.Options{BlockSize: 64 << 10, Workers: 1, Level: engine.LevelFast}}
+	base := Options{Engine: faweng.Options{BlockSize: 64 << 10, Workers: 1, Level: faweng.LevelFast}}
 	cases := []struct {
 		name string
 		mod  func(*Options)

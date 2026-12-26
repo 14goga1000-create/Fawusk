@@ -1,9 +1,9 @@
 package archive
 
 import (
-	"encoding/binary"
-	"io/fs"
-	"time"
+	"engine/archive/internal/compat"
+	"engine/internal/sys"
+	"engine/internal/timex"
 )
 
 type indexCursor struct {
@@ -24,7 +24,7 @@ func (c *indexCursor) take(n int) ([]byte, bool) {
 func parseIndex(data []byte, expectedCount uint32, totalData uint64, maxPathLen int) ([]Entry, error) {
 	c := &indexCursor{b: data}
 	cntb, ok := c.take(4)
-	if !ok || binary.LittleEndian.Uint32(cntb) != expectedCount || expectedCount > HardMaxEntries {
+	if !ok || compat.Uint32LE(cntb) != expectedCount || expectedCount > HardMaxEntries {
 		return nil, ErrCorrupt
 	}
 	if maxPathLen <= 0 || maxPathLen > MaxPathLen {
@@ -43,7 +43,7 @@ func parseIndex(data []byte, expectedCount uint32, totalData uint64, maxPathLen 
 		if flags&^1 != 0 {
 			return nil, ErrCorrupt
 		}
-		pathLen := int(binary.LittleEndian.Uint16(hdr[1:3]))
+		pathLen := int(compat.Uint16LE(hdr[1:3]))
 		if pathLen == 0 || pathLen > maxPathLen {
 			return nil, ErrCorrupt
 		}
@@ -68,10 +68,10 @@ func parseIndex(data []byte, expectedCount uint32, totalData uint64, maxPathLen 
 			return nil, ErrCorrupt
 		}
 		e := Entry{Path: p, IsDir: flags == 1}
-		e.Size = binary.LittleEndian.Uint64(body[0:8])
-		e.DataOffset = binary.LittleEndian.Uint64(body[8:16])
-		e.ModTime = time.Unix(0, int64(binary.LittleEndian.Uint64(body[16:24]))).UTC()
-		e.Mode = fileModeFromWire(binary.LittleEndian.Uint32(body[24:28]))
+		e.Size = compat.Uint64LE(body[0:8])
+		e.DataOffset = compat.Uint64LE(body[8:16])
+		e.ModTime = timex.Unix(0, int64(compat.Uint64LE(body[16:24]))).UTC()
+		e.Mode = fileModeFromWire(compat.Uint32LE(body[24:28]))
 		copy(e.SHA256[:], body[28:60])
 		if e.IsDir {
 			if e.Size != 0 || e.DataOffset != running || e.SHA256 != ([32]byte{}) {
@@ -92,4 +92,4 @@ func parseIndex(data []byte, expectedCount uint32, totalData uint64, maxPathLen 
 }
 
 // ensure fs import is used on all build tags.
-var _ fs.FileMode
+var _ sys.FileMode
