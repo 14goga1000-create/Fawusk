@@ -154,15 +154,17 @@ type faw4BlockResult struct {
 
 func faw4CompressBlock(mode string, raw []byte, zenc *engine.ZstdEncoder, xzbuf *bytes.Buffer) (byte, []byte, error) {
 	bestCodec := byte(faw4CodecRaw)
-	best := append([]byte(nil), raw...)
+	var best []byte
+	bestLen := len(raw)
 	if mode == "zstd" || mode == "auto" {
 		if zenc == nil {
 			return 0, nil, errors.New("Zstandard encoder unavailable")
 		}
 		enc := zenc.EncodeAll(raw, nil)
-		if len(enc) > 0 && len(enc) < len(best) {
+		if len(enc) > 0 && len(enc) < bestLen {
 			bestCodec = faw4CodecZstd
-			best = append(best[:0], enc...)
+			best = enc
+			bestLen = len(enc)
 		}
 	}
 	if mode == "lzma2" || mode == "auto" {
@@ -178,10 +180,14 @@ func faw4CompressBlock(mode string, raw []byte, zenc *engine.ZstdEncoder, xzbuf 
 		if e = zw.Close(); e != nil {
 			return 0, nil, e
 		}
-		if xzbuf.Len() > 0 && xzbuf.Len() < len(best) {
+		if xzbuf.Len() > 0 && xzbuf.Len() < bestLen {
 			bestCodec = faw4CodecXZ
-			best = append(best[:0], xzbuf.Bytes()...)
+			best = append([]byte(nil), xzbuf.Bytes()...)
+			bestLen = len(best)
 		}
+	}
+	if best == nil {
+		best = raw
 	}
 	return bestCodec, best, nil
 }
@@ -222,6 +228,9 @@ func packFAW4(ctx context.Context, inputs []string, output string, level int, pr
 	codec, e := faw4NormalizeCodec(opts.Codec)
 	if e != nil {
 		return e
+	}
+	if len(opts.Password) > faw4MaxPasswordLen {
+		return errors.New("Слишком длинный пароль архива")
 	}
 	if codec == "auto" && strings.TrimSpace(opts.Codec) == "" {
 		if level <= 4 {
@@ -340,7 +349,7 @@ func packFAW4(ctx context.Context, inputs []string, output string, level int, pr
 				res.hash = sha256.Sum256(job.raw[:job.size])
 				res.codec, res.stored, res.err = faw4CompressBlock(codec, job.raw[:job.size], zenc, &xzbuf)
 				if res.err == nil && aead != nil {
-					res.stored = aead.sealFrame(headerBytes, faw4FrameData, job.index, res.stored)
+					res.stored, res.err = aead.sealFrame(headerBytes, faw4FrameData, job.index, res.stored)
 				}
 				job.done <- res
 			}
@@ -353,7 +362,7 @@ func packFAW4(ctx context.Context, inputs []string, output string, level int, pr
 		case b := <-rawPool:
 			return b[:0]
 		default:
-			return make([]byte, 0, blockSize)
+			return make([]byte, 0, blockSize+16)
 		}
 	}
 	var pending []chan faw4BlockResult
@@ -366,7 +375,7 @@ func packFAW4(ctx context.Context, inputs []string, output string, level int, pr
 		pending = pending[1:]
 		if r.raw != nil {
 			defer func() {
-				if cap(r.raw) >= blockSize {
+				if cap(r.raw) >= blockSize+16 {
 					select {
 					case rawPool <- r.raw[:0]:
 					default:
@@ -528,7 +537,10 @@ func packFAW4(ctx context.Context, inputs []string, output string, level int, pr
 	}
 	catStored := catPayload
 	if aead != nil {
-		catStored = aead.sealFrame(headerBytes, faw4FrameCatalogue, faw4CatalogueCounter, catPayload)
+		catStored, e = aead.sealFrame(headerBytes, faw4FrameCatalogue, faw4CatalogueCounter, catPayload)
+		if e != nil {
+			return e
+		}
 	}
 	catOffset := uint64(offset)
 	if _, e := tmp.Write(catStored); e != nil {
@@ -539,7 +551,7 @@ func packFAW4(ctx context.Context, inputs []string, output string, level int, pr
 	var recoveryOffset, recoveryStored uint64
 	if opts.RecoveryPercent > 0 {
 		recoveryOffset = uint64(offset)
-		rs, e := faw4WriteRecovery(tmp, offset, opts.RecoveryPercent)
+		rs, e := faw4WriteRecovery(ctx, tmp, offset, opts.RecoveryPercent, workers)
 		if e != nil {
 			return e
 		}
@@ -549,6 +561,15 @@ func packFAW4(ctx context.Context, inputs []string, output string, level int, pr
 
 	trailer := faw4Trailer{CatalogueOffset: catOffset, CatalogueStored: uint64(len(catStored)), RecoveryOffset: recoveryOffset, RecoveryStored: recoveryStored, CatalogueCodec: catCodec}
 	trailerBytes := trailer.build(headerBytes, catStored)
+	if len(rawCat) > 0 {
+		clear(rawCat)
+	}
+	if len(catPayload) > 0 {
+		clear(catPayload)
+	}
+	if len(catStored) > 0 {
+		clear(catStored)
+	}
 	if _, e := tmp.WriteAt(trailerBytes, offset); e != nil {
 		return e
 	}

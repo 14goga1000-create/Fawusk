@@ -29,7 +29,9 @@ const (
 	faw4TrailerSize    = 128
 	faw4CatalogueLimit = 64 << 20
 	faw4KDFIterations  = 600000
+	faw4MinKDFIters    = 1000
 	faw4MaxKDFIters    = 5_000_000
+	faw4MaxPasswordLen = 1024
 	faw4MaxVolumes     = 4096
 )
 
@@ -174,33 +176,41 @@ func (h *faw4Header) build() []byte {
 }
 
 func (h *faw4Header) parse(raw []byte) error {
+	bad := errors.New("Повреждён заголовок FAW 4")
 	if len(raw) != faw4HeaderSize {
-		return errors.New("Повреждён заголовок FAW 4")
+		return bad
 	}
 	if !equalBytes(raw[:8], fawMagic[:]) || binary.LittleEndian.Uint16(raw[8:10]) != faw4Version ||
 		binary.LittleEndian.Uint16(raw[10:12]) != faw4HeaderSize ||
 		binary.LittleEndian.Uint32(raw[124:128]) != crc32.ChecksumIEEE(raw[:124]) {
-		return errors.New("Повреждён заголовок FAW 4")
+		return bad
+	}
+	for _, v := range raw[48:124] {
+		if v != 0 {
+			return bad
+		}
 	}
 	h.Flags = binary.LittleEndian.Uint16(raw[12:14])
 	if h.Flags&^(faw4FlagEncrypted|faw4FlagRecovery) != 0 || raw[15] != 0 {
-		return errors.New("Повреждён заголовок FAW 4")
+		return bad
 	}
 	h.CodecHint = raw[14]
 	if h.CodecHint > 2 {
-		return errors.New("Повреждён заголовок FAW 4")
+		return bad
 	}
 	h.BlockSize = binary.LittleEndian.Uint32(raw[16:20])
 	if h.BlockSize != faw4BlockFast && h.BlockSize != faw4BlockBalanced && h.BlockSize != faw4BlockMax {
-		return errors.New("Повреждён заголовок FAW 4")
+		return bad
 	}
 	h.KDFIterations = binary.LittleEndian.Uint32(raw[20:24])
 	copy(h.Salt[:], raw[24:40])
 	copy(h.BaseNonce[:], raw[40:48])
 	if h.Flags&faw4FlagEncrypted != 0 {
-		if h.KDFIterations < 1000 || h.KDFIterations > faw4MaxKDFIters {
-			return errors.New("Повреждён заголовок FAW 4")
+		if h.KDFIterations < faw4MinKDFIters || h.KDFIterations > faw4MaxKDFIters || h.Salt == ([16]byte{}) {
+			return bad
 		}
+	} else if h.KDFIterations != 0 || h.Salt != ([16]byte{}) || h.BaseNonce != ([8]byte{}) {
+		return bad
 	}
 	copy(h.raw[:], raw)
 	return nil
@@ -266,6 +276,13 @@ func (t *faw4Trailer) parse(raw []byte) error {
 		return errors.New("Повреждён конец архива FAW 4")
 	}
 	if t.CatalogueOffset < faw4HeaderSize || t.CatalogueStored == 0 || t.CatalogueStored > faw4CatalogueLimit+16 {
+		return errors.New("Повреждён конец архива FAW 4")
+	}
+	if (t.RecoveryStored == 0) != (t.RecoveryOffset == 0) {
+		return errors.New("Повреждён конец архива FAW 4")
+	}
+	limit := uint64(maxTotal) + (1 << 30)
+	if t.CatalogueOffset > limit || t.RecoveryOffset > limit || t.RecoveryStored > limit {
 		return errors.New("Повреждён конец архива FAW 4")
 	}
 	copy(t.raw[:], raw)
@@ -488,7 +505,11 @@ func decodeFAW4Catalogue(raw []byte, blockSize uint32, encrypted bool) (*faw4Cat
 		if e != nil || codec > faw4CodecXZ {
 			return nil, bad
 		}
-		if rawSize == 0 || rawSize > uint64(blockSize) || (i+1 < bc && rawSize != uint64(blockSize)) {
+		expectedRaw := uint64(blockSize)
+		if i+1 == bc {
+			expectedRaw = total - (bc-1)*uint64(blockSize)
+		}
+		if rawSize == 0 || rawSize > uint64(blockSize) || rawSize != expectedRaw {
 			return nil, bad
 		}
 		if codec == faw4CodecRaw {
@@ -590,6 +611,9 @@ func faw4VolumeSuffix(p string) (base string, idx int, ok bool) {
 		return "", 0, false
 	}
 	digits := p[dot+1:]
+	if len(digits) > 9 {
+		return "", 0, false
+	}
 	for i := 0; i < len(digits); i++ {
 		if digits[i] < '0' || digits[i] > '9' {
 			return "", 0, false
@@ -597,6 +621,9 @@ func faw4VolumeSuffix(p string) (base string, idx int, ok bool) {
 	}
 	n := 0
 	for i := 0; i < len(digits); i++ {
+		if n > (1<<30)/10 {
+			return "", 0, false
+		}
 		n = n*10 + int(digits[i]-'0')
 		if n > 1<<30 {
 			return "", 0, false
@@ -660,6 +687,33 @@ type faw4Source struct {
 	total  int64
 }
 
+// faw4OpenRegular opens an existing regular file without following symbolic
+// links, junctions or other reparse points; the opened descriptor must still
+// refer to the same file seen by Lstat.
+func faw4OpenRegular(path string, flag int) (*os.File, os.FileInfo, error) {
+	lst, e := os.Lstat(path)
+	if e != nil {
+		return nil, nil, e
+	}
+	if !lst.Mode().IsRegular() || isLink(lst) || platformUnsafe(path, lst) {
+		return nil, nil, errors.New("Неподдерживаемый файл FAW 4")
+	}
+	f, e := os.OpenFile(path, flag, 0)
+	if e != nil {
+		return nil, nil, e
+	}
+	st, e := f.Stat()
+	if e != nil {
+		f.Close()
+		return nil, nil, e
+	}
+	if !st.Mode().IsRegular() || st.Size() != lst.Size() || !os.SameFile(lst, st) {
+		f.Close()
+		return nil, nil, errors.New("Неподдерживаемый файл FAW 4")
+	}
+	return f, st, nil
+}
+
 func openFAW4Source(p string) (*faw4Source, error) {
 	paths := faw4InputFiles(p)
 	if len(paths) > faw4MaxVolumes {
@@ -672,16 +726,11 @@ func openFAW4Source(p string) (*faw4Source, error) {
 	}
 	var total int64
 	for _, path := range paths {
-		f, e := os.Open(path)
+		f, st, e := faw4OpenRegular(path, os.O_RDONLY)
 		if e != nil {
 			return fail(e)
 		}
-		st, e := f.Stat()
-		if e != nil {
-			f.Close()
-			return fail(e)
-		}
-		if !st.Mode().IsRegular() || isLink(st) || st.Size() < 0 {
+		if st.Size() < 0 {
 			f.Close()
 			return fail(errors.New("Неподдерживаемый том FAW 4"))
 		}

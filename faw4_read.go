@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"engine"
@@ -125,6 +126,9 @@ func readFAW4Parsed(ctx context.Context, src *faw4Source, password string) (*faw
 		return nil, errors.New("Повреждён каталог FAW 4")
 	}
 	cat, e := decodeFAW4Catalogue(rawCat, hdr.BlockSize, encrypted)
+	clear(rawCat)
+	clear(payload)
+	clear(catStored)
 	if e != nil {
 		return nil, e
 	}
@@ -181,6 +185,9 @@ func decodeFAW4Block(parsed *faw4Parsed, src *faw4Source, gi int) ([]byte, error
 		}
 		out, e := dec.DecodeAll(payload, make([]byte, 0, int(b.Raw)))
 		dec.Close()
+		if payload != nil {
+			clear(payload)
+		}
 		if e != nil || uint64(len(out)) != b.Raw {
 			return nil, corrupt
 		}
@@ -189,11 +196,17 @@ func decodeFAW4Block(parsed *faw4Parsed, src *faw4Source, gi int) ([]byte, error
 		if b.Raw == 0 || b.Raw > uint64(parsed.header.BlockSize) {
 			return nil, corrupt
 		}
-		xr, e := engine.NewXZReader(bytes.NewReader(payload))
+		xr, e := engine.NewXZReaderOptions(bytes.NewReader(payload), engine.XZOptions{MaxMemory: uint64(parsed.header.BlockSize)})
 		if e != nil {
+			if payload != nil {
+				clear(payload)
+			}
 			return nil, corrupt
 		}
 		out, e := io.ReadAll(io.LimitReader(xr, int64(b.Raw)+1))
+		if payload != nil {
+			clear(payload)
+		}
 		if e != nil || uint64(len(out)) != b.Raw {
 			return nil, corrupt
 		}
@@ -248,7 +261,7 @@ func faw4ChmodOne(sink *extractionSink, m faw4ModeApply) {
 		return
 	}
 	full := filepath.Join(sink.stage, filepath.FromSlash(m.name))
-	_ = os.Chmod(full, m.mode)
+	_ = os.Chmod(full, m.mode&^(os.ModeSetuid|os.ModeSetgid))
 }
 
 func faw4ExtractSymlink(sink *extractionSink, name, target string) error {
@@ -280,6 +293,140 @@ func faw4ExtractSymlink(sink *extractionSink, name, target string) error {
 	return nil
 }
 
+type faw4BlockValue struct {
+	raw []byte
+	err error
+}
+
+type faw4BlockFuture struct {
+	done chan faw4BlockValue
+}
+
+// faw4BlockPrefetcher decodes blocks ahead of the sequential extractor on a
+// bounded window (at most 48 MiB of raw blocks). Decoding, decompression and
+// block SHA-256 verification run in parallel; files are still written and
+// verified in catalogue order by the main goroutine.
+type faw4BlockPrefetcher struct {
+	ctx      context.Context
+	parsed   *faw4Parsed
+	src      *faw4Source
+	ahead    int
+	curIdx   int
+	curRaw   []byte
+	inflight map[int]*faw4BlockFuture
+	wg       sync.WaitGroup
+	closed   bool
+}
+
+// faw4PrefetchEnabled can be turned off by benchmarks/tests to compare
+// serial block decoding with the bounded read-ahead pipeline.
+var faw4PrefetchEnabled = true
+
+func newFAW4BlockPrefetcher(ctx context.Context, parsed *faw4Parsed, src *faw4Source) *faw4BlockPrefetcher {
+	p := &faw4BlockPrefetcher{ctx: ctx, parsed: parsed, src: src, curIdx: -1, inflight: map[int]*faw4BlockFuture{}}
+	if !faw4PrefetchEnabled || parsed == nil || src == nil || len(parsed.cat.Blocks) <= 1 {
+		return p
+	}
+	bs := int(parsed.header.BlockSize)
+	parallel := (48 << 20) / max(1, bs)
+	if parallel > 4 {
+		parallel = 4
+	}
+	if parallel < 1 {
+		parallel = 1
+	}
+	p.ahead = parallel - 1
+	return p
+}
+
+func (p *faw4BlockPrefetcher) Close() {
+	if p == nil || p.closed {
+		return
+	}
+	p.closed = true
+	p.wg.Wait()
+	for idx, f := range p.inflight {
+		v := <-f.done
+		if v.raw != nil {
+			clear(v.raw)
+		}
+		delete(p.inflight, idx)
+	}
+	if p.curRaw != nil {
+		clear(p.curRaw)
+		p.curRaw = nil
+	}
+	p.curIdx = -1
+}
+
+func (p *faw4BlockPrefetcher) setCurrent(gi int, raw []byte) {
+	if p.curRaw != nil && p.curIdx != gi {
+		clear(p.curRaw)
+	}
+	p.curIdx = gi
+	p.curRaw = raw
+}
+
+func (p *faw4BlockPrefetcher) schedule(from int) {
+	if p.closed || p.ahead <= 0 {
+		return
+	}
+	limit := from + p.ahead
+	if limit >= len(p.parsed.cat.Blocks) {
+		limit = len(p.parsed.cat.Blocks) - 1
+	}
+	for j := from + 1; j <= limit; j++ {
+		if j == p.curIdx {
+			continue
+		}
+		if _, ok := p.inflight[j]; ok {
+			continue
+		}
+		fut := &faw4BlockFuture{done: make(chan faw4BlockValue, 1)}
+		p.inflight[j] = fut
+		p.wg.Add(1)
+		go func(idx int, f *faw4BlockFuture) {
+			defer p.wg.Done()
+			if p.ctx != nil {
+				if e := p.ctx.Err(); e != nil {
+					f.done <- faw4BlockValue{err: e}
+					return
+				}
+			}
+			raw, err := decodeFAW4Block(p.parsed, p.src, idx)
+			f.done <- faw4BlockValue{raw: raw, err: err}
+		}(j, fut)
+	}
+}
+
+func (p *faw4BlockPrefetcher) get(gi int) ([]byte, error) {
+	corrupt := errors.New("Повреждён блок FAW 4")
+	if p == nil || p.parsed == nil || p.src == nil || gi < 0 || gi >= len(p.parsed.cat.Blocks) {
+		return nil, corrupt
+	}
+	if gi == p.curIdx && p.curRaw != nil {
+		return p.curRaw, nil
+	}
+	var raw []byte
+	if fut, ok := p.inflight[gi]; ok {
+		v := <-fut.done
+		delete(p.inflight, gi)
+		if v.err != nil {
+			return nil, v.err
+		}
+		raw = v.raw
+	} else {
+		var e error
+		raw, e = decodeFAW4Block(p.parsed, p.src, gi)
+		if e != nil {
+			return nil, e
+		}
+	}
+	p.setCurrent(gi, raw)
+	p.schedule(gi)
+	return p.curRaw, nil
+}
+
 func walkFAW4(ctx context.Context, p, dest string, progress report, visit entryVisitor) error {
 	if ctx == nil {
 		ctx = context.Background()
@@ -291,6 +438,7 @@ func walkFAW4(ctx context.Context, p, dest string, progress report, visit entryV
 	var repairTries int
 	var src *faw4Source
 	var parsed *faw4Parsed
+	var pref *faw4BlockPrefetcher
 	openParsed := func() (*faw4Source, *faw4Parsed, error) {
 		s, e := openFAW4Source(p)
 		if e != nil {
@@ -316,7 +464,29 @@ func walkFAW4(ctx context.Context, p, dest string, progress report, visit entryV
 			return e
 		}
 	}
+	makePrefetch := func() *faw4BlockPrefetcher {
+		pf := newFAW4BlockPrefetcher(ctx, parsed, src)
+		if sel := selectedName(ctx); sel != "" {
+			for _, a := range parsed.cat.Entries {
+				if a.Name == sel {
+					if a.Size <= uint64(parsed.header.BlockSize) {
+						pf.ahead = 0
+					}
+					break
+				}
+			}
+		}
+		return pf
+	}
+	pref = makePrefetch()
+	closePrefetch := func() {
+		if pref != nil {
+			pref.Close()
+			pref = nil
+		}
+	}
 	defer func() {
+		closePrefetch()
 		if src != nil {
 			src.Close()
 		}
@@ -326,6 +496,7 @@ func walkFAW4(ctx context.Context, p, dest string, progress report, visit entryV
 			return false
 		}
 		repairTries++
+		closePrefetch()
 		if src != nil {
 			src.Close()
 			src = nil
@@ -339,6 +510,7 @@ func walkFAW4(ctx context.Context, p, dest string, progress report, visit entryV
 			return false
 		}
 		src, parsed = ns, np
+		pref = makePrefetch()
 		return true
 	}
 
@@ -383,23 +555,20 @@ func walkFAW4(ctx context.Context, p, dest string, progress report, visit entryV
 		}
 	}
 
-	cachedIdx := -1
-	var cachedRaw []byte
 	loadBlock := func(gi int) ([]byte, error) {
-		if cachedIdx == gi && cachedRaw != nil {
-			return cachedRaw, nil
-		}
 		var lastErr error
 		for attempt := 0; attempt < 2; attempt++ {
 			if e := check(ctx); e != nil {
 				return nil, e
 			}
-			if parsed == nil || src == nil {
-				return nil, lastErr
+			if parsed == nil || src == nil || pref == nil {
+				if lastErr != nil {
+					return nil, lastErr
+				}
+				return nil, errors.New("Повреждён блок FAW 4")
 			}
-			raw, e := decodeFAW4Block(parsed, src, gi)
+			raw, e := pref.get(gi)
 			if e == nil {
-				cachedIdx, cachedRaw = gi, raw
 				return raw, nil
 			}
 			lastErr = e
@@ -475,8 +644,10 @@ func walkFAW4(ctx context.Context, p, dest string, progress report, visit entryV
 					n = left
 				}
 				b := raw[offset : offset+n]
-				if _, e := w.Write(b); e != nil {
+				if nw, e := w.Write(b); e != nil {
 					return e
+				} else if uint64(nw) != n {
+					return io.ErrShortWrite
 				}
 				hash.Write(b)
 				cursor += n

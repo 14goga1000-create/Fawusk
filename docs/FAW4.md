@@ -28,9 +28,9 @@ Reading resolves:
 - `name.faw` when the file does not exist but `name.faw.001` exists → uses the volume set;
 - otherwise the path is treated as a single archive file.
 
-Only consecutive numbering is supported. A missing middle volume truncates the logical stream and the archive fails validation. Volumes are not independent archives; each piece alone is not readable.
+Only consecutive numbering is supported. A missing middle volume truncates the logical stream and the archive fails validation; a zero-byte volume in the middle behaves the same. Numbering past a gap is ignored (it is not concatenated), while an extra volume directly continuing the sequence becomes part of the joined stream and makes the trailing trailer invalid. Archives and every volume part must be regular files: symbolic links, junctions/reparse points and special files are rejected by the reader, patcher and repair path (they are not followed). All volumes and the joined stream are bounded by the archive size limit (raw total plus 1 GiB headroom) and 4 096 parts.
 
-The packer writes one temporary archive incrementally (bounded RAM, parallel block pipeline) and then, in volume mode, stream-copies it into temporary volume files of the requested size and publishes them. Peak disk usage is therefore about twice the archive size in volume mode. Existing outputs (including any `name.faw.NNN` or a stale extra volume) are never overwritten.
+The packer writes one temporary archive incrementally (bounded RAM, parallel block pipeline) and then, in volume mode, stream-copies it into temporary volume files of the requested size and publishes them. Peak disk usage is therefore about twice the archive size in volume mode. Existing outputs (including any `name.faw.NNN` or a stale extra volume) are never overwritten; a failed pack leaves no temporary or volume files behind. More than 4 096 resulting volumes is rejected before publishing.
 
 ## 2. Header — 128 bytes
 
@@ -46,8 +46,10 @@ The packer writes one temporary archive incrementally (bounded RAM, parallel blo
 | 20 | 4 | PBKDF2 iterations (0 if unencrypted; default 600000) |
 | 24 | 16 | PBKDF2 salt (zero if unencrypted) |
 | 40 | 8 | random base nonce (zero if unencrypted) |
-| 48 | 76 | reserved (0) |
+| 48 | 76 | reserved (must be 0) |
 | 124 | 4 | IEEE CRC-32 over bytes 0..123 |
+
+Header validation rejects unknown flag bits, invalid codec hint/block size, any non-zero reserved byte, and inconsistent encryption parameters: an unencrypted header must have zero iterations, zero salt and zero base nonce; an encrypted header must have iterations in `[1000, 5000000]` and a 16-byte salt that is not all-zero.
 
 The header deliberately does **not** store entry count, file names or total file sizes. In an encrypted archive those live only in the encrypted catalogue. The header still exposes block size, codec hint, encryption/recovery flags and PBKDF2 parameters.
 
@@ -84,9 +86,9 @@ Raw catalogue layout:
   - kind 2: `U` file size + 32-byte SHA-256 of file bytes
   - kind 3: `U` target length + link target bytes
 
-Regular file positions are implicit prefix sums of file sizes in entry order; entries must sum exactly to total raw bytes, block raw sizes must cover the same total, and block stored sizes must end exactly at the catalogue offset. Catalogue raw/stored size is capped at 64 MiB and decoding is cap-limited.
+Regular file positions are implicit prefix sums of file sizes in entry order; entries must sum exactly to total raw bytes, block raw sizes must sum exactly to the same total (all full blocks equal `blockSize`, the last block equals the remainder), and block stored sizes must end exactly at the catalogue offset. Catalogue raw/stored size is capped at 64 MiB and decoding is cap-limited; entry names are checked against path-name rules and the 16 MiB total name-byte cap while decoding, before extraction. Encrypted raw-codec blocks must have stored size exactly raw+16; compressed blocks must be larger than the 16-byte tag and no larger than raw+tag. Trailing bytes or truncated varints are rejected. Decoder buffers holding catalogue plaintext are cleared after parsing.
 
-Directory entries have no content. Regular files are verified against their SHA-256 after extraction. Symlink entries have no content stream.
+Directory entries have no content. Regular files are verified against their SHA-256 after extraction. Symlink entries have no content stream. Block decompression is bounded: Zstd window is at most the 16 MiB block size and output is capped at the block raw size; XZ LZMA2 memory/dictionary is capped at the block size (all shipped writers use a 64 KiB dictionary). Raw block decode verifies the stored raw length, codec and SHA-256 before use.
 
 ## 5. Trailer — 128 bytes
 
@@ -105,17 +107,19 @@ The trailer is the last 128 bytes of the logical stream (last volume).
 | 96 | 28 | reserved (0) |
 | 124 | 4 | IEEE CRC-32 over bytes 0..123 |
 
-When a recovery record is present, `recoveryOffset + recoveryStored == trailerOffset`; the catalogue ends at `recoveryOffset`. Without recovery the catalogue ends at `trailerOffset`. The trailer is not encrypted and not covered by the recovery record; its CRC and reserved fields are validated.
+When a recovery record is present, `recoveryOffset + recoveryStored == trailerOffset`; the catalogue ends at `recoveryOffset`. Without recovery the catalogue ends at `trailerOffset`. The trailer is not encrypted and not covered by the recovery record; its CRC, reserved fields, codec byte, non-zero catalogue size, header lower bound and offsets/sizes within the archive-size limit are validated. `CatalogueOffset`/`RecoveryOffset` may not overflow 64-bit arithmetic and `RecoveryStored`/`RecoveryOffset` must be both zero or both non-zero.
 
 ## 6. Password encryption
 
 Parameters:
 
-- KDF: PBKDF2-HMAC-SHA256, **600000 iterations** default (stored in header, reader accepts 1 000…5 000 000), 32-byte key, 16-byte random salt from `crypto/rand`;
+- KDF: PBKDF2-HMAC-SHA256, **600000 iterations** default (stored in header, reader accepts 1 000…5 000 000 and rejects values outside that range before running the KDF), 32-byte key, 16-byte random salt from `crypto/rand`; salt must be exactly 16 bytes and not all-zero, passwords are limited to 1024 bytes (pack and derive reject longer), empty password means unencrypted;
 - cipher: AES-256-GCM, 12-byte nonce, 16-byte tag appended to the ciphertext, no nonce reuse;
 - nonce for a frame = 8-byte random base nonce from header followed by 4-byte little-endian counter;
-- counter = data block index (0…N-1) for block frames; `0xFFFFFFFF` for the catalogue frame;
+- counter = data block index (0…N-1) for block frames; `0xFFFFFFFF` for the catalogue frame; the frame layer rejects a data frame with the catalogue counter or a catalogue frame with any other counter, and the same type/counter is bound in AAD so frames cannot be reordered or swapped between domains;
 - AAD = full 128-byte header + 1-byte frame type (1 = data block, 2 = catalogue) + 4-byte little-endian counter.
+
+GCM sealing reuses the plaintext buffer in place when it has enough spare capacity (the packer's block buffers and compressed block buffers), otherwise allocates exactly `len+16`; the derived key slice is cleared after expanding the AES key schedule. Entrance buffers holding catalogue plaintext are cleared after parsing, decompressed compressed-block payload buffers are cleared after decoding, and each extracted block cache/read-ahead buffer is cleared when replaced and on exit. These are best-effort Go zeroing; the runtime, OS paging and the input file itself still hold copies.
 
 Both every data block and the whole catalogue are encrypted. Without the password nothing in the archive reveals file names, directory structure, symlink targets, modes, mtimes, per-file sizes or file contents; listing fails with `errArchivePasswordRequired` (`Архив защищён паролем: введите пароль`). A wrong password fails GCM authentication of the catalogue and returns `errWrongArchivePassword` (`Неверный пароль архива`). Both are sentinel errors and work with `errors.Is`; messages are not wrapped with extra detail.
 
@@ -150,21 +154,22 @@ Slices are 64 KiB; the protected region is zero-padded to a whole slice for CRC 
 
 Parity is a systematic Reed–Solomon erasure code over GF(256) with primitive polynomial `0x11d`. Parity is a Cauchy matrix `C[j][i] = 1 / (j XOR (m+i))`, which is MDS: any `k` of the `k+m` slices are enough to reconstruct the stripe.
 
-`faw4Repair(path)` (and internal `faw4RepairArchive`) reads each stripe, compares CRC-32 of every data and parity slice against metadata, and if a stripe has at most `m` bad slices in total (data + parity), solves the linear system, rewrites the bad data slices (only real bytes for the last partial slice) and recomputes bad parity slices. It works in place on a single archive or across a volume set (each byte patched in the owning volume). It returns the number of repaired slices internally; the public function returns only an error.
+`faw4Repair(path)` (and internal `faw4RepairArchive`) validates the recovery header/metadata and then runs **two full passes**. The verification pass reconstructs every damaged stripe in memory and checks every reconstructed data and parity slice against the stored CRC-32 from the metadata without writing anything. Only if all stripes can be reconstructed and every reconstructed slice matches its stored CRC does the second pass reconstruct again and write the repaired data/parity slices in place (only real bytes for the last partial slice, full parity slices). It works on a single archive or across a volume set (each byte patched in the owning volume) and returns the number of repaired slices (0 for an intact archive). Any invalid metadata, damage beyond a stripe's redundancy, or reconstructed/CRC mismatch returns an error with the archive untouched (apart from a possible OS write error during the verified writing pass). Metadata parsing bounds `stripeCount` by the protected region's slice count and by `metadataLen/16`, rejects non-divisible parity bytes and impossible `k`/`m`, and does not allocate stripe arrays for absurd counts.
 
 Auto-repair while reading (`walkFAW4`/`unpack`/`scanArchive`):
 
-- if the header/catalogue fails validation (CRC, digest, parse, decompression) or a data block fails GCM/decoding/hash, and the archive has a recovery record, the reader calls repair once, reopens the source and retries;
-- repair modifies the archive in place, so it needs write permission on the archive/all volumes and intact trailer/recovery metadata;
-- a wrong password is never auto-repaired; listing with a wrong password fails cleanly with `errWrongArchivePassword`;
-- if repair cannot fix the damage, the original read error is returned.
+- if the header/catalogue/trailer fails validation (CRC, digest, parse, decompression) or a data block fails GCM/decoding/hash, and the archive has a recovery record, the reader calls repair once, reopens the source and retries;
+- repair modifies the archive in place, so it needs write permission on the archive/all volumes and intact trailer/recovery metadata; a read-only archive fails repair and returns the original read error without modification;
+- a wrong password is never auto-repaired; listing with a wrong password fails cleanly with `errWrongArchivePassword` (`errArchivePasswordRequired` with no password) and never calls repair;
+- if repair cannot fix the damage or verification fails, the original read error is returned and the archive is unchanged;
+- at most four repair attempts are made per read.
 
 ### Recovery limitations
 
 - Recovery metadata and the trailing 128-byte trailer are **not** protected by parity (only their own CRC-32/checks). Corrupted recovery header/metadata/trailer cannot be repaired automatically or by `faw4Repair`; keep backups if you rely on recovery.
-- A stripe tolerates at most `m` erased slices total, counting both corrupted data slices and corrupted parity slices. Damage beyond that fails the stripe.
+- A stripe tolerates at most `m` erased slices total, counting both corrupted data slices and corrupted parity slices. Damage beyond that fails the stripe (and the verification pass guarantees no partial write before it is detected).
 - CRC-32 locates bad slices by mismatch; a CRC collision could misidentify a slice. Recovery is for accidental corruption/bit rot, not tamper resistance.
-- Explicit repair scans the whole protected region. Auto-repair may also scan it once per damaged archive.
+- Explicit repair scans the whole protected region (verification pass plus write pass when damage exists); auto-repair may also scan it once per damaged archive. Repair is verified-before-write but not crash-atomic: an I/O error or power loss during the second pass can leave already-written slices updated.
 - The recovery record adds roughly `percent`% plus metadata/rounding overhead.
 
 ## 8. Modes, mtimes and symlinks
@@ -179,13 +184,14 @@ Symlink target policy: backslashes are normalized to `/`; targets must be non-em
 
 Extraction:
 
-- regular files are written, timestamped and then chmod-ed best-effort;
+- regular files are written into a private staging directory (stage directory created 0700, files created 0600, then timestamps applied and chmod-ed best-effort) and the completed tree is published only after every file hash verifies; on any error/cancel the staging directory is removed;
 - directories get best-effort mtime and chmod (deepest directories last);
-- on Unix-like systems symlinks are recreated with `os.Symlink` best-effort (if the filesystem rejects it, the link is skipped, extraction continues);
+- on Unix-like systems symlinks are recreated with `os.Symlink` best-effort (if the filesystem rejects it, the link is skipped, extraction continues); symlink entries are created only after their target passed the catalogue decoder validation, and names conflicting case-insensitively with an existing file/directory/symlink (including using a symlink as a parent directory) are rejected before extraction;
 - on Windows symlink creation is **skipped safely** (creating symlinks requires privileges); the rest of the archive extracts normally;
-- chmod on Windows only toggles the read-only attribute as far as Go supports it.
+- setuid and setgid bits are stored in the catalogue for round-tripping metadata but are **never applied** on extraction (`chmod` masks `ModeSetuid|ModeSetgid`; sticky and 0777 permission bits are kept); on Windows chmod only toggles the read-only attribute as far as Go supports it;
+- existing destination paths are never overwritten: extraction to an existing file/directory or under a non-directory path fails before writing, and a read-only destination/archive leaves the archive unmodified.
 
-Limitations: hard links, ownership/uid/gid, ACLs, xattrs, symlink mtime and Windows reparse/junction metadata are not stored. Selected single-file preview never creates symlinks and refuses to preview a symlink entry.
+Limitations: hard links, ownership/uid/gid, ACLs, xattrs, symlink mtime and Windows reparse/junction metadata are not stored. Selected single-file preview never creates symlinks and refuses to preview a symlink entry. Temporary staging files use 0600/0700 where the OS honors modes (Windows uses default ACLs).
 
 ## 9. Defaults by compression level
 
@@ -224,10 +230,32 @@ func archiveNeedsPassword(p string) bool
 
 ## 11. Known limitations summary
 
-- Encryption is AES-256-GCM + PBKDF2-HMAC-SHA256 (not Argon2id); header/trailer metadata size/structure leaks; no authenticated header (header is authenticated only via catalogue GCM AAD in encrypted mode / unkeyed hashes otherwise).
-- Recovery requires intact trailer and recovery header/metadata; each stripe can lose at most `m` slices; it is erasure repair, not a substitute for backups or authentication.
-- Auto-repair writes to the archive in place and needs write access; read-only media needs copy first.
-- Volume mode uses temporary disk space roughly equal to the archive (single temp stream + volume files) and is limited to 4 096 volumes; opening starts from base or `.001` only.
-- Symlinks are skipped on Windows extraction; symlink timestamps and ownership/permissions metadata beyond the stored mode bits are not restored; special files are rejected at pack time.
-- Whole-file SHA-256 checks depend on the catalogue hash/digest; unencrypted FAW 4 is integrity-checked, not cryptographically authenticated.
-- Catalogue is held in memory while reading/writing (capped at 64 MiB); data blocks are at most 16 MiB raw each.
+- Encryption is AES-256-GCM + PBKDF2-HMAC-SHA256 (not Argon2id); header/trailer metadata size/structure leaks; no authenticated header (header is authenticated only via catalogue GCM AAD in encrypted mode / unkeyed hashes otherwise). Password max 1024 bytes; encrypted archives with absurd PBKDF2 iteration counts are rejected at 1000…5 000 000; there is no password-change without repack and no key commitment.
+- A catalogue ciphertext or data-block authentication failure on an encrypted archive is indistinguishable from a wrong password at the block level; wrong passwords return `errWrongArchivePassword` and never trigger auto-repair or writes. Losing the password loses the data.
+- Recovery requires intact trailer and recovery header/metadata; each stripe can lose at most `m` slices; it is erasure repair, not a substitute for backups or authentication. Repair is verify-before-write, not crash-atomic.
+- Auto-repair writes to the archive in place and needs write access; read-only media needs copy first. Damaged archives without a recovery record cannot be repaired.
+- Volume mode uses temporary disk space roughly equal to the archive (single temp stream + volume files) and is limited to 4 096 volumes; opening starts from base or `.001` only. Only consecutive parts are joined; a missing part truncates the stream and fails validation, non-contiguous higher parts are ignored, an extra contiguous part invalidates the trailer. Symlinked/junction/reparse archive and volume paths are rejected rather than followed.
+- Symlinks are skipped on Windows extraction; symlink targets must stay inside the extraction root; setuid/setgid bits are stored but stripped on extraction; symlink timestamps and ownership/permissions metadata beyond the stored mode bits are not restored; special files are rejected at pack time.
+- Whole-file SHA-256 checks depend on the catalogue hash/digest; unencrypted FAW 4 is integrity-checked, not cryptographically authenticated. XZ and Zstd decoding is memory-capped to the block size; crafted compressed blocks are bounded by those caps.
+- Catalogue is held in memory while reading/writing (capped at 64 MiB); data blocks are at most 16 MiB raw each; recovery metadata is capped at 16 MiB; all archive/volume sizes and parser sums are overflow-checked.
+- Security tests (`faw4_security_test.go`) cover crafted headers/trailers/catalogues, deterministic mutation loops over plain and encrypted archives with recovery, volume gaps/extras/zeros, repair beyond redundancy/inconsistent metadata (no writes), wrong-password repeats, encrypted metadata no-leak, setuid stripping/symlink rejection and edge cases (empty archive/files, 300+ tiny unicode files, existing/invalid destinations).
+
+## 12. Performance notes (32 MiB mixed corpus: ~45 % compressible text, ~55 % random binary, 200+ small files)
+
+The packer compresses blocks in parallel (existing bounded worker pool), avoids copying raw blocks when compression does not shrink them, seals GCM frames in place when the plaintext buffer has spare capacity, and encodes recovery stripes in parallel (up to 4 workers, about 32 MiB extra peak) with byte-identical output to sequential encoding.
+
+The extractor decodes blocks ahead in a bounded parallel read-ahead pipeline while files are still written and hash-verified in catalogue order. Memory is capped at 48 MiB of read-ahead raw blocks (e.g. 4 × 4 MiB blocks, 3 × 8/16 MiB blocks); per-block verification and GCM/auth checks stay ordered at the writer, and the pipeline is disabled for single-block/small selected previews.
+
+Benchmarks (`go test -run '^$' -bench 'BenchmarkFAW4(Pack|Unpack|UnpackCompare)' -benchtime=5x -count=2 .`, Windows 11, i7-12650H, 16 logical CPUs; timings vary with concurrent machine load):
+
+| Benchmark | Before hardening/optimization | After (idle; concurrent CPU/disk load scales all values down) |
+|---|---|---|
+| Pack 32 MiB, zstd level 1 | ~264 MB/s (~127 ms) | ~285–305 MB/s (~110–118 ms) |
+| Pack 32 MiB, zstd + 5 % recovery | ~287 MB/s (noisy) | ~291 MB/s idle (parallel recovery encode makes RS overhead small; dropped to ~142 MB/s during an external load spike) |
+| Extract 32 MiB, zstd level 1 (parallel read-ahead) | ~159 MB/s (~211 ms) | ~210–217 MB/s (~152–157 ms idle). Same-run serial-vs-parallel comparison: ~207 ms serial vs ~152 ms parallel idle (~26 % faster); under load ~349 ms vs ~272 ms (~22 % faster) |
+| Extract 32 MiB with recovery | ~95 MB/s (noisy) | tracks plain extract (recovery metadata is skipped for block decoding) |
+| Encrypted pack/extract 32 MiB | not separately measured | ~108 MB/s pack, ~80–91 MB/s extract (PBKDF2 + GCM on one core chain; extraction writes + hashes) |
+
+The machine was shared with other agents during measurements, so absolute timings fluctuated substantially; the serial-vs-parallel pair in `BenchmarkFAW4UnpackCompare` runs back-to-back on the same archive and is the reliable relative measurement.
+
+Run benchmarks with `go test`; the synthetic corpus is generated in `faw4_bench_test.go`. Profile with `go test -cpuprofile` if optimizing further; the main serial costs left are catalogue/per-file hashing, PBKDF2 (encrypted), GCM authentication and disk writes.

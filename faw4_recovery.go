@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"sort"
+	"sync"
 )
 
 const (
@@ -147,6 +148,33 @@ func faw4GFInvert(a [][]byte) ([][]byte, bool) {
 // faw4RSReconstruct repairs data/parity slices in place. badD and badP list
 // the erased slice indexes (their current contents are ignored).
 func faw4RSReconstruct(k, m, sliceSize int, data, parity [][]byte, badD, badP []int) error {
+	if k < 1 || m < 1 || k+m > 256 || sliceSize < 0 || len(data) != k || len(parity) != m {
+		return errors.New("недопустимые параметры восстановления")
+	}
+	for _, d := range data {
+		if len(d) < sliceSize {
+			return errors.New("недопустимый размер фрагмента данных")
+		}
+	}
+	for _, p := range parity {
+		if len(p) < sliceSize {
+			return errors.New("недопустимый размер фрагмента чётности")
+		}
+	}
+	badDSet := make(map[int]bool, len(badD))
+	for _, i := range badD {
+		if i < 0 || i >= k || badDSet[i] {
+			return errors.New("недопустимый индекс утраченного фрагмента")
+		}
+		badDSet[i] = true
+	}
+	badPSet := make(map[int]bool, len(badP))
+	for _, j := range badP {
+		if j < 0 || j >= m || badPSet[j] {
+			return errors.New("недопустимый индекс утраченного фрагмента")
+		}
+		badPSet[j] = true
+	}
 	if len(badD)+len(badP) > m {
 		return errors.New("слишком много утраченных фрагментов")
 	}
@@ -158,14 +186,6 @@ func faw4RSReconstruct(k, m, sliceSize int, data, parity [][]byte, badD, badP []
 			}
 		}
 		return nil
-	}
-	badDSet := make(map[int]bool, len(badD))
-	for _, i := range badD {
-		badDSet[i] = true
-	}
-	badPSet := make(map[int]bool, len(badP))
-	for _, j := range badP {
-		badPSet[j] = true
 	}
 	type eq struct {
 		isData bool
@@ -236,8 +256,13 @@ func faw4RSReconstruct(k, m, sliceSize int, data, parity [][]byte, badD, badP []
 }
 
 // faw4WriteRecovery computes and writes the recovery record for the current
-// archive bytes [0, protectedLen) into f. It returns the record size.
-func faw4WriteRecovery(f *os.File, protectedLen int64, percent int) (int64, error) {
+// archive bytes [0, protectedLen) into f. Stripes are encoded in parallel on
+// a bounded number of workers; the output bytes are identical to sequential
+// encoding. It returns the record size.
+func faw4WriteRecovery(ctx context.Context, f *os.File, protectedLen int64, percent int, workers int) (int64, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if protectedLen <= 0 {
 		return 0, errors.New("Недопустимая длина защищаемых данных FAW 4")
 	}
@@ -250,11 +275,19 @@ func faw4WriteRecovery(f *os.File, protectedLen int64, percent int) (int64, erro
 	if stripeCount <= 0 {
 		return 0, errors.New("Недопустимая длина защищаемых данных FAW 4")
 	}
-	type stripePlan struct{ k, m int }
+	type stripePlan struct {
+		k, m               int
+		sliceStart         int64
+		parityIndex        int
+		metaOffset, metaSz int
+	}
 	plans := make([]stripePlan, stripeCount)
 	var metadataLen, paritySlices uint64
 	maxK := 0
 	left := totalSlices
+	sliceStart := int64(0)
+	parityIndex := 0
+	metaOffset := 0
 	for s := 0; s < stripeCount; s++ {
 		k := int(min(int64(faw4RecoveryMaxData), left))
 		m := (percent*k + 99) / 100
@@ -264,67 +297,122 @@ func faw4WriteRecovery(f *os.File, protectedLen int64, percent int) (int64, erro
 		if k+m > 256 {
 			return 0, errors.New("Недопустимые параметры восстановления FAW 4")
 		}
-		plans[s] = stripePlan{k, m}
+		metaSz := 8 + 4*(k+m)
+		plans[s] = stripePlan{k: k, m: m, sliceStart: sliceStart, parityIndex: parityIndex, metaOffset: metaOffset, metaSz: metaSz}
 		if k > maxK {
 			maxK = k
 		}
-		metadataLen += uint64(8 + 4*(k+m))
+		metadataLen += uint64(metaSz)
 		paritySlices += uint64(m)
 		left -= int64(k)
-	}
-	if metadataLen > faw4RecoveryMetaMax {
-		return 0, errors.New("Слишком большая запись восстановления FAW 4")
+		sliceStart += int64(k) * sliceSize
+		parityIndex += m
+		metaOffset += metaSz
+		if metadataLen > faw4RecoveryMetaMax {
+			return 0, errors.New("Слишком большая запись восстановления FAW 4")
+		}
 	}
 	parityBytes := paritySlices * uint64(sliceSize)
 	parityStart := uint64(protectedLen) + uint64(faw4RecoveryHdrSize) + metadataLen
-	meta := make([]byte, 0, int(metadataLen))
-	var u4 [4]byte
-	appendU32 := func(v uint32) {
-		binary.LittleEndian.PutUint32(u4[:], v)
-		meta = append(meta, u4[:]...)
+	if workers < 1 {
+		workers = 1
 	}
-	dataBuf := make([]byte, maxK*int(sliceSize))
-	parityIndex := 0
-	sliceStart := int64(0)
-	for _, pl := range plans {
-		k, m := pl.k, pl.m
-		data := make([][]byte, k)
-		for i := 0; i < k; i++ {
-			off := sliceStart + int64(i)*sliceSize
-			actual := sliceSize
-			if off+actual > protectedLen {
-				actual = protectedLen - off
-			}
-			buf := dataBuf[i*int(sliceSize) : (i+1)*int(sliceSize)]
-			if actual > 0 {
-				if e := faw4ReadFullAt(f, buf[:actual], off); e != nil {
-					return 0, e
+	if workers > stripeCount {
+		workers = stripeCount
+	}
+	// Each worker holds at most k slice buffers (<= 8 MiB); four workers cap
+	// the extra recovery memory at about 32 MiB.
+	if workers > 4 {
+		workers = 4
+	}
+	type stripeResult struct {
+		meta []byte
+		err  error
+	}
+	results := make([]stripeResult, stripeCount)
+	jobs := make(chan int, workers)
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			dataBuf := make([]byte, maxK*int(sliceSize))
+			for idx := range jobs {
+				if e := ctx.Err(); e != nil {
+					results[idx].err = e
+					continue
 				}
-			}
-			if actual < sliceSize {
-				for x := actual; x < sliceSize; x++ {
-					buf[x] = 0
+				pl := plans[idx]
+				k, m := pl.k, pl.m
+				data := make([][]byte, k)
+				bad := false
+				for i := 0; i < k; i++ {
+					off := pl.sliceStart + int64(i)*sliceSize
+					actual := sliceSize
+					if off+actual > protectedLen {
+						actual = protectedLen - off
+					}
+					buf := dataBuf[i*int(sliceSize) : (i+1)*int(sliceSize)]
+					if actual > 0 {
+						if e := faw4ReadFullAt(f, buf[:actual], off); e != nil {
+							results[idx].err = e
+							bad = true
+							break
+						}
+					}
+					if actual < sliceSize {
+						clear(buf[actual:])
+					}
+					data[i] = buf
 				}
+				if bad {
+					continue
+				}
+				meta := make([]byte, 0, pl.metaSz)
+				var u4 [4]byte
+				appendU32 := func(v uint32) {
+					binary.LittleEndian.PutUint32(u4[:], v)
+					meta = append(meta, u4[:]...)
+				}
+				appendU32(uint32(k))
+				appendU32(uint32(m))
+				for i := 0; i < k; i++ {
+					appendU32(crc32.ChecksumIEEE(data[i]))
+				}
+				parity := faw4RSEncodeStripe(data, k, m, int(sliceSize))
+				for j := 0; j < m; j++ {
+					appendU32(crc32.ChecksumIEEE(parity[j]))
+				}
+				for j := 0; j < m; j++ {
+					at := int64(parityStart) + int64(pl.parityIndex+j)*sliceSize
+					if _, e := f.WriteAt(parity[j], at); e != nil {
+						results[idx].err = e
+						bad = true
+						break
+					}
+				}
+				if bad {
+					continue
+				}
+				results[idx].meta = meta
 			}
-			data[i] = buf
+			clear(dataBuf)
+		}()
+	}
+	for idx := range plans {
+		jobs <- idx
+	}
+	close(jobs)
+	wg.Wait()
+	meta := make([]byte, 0, int(metadataLen))
+	for idx := range results {
+		if results[idx].err != nil {
+			return 0, results[idx].err
 		}
-		appendU32(uint32(k))
-		appendU32(uint32(m))
-		for i := 0; i < k; i++ {
-			appendU32(crc32.ChecksumIEEE(data[i]))
-		}
-		parity := faw4RSEncodeStripe(data, k, m, int(sliceSize))
-		for j := 0; j < m; j++ {
-			appendU32(crc32.ChecksumIEEE(parity[j]))
-		}
-		for j := 0; j < m; j++ {
-			at := int64(parityStart) + int64(parityIndex+j)*sliceSize
-			if _, e := f.WriteAt(parity[j], at); e != nil {
-				return 0, e
-			}
-		}
-		parityIndex += m
-		sliceStart += int64(k) * sliceSize
+		meta = append(meta, results[idx].meta...)
+	}
+	if uint64(len(meta)) != metadataLen {
+		return 0, errors.New("Запись восстановления FAW 4 повреждена")
 	}
 	recHeader := make([]byte, faw4RecoveryHdrSize)
 	copy(recHeader[0:8], faw4RecoveryMagicStr)
@@ -411,12 +499,20 @@ func parseFAW4Recovery(r io.ReaderAt, recoveryOffset, recoveryStored, totalSize 
 	if protectedLen != recoveryOffset {
 		return nil, bad
 	}
-	if metadataLen == 0 || metadataLen > faw4RecoveryMetaMax || parityBytes == 0 {
+	if metadataLen == 0 || metadataLen > faw4RecoveryMetaMax || parityBytes == 0 || parityBytes%uint64(sliceSize) != 0 {
 		return nil, bad
 	}
 	if uint64(faw4RecoveryHdrSize)+metadataLen+parityBytes != recoveryStored {
 		return nil, bad
 	}
+	expectedData := (protectedLen + uint64(sliceSize) - 1) / uint64(sliceSize)
+	if expectedData == 0 || uint64(stripeCount) < (expectedData+uint64(faw4RecoveryMaxData)-1)/uint64(faw4RecoveryMaxData) || uint64(stripeCount) > expectedData {
+		return nil, bad
+	}
+	if uint64(stripeCount)*16 > metadataLen {
+		return nil, bad
+	}
+	maxParity := parityBytes / uint64(sliceSize)
 	meta := make([]byte, int(metadataLen))
 	if e := faw4ReadFullAt(r, meta, int64(recoveryOffset)+faw4RecoveryHdrSize); e != nil {
 		return nil, bad
@@ -429,8 +525,8 @@ func parseFAW4Recovery(r io.ReaderAt, recoveryOffset, recoveryStored, totalSize 
 		SliceSize:    sliceSize,
 		ProtectedLen: protectedLen,
 		ParityOffset: recoveryOffset + faw4RecoveryHdrSize + metadataLen,
+		Stripes:      make([]faw4RecoveryStripe, 0, int(stripeCount)),
 	}
-	expectedData := (protectedLen + uint64(sliceSize) - 1) / uint64(sliceSize)
 	var dataSlices, paritySlices uint64
 	pos := 0
 	readU32 := func() (uint32, bool) {
@@ -445,6 +541,9 @@ func parseFAW4Recovery(r io.ReaderAt, recoveryOffset, recoveryStored, totalSize 
 		k, ok1 := readU32()
 		m, ok2 := readU32()
 		if !ok1 || !ok2 || k < 1 || k > faw4RecoveryMaxData || m < 1 || k+m > 256 {
+			return nil, bad
+		}
+		if dataSlices+uint64(k) > expectedData || paritySlices+uint64(m) > maxParity {
 			return nil, bad
 		}
 		wantM := uint32((percent*int(k) + 99) / 100)
@@ -594,16 +693,12 @@ func openFAW4Patcher(path string) (faw4Patcher, error) {
 		return nil, errors.New("Слишком много томов FAW 4")
 	}
 	if len(paths) == 1 {
-		f, e := os.OpenFile(paths[0], os.O_RDWR, 0)
+		f, st, e := faw4OpenRegular(paths[0], os.O_RDWR)
 		if e != nil {
 			return nil, e
 		}
-		st, e := f.Stat()
-		if e != nil || !st.Mode().IsRegular() || st.Size() < 0 {
+		if st.Size() < 0 {
 			f.Close()
-			if e != nil {
-				return nil, e
-			}
 			return nil, errors.New("Неподдерживаемый файл FAW 4")
 		}
 		return &faw4SinglePatcher{f: f, size: st.Size()}, nil
@@ -611,19 +706,15 @@ func openFAW4Patcher(path string) (faw4Patcher, error) {
 	mp := &faw4MultiPatcher{}
 	var total int64
 	for _, p := range paths {
-		f, e := os.OpenFile(p, os.O_RDWR, 0)
+		f, st, e := faw4OpenRegular(p, os.O_RDWR)
 		if e != nil {
 			mp.Close()
 			return nil, e
 		}
-		st, e := f.Stat()
-		if e != nil || !st.Mode().IsRegular() || st.Size() < 0 {
+		if st.Size() < 0 || total > int64(maxTotal)+(1<<30)-st.Size() {
 			f.Close()
 			mp.Close()
-			if e != nil {
-				return nil, e
-			}
-			return nil, errors.New("Неподдерживаемый файл FAW 4")
+			return nil, errors.New("Слишком большой файл FAW 4")
 		}
 		mp.files = append(mp.files, f)
 		mp.starts = append(mp.starts, total)
@@ -634,9 +725,122 @@ func openFAW4Patcher(path string) (faw4Patcher, error) {
 	return mp, nil
 }
 
+// faw4RepairPass verifies every stripe and reconstructs damaged slices. With
+// write=false nothing is written and the returned count is the number of
+// slices that would be repaired; every reconstructed slice is CRC-verified
+// against the stored recovery metadata. With write=true verified repairs are
+// written to the archive or its volumes.
+func faw4RepairPass(ctx context.Context, p faw4Patcher, info *faw4RecoveryInfo, write bool) (int, error) {
+	bad := errors.New("Повреждена запись восстановления FAW 4")
+	if info == nil || info.SliceSize != faw4RecoverySlice || info.ProtectedLen == 0 || info.ParityOffset < info.ProtectedLen {
+		return 0, bad
+	}
+	sliceSize := info.SliceSize
+	fixed := 0
+	sliceCursor := uint64(0)
+	parityCursor := uint64(0)
+	for si, st := range info.Stripes {
+		if e := check(ctx); e != nil {
+			return 0, e
+		}
+		k, m := st.K, st.M
+		if k < 1 || k > faw4RecoveryMaxData || m < 1 || k+m > 256 || len(st.CRCs) != k+m {
+			return 0, bad
+		}
+		data := make([][]byte, k)
+		for i := 0; i < k; i++ {
+			buf := make([]byte, sliceSize)
+			off := int64((sliceCursor + uint64(i)) * uint64(sliceSize))
+			if off < 0 || uint64(off) >= info.ProtectedLen {
+				return 0, bad
+			}
+			actual := int64(sliceSize)
+			if uint64(off)+uint64(actual) > info.ProtectedLen {
+				actual = int64(info.ProtectedLen - uint64(off))
+			}
+			if actual > 0 {
+				if e := faw4ReadFullAt(p, buf[:actual], off); e != nil {
+					return 0, e
+				}
+			}
+			data[i] = buf
+		}
+		parity := make([][]byte, m)
+		for j := 0; j < m; j++ {
+			buf := make([]byte, sliceSize)
+			off := int64(info.ParityOffset + (parityCursor+uint64(j))*uint64(sliceSize))
+			if e := faw4ReadFullAt(p, buf, off); e != nil {
+				return 0, e
+			}
+			parity[j] = buf
+		}
+		var badD, badP []int
+		for i := 0; i < k; i++ {
+			if crc32.ChecksumIEEE(data[i]) != st.CRCs[i] {
+				badD = append(badD, i)
+			}
+		}
+		for j := 0; j < m; j++ {
+			if crc32.ChecksumIEEE(parity[j]) != st.CRCs[k+j] {
+				badP = append(badP, j)
+			}
+		}
+		if len(badD) == 0 && len(badP) == 0 {
+			sliceCursor += uint64(k)
+			parityCursor += uint64(m)
+			continue
+		}
+		if len(badD)+len(badP) > m {
+			return 0, fmt.Errorf("Слишком много повреждённых фрагментов в полосе %d", si+1)
+		}
+		if e := faw4RSReconstruct(k, m, sliceSize, data, parity, badD, badP); e != nil {
+			return 0, fmt.Errorf("Не удалось восстановить полосу %d: %w", si+1, e)
+		}
+		for _, i := range badD {
+			if crc32.ChecksumIEEE(data[i]) != st.CRCs[i] {
+				return 0, fmt.Errorf("Восстановленный фрагмент данных не совпадает с CRC в полосе %d", si+1)
+			}
+		}
+		for _, j := range badP {
+			if crc32.ChecksumIEEE(parity[j]) != st.CRCs[k+j] {
+				return 0, fmt.Errorf("Восстановленный фрагмент чётности не совпадает с CRC в полосе %d", si+1)
+			}
+		}
+		if write {
+			for _, i := range badD {
+				off := int64((sliceCursor + uint64(i)) * uint64(sliceSize))
+				actual := int64(sliceSize)
+				if uint64(off)+uint64(actual) > info.ProtectedLen {
+					actual = int64(info.ProtectedLen - uint64(off))
+				}
+				if actual > 0 {
+					if _, e := p.WriteAt(data[i][:actual], off); e != nil {
+						return fixed, e
+					}
+				}
+				fixed++
+			}
+			for _, j := range badP {
+				off := int64(info.ParityOffset + (parityCursor+uint64(j))*uint64(sliceSize))
+				if _, e := p.WriteAt(parity[j], off); e != nil {
+					return fixed, e
+				}
+				fixed++
+			}
+		} else {
+			fixed += len(badD) + len(badP)
+		}
+		sliceCursor += uint64(k)
+		parityCursor += uint64(m)
+	}
+	return fixed, nil
+}
+
 // faw4RepairArchive repairs corrupted bytes in place. It returns the number
 // of repaired data/parity slices; 0 with nil error means the archive was
-// already intact.
+// already intact. A verification pass reconstructs and CRC-checks every
+// damaged stripe before anything is written, so invalid recovery metadata or
+// damage beyond the redundancy never modifies the archive.
 func faw4RepairArchive(ctx context.Context, path string) (int, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -669,85 +873,21 @@ func faw4RepairArchive(ctx context.Context, path string) (int, error) {
 	if e != nil {
 		return 0, e
 	}
-	sliceSize := info.SliceSize
-	fixed := 0
-	sliceCursor := uint64(0)
-	parityCursor := uint64(0)
-	for si, st := range info.Stripes {
-		if e := check(ctx); e != nil {
-			return fixed, e
-		}
-		k, m := st.K, st.M
-		data := make([][]byte, k)
-		for i := 0; i < k; i++ {
-			buf := make([]byte, sliceSize)
-			off := int64((sliceCursor + uint64(i)) * uint64(sliceSize))
-			actual := int64(sliceSize)
-			if uint64(off)+uint64(actual) > info.ProtectedLen {
-				actual = int64(info.ProtectedLen - uint64(off))
-			}
-			if actual > 0 {
-				if e := faw4ReadFullAt(p, buf[:actual], off); e != nil {
-					return fixed, e
-				}
-			}
-			data[i] = buf
-		}
-		parity := make([][]byte, m)
-		for j := 0; j < m; j++ {
-			buf := make([]byte, sliceSize)
-			off := int64(info.ParityOffset + (parityCursor+uint64(j))*uint64(sliceSize))
-			if e := faw4ReadFullAt(p, buf, off); e != nil {
-				return fixed, e
-			}
-			parity[j] = buf
-		}
-		var badD, badP []int
-		for i := 0; i < k; i++ {
-			if crc32.ChecksumIEEE(data[i]) != st.CRCs[i] {
-				badD = append(badD, i)
-			}
-		}
-		for j := 0; j < m; j++ {
-			if crc32.ChecksumIEEE(parity[j]) != st.CRCs[k+j] {
-				badP = append(badP, j)
-			}
-		}
-		if len(badD) == 0 && len(badP) == 0 {
-			sliceCursor += uint64(k)
-			parityCursor += uint64(m)
-			continue
-		}
-		if len(badD)+len(badP) > m {
-			return fixed, fmt.Errorf("Слишком много повреждённых фрагментов в полосе %d", si+1)
-		}
-		if e := faw4RSReconstruct(k, m, sliceSize, data, parity, badD, badP); e != nil {
-			return fixed, fmt.Errorf("Не удалось восстановить полосу %d: %w", si+1, e)
-		}
-		for _, i := range badD {
-			off := int64((sliceCursor + uint64(i)) * uint64(sliceSize))
-			actual := int64(sliceSize)
-			if uint64(off)+uint64(actual) > info.ProtectedLen {
-				actual = int64(info.ProtectedLen - uint64(off))
-			}
-			if actual > 0 {
-				if _, e := p.WriteAt(data[i][:actual], off); e != nil {
-					return fixed, e
-				}
-			}
-			fixed++
-		}
-		for _, j := range badP {
-			off := int64(info.ParityOffset + (parityCursor+uint64(j))*uint64(sliceSize))
-			if _, e := p.WriteAt(parity[j], off); e != nil {
-				return fixed, e
-			}
-			fixed++
-		}
-		sliceCursor += uint64(k)
-		parityCursor += uint64(m)
+	planned, e := faw4RepairPass(ctx, p, info, false)
+	if e != nil {
+		return 0, e
 	}
-	return fixed, nil
+	if planned == 0 {
+		return 0, nil
+	}
+	written, e := faw4RepairPass(ctx, p, info, true)
+	if e != nil {
+		return written, e
+	}
+	if written != planned {
+		return written, errors.New("Архив изменился во время восстановления FAW 4")
+	}
+	return written, nil
 }
 
 // faw4Repair explicitly repairs a FAW 4 archive (or volume set) in place using

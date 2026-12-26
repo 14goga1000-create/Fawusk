@@ -69,3 +69,7 @@
 - PE v4 detectors (av_v4_pe.go, av_v4_pe_dirs.go, av_v4_pe_sections.go): DataDirs-driven resource entropy >=7.2 (PE_RESOURCE_HIGH_ENTROPY review 20), TLS directory/callbacks (PE_TLS_DIRECTORY review 15), Authenticode certificate table bounds (PE_CERTIFICATE_TABLE_INVALID review 20), section raw out-of-bounds (PE_SECTION_OUT_OF_BOUNDS review 15), virtual-only exec section (PE_VIRTUAL_ONLY_EXEC_SECTION review 15); additive PE fields resource_entropy/tls/signed/dotnet/anomalies; fixed stats bytes JSON tag.
 - ELF v4 detector: PT_GNU_STACK executable segment -> signal exec_stack, ELF_EXEC_STACK review 15.
 - Tests: v4_pe_test.go, v4_pe_more_test.go, v4_elf_test.go, pefmt datadirs_test; EICAR/clear and clean-doc FP tests stay PASS; report_version remains 2 (additive fields only).
+
+## Alpha 0.19 / Engine 1.0.2 (working tree)
+- AV v4.1 script detectors: POWERSHELL_AMSI_BYPASS (malware 50), CREDENTIAL_ACCESS_LSASS (malware 50), CREDENTIAL_ACCESS_NTDS (malware 50), RANSOMWARE_BEHAVIOR (malware 50), SCRIPT_DOWNLOAD_EXEC (review 35). Files: av_v41_script.go, av_v41_script2.go; tests: v4_1_script_test.go (synthetic positives + benign script/docs FP clear).
+

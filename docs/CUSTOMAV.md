@@ -1,4 +1,11 @@
-# CustomAV v4 integration - Fawusk alpha 0.18
+# CustomAV v4.1 integration - Fawusk alpha 0.19
+
+## CustomAV v4.1 (engine 1.0.2 / Fawusk alpha 0.19)
+
+Additive on top of v4 (report format `report_version: 2`):
+- Script/plaintext detectors (`engine/av/av_v41_script.go`, `av_v41_script2.go`): `POWERSHELL_AMSI_BYPASS` (malware 50), `CREDENTIAL_ACCESS_LSASS` (50), `CREDENTIAL_ACCESS_NTDS` (50), `RANSOMWARE_BEHAVIOR` (50, combo of shadow-copy deletion and a destructive signal), `SCRIPT_DOWNLOAD_EXEC` (review 35).
+- Clean scripts/docs FP test: score 0; EICAR 100; tests `v4_1_script_test.go`.
+- Robustness: mutation/random tests for zstd/json/zip/rar/sevenzip, fuzz LZMA2 (248 315 execs) and XZ (58 404 execs) clean; AV pair-filter scan ~507–519 MB/s on 64 MiB clean text (21 allocs).
 
 ## CustomAV v4 (engine 1.0.1 / Fawusk alpha 0.18)
 

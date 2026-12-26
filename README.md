@@ -1,10 +1,17 @@
-# Fawusk — alpha 0.18
+# Fawusk — alpha 0.19
 
 **A minimal local Windows/Linux archiver being developed as a competitor to WinRAR and 7-Zip.** Early alpha; no demonstrated speed/compression/security superiority. Test on copies of important files.
 
 ## English
 
-### New in alpha 0.18 (main) - FAW 4: codec choice, encryption, recovery, volumes; Engine 1.0.1; CustomAV v4
+### New in alpha 0.19 (main) - FAW 4 security hardening and speed, CustomAV v4.1, Engine 1.0.2
+- **FAW 4 security audit fixed real issues.** Opening archives/volumes no longer follows symlinks/junctions (`Lstat` + reparse rejection + `os.SameFile` for reads and repair writes); repair now verifies the whole reconstruction before writing a single byte; recovery metadata and trailer parsing are strictly bounded (no allocations from untrusted counts, overflow checks); XZ decoder memory is capped to the declared block size (≤16 MiB); header/catalogue validation tightened (reserved bytes, KDF/salt/nonce rules, iteration bounds, block-size sums, password length, nonce domains, key/buffer clearing); setuid/setgid bits stripped on extraction; short writes detected; temp/stage files 0600/0700 with cleanup; volume suffix overflow and symlinked volume paths fixed.
+- **FAW 4 speed.** Parallel block decompression/extraction with bounded read-ahead (≤48 MiB): extract ~159 → ~210–217 MB/s, pack ~264 → ~285–305 MB/s on a 32 MiB mixed corpus; parallel recovery encoding (byte-identical output); in-place GCM seal and no raw-block copy. Encrypted archives: ~108 MB/s pack, ~80–91 MB/s extract.
+- **CustomAV v4.1.** New script/plaintext detectors: `POWERSHELL_AMSI_BYPASS`, `CREDENTIAL_ACCESS_LSASS`, `CREDENTIAL_ACCESS_NTDS`, `RANSOMWARE_BEHAVIOR` (shadow-copy deletion + destructive signal), `SCRIPT_DOWNLOAD_EXEC`; clean FP score 0, EICAR 100.
+- **Engine 1.0.2 / robustness.** zstd matcher micro-optimisation; AV pair-filter ~507–519 MB/s; mutation/random robustness tests for zstd, json, zip, rar, sevenzip; fuzz LZMA2 248 315 execs and XZ 58 404 execs clean; FAW 4 security/fuzz test suite and web API security tests (encrypted pack/open/unpack flow, option validation).
+- **Not done in 0.19 (honest):** deflate/checksum/FE1/archive/fawarc optimisations, further LZMA2/XZ speed-ups, extra parser bounds/fuzzing for zip/zstd/rar/7z/json, `go test -race` (unavailable: no gcc/cgo).
+
+### Retained from alpha 0.18 (main) - FAW 4: codec choice, encryption, recovery, volumes; Engine 1.0.1; CustomAV v4
 - **FAW 4 is the new default `.faw` format.** One container with selectable codec: **Zstd** (fast), **LZMA2** (maximum; own real LZMA2 encoder in engine 1.0.1) and **Auto** (both per solid block, smaller wins). Parallel solid blocks, random access, SHA-256/CRC32 integrity; FAW 1/2/3 stay readable (legacy FAW 3 packing as `faw3`).
 - **Password encryption.** PBKDF2-HMAC-SHA256 (600 000 iterations, 16-byte salt) + AES-256-GCM per frame; data and catalogue are encrypted, so names/sizes/modes/mtimes/symlink targets/contents are hidden without the password (wrong password -> clear error). PBKDF2 is not memory-hard; Argon2id is a possible later upgrade.
 - **Recovery Record.** Optional 1/2/3/5% Reed–Solomon over 64 KiB slices with CRC32 table; auto-repair on read + `faw4Repair` fix corrupted header/catalogue/data slices (up to the parity count per stripe; trailer/recovery metadata are not parity-protected).
@@ -133,7 +140,14 @@ MIT source; [third-party licences](THIRD_PARTY_NOTICES.md). [Indexed FAW 3 speci
 
 **Fawusk — минималистичный архиватор для Windows и Linux, который мы развиваем как конкурента WinRAR и 7-Zip.** Пока это альфа; превосходство не заявляем.
 
-### Новое в alpha 0.18 (main) — FAW 4: выбор кодека, шифрование, восстановление, тома; Engine 1.0.1; CustomAV v4
+### Новое в alpha 0.19 (main) — безопасность и скорость FAW 4, CustomAV v4.1, Engine 1.0.2
+- **Аудит безопасности FAW 4 закрыл реальные уязвимости.** Открытие архивов и томов больше не идёт по симлинкам/junction-точкам (`Lstat` + отказ от reparse + `os.SameFile` для чтения и записи при ремонте); repair сначала полностью проверяет восстановление и только потом пишет; разбор recovery-метаданных и трейлера строго ограничен (никаких аллокаций по недоверенным счётчикам, защита от переполнений); память XZ-декодера ограничена заявленным размером блока (≤16 МиБ); ужесточена проверка заголовка/каталога (резервные байты, правила KDF/соли/nonce, границы итераций, суммы размеров блоков, длина пароля, домены nonce, очистка ключа и буферов); биты setuid/setgid снимаются при извлечении; ловятся короткие записи; временные файлы 0600/0700 с очисткой; исправлены переполнение суффикса тома и симлинки-пути томов.
+- **Скорость FAW 4.** Параллельная распаковка блоков с ограниченным read-ahead (≤48 МиБ): извлечение ~159 → ~210–217 МБ/с, упаковка ~264 → ~285–305 МБ/с на смешанном корпусе 32 МиБ; параллельное кодирование recovery (побайтно идентичный результат); in-place GCM Seal без копии raw-блока. Зашифрованные архивы: ~108 МБ/с pack, ~80–91 МБ/с extract.
+- **CustomAV v4.1.** Новые детекторы в скриптах/тексте: `POWERSHELL_AMSI_BYPASS`, `CREDENTIAL_ACCESS_LSASS`, `CREDENTIAL_ACCESS_NTDS`, `RANSOMWARE_BEHAVIOR` (удаление теневых копий + разрушительный признак), `SCRIPT_DOWNLOAD_EXEC`; чистые FP score 0, EICAR 100.
+- **Engine 1.0.2 и устойчивость.** Микрооптимизация zstd-matcher; AV pair-фильтр ~507–519 МБ/с; mutation/random robustness-тесты zstd/json/zip/rar/sevenzip; fuzz LZMA2 248 315 execs и XZ 58 404 execs — чисто; suite безопасности/фазза FAW 4 и API-тесты (зашифрованный pack/open/unpack, валидация опций).
+- **Честно не сделано в 0.19:** оптимизации deflate/checksum/FE1/archive/fawarc, дополнительные ускорения LZMA2/XZ, доп. парсерные bounds/fuzz для zip/zstd/rar/7z/json, `go test -race` (недоступен: нет gcc/cgo).
+
+### Сохранено из alpha 0.18 (main) — FAW 4: выбор кодека, шифрование, восстановление, тома; Engine 1.0.1; CustomAV v4
 - **FAW 4 — новый формат `.faw` по умолчанию** (FAW 1/2/3 читаются; упаковка legacy FAW 3 доступна как `faw3`). Один контейнер, кодек выбирается под задачу: **Zstd** (быстро), **LZMA2** (максимум; собственный реальный LZMA2-энкодер в engine 1.0.1) и **Авто** (оба на каждый solid-блок, побеждает меньший). Параллельные solid-блоки, случайный доступ, целостность SHA-256/CRC32.
 - **Шифрование паролем:** PBKDF2-HMAC-SHA256 (600 000 итераций, случайная соль 16 Б) + AES-256-GCM на кадр; шифруются данные и каталог — без пароля не видны имена, размеры, права, mtime, цели симлинков и содержимое; неверный пароль — понятная ошибка. Заголовок/трейлер не шифруются (видны флаги и длины). PBKDF2 не memory-hard; Argon2id — возможное обновление позже.
 - **Recovery Record:** опционально 1/2/3/5% избыточности Reed–Solomon (GF(256)) по срезам 64 КиБ с таблицей CRC32; авто-ремонт при чтении и `faw4Repair` чинят битые срезы заголовка/каталога/данных (до числа parity-срезов на полосу; трейлер и метаданные recovery защищены только CRC32, не parity).

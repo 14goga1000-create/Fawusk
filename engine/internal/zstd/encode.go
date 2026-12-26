@@ -149,8 +149,7 @@ func (m *matcher) reset(window uint64) {
 }
 
 func hash4(data []byte, idx int) uint32 {
-	v := uint32(data[idx]) | uint32(data[idx+1])<<8 | uint32(data[idx+2])<<16 | uint32(data[idx+3])<<24
-	return (v * 2654435761) >> (32 - matcherHashBits)
+	return (binary.LittleEndian.Uint32(data[idx:]) * 2654435761) >> (32 - matcherHashBits)
 }
 
 func (m *matcher) insert(data []byte, idx int, base int64) {
@@ -170,13 +169,18 @@ func (m *matcher) insert(data []byte, idx int, base int64) {
 // findAndInsert searches for the longest match at data[idx:] (limited to
 // maxLen bytes), then inserts position idx into the hash chains.
 func (m *matcher) findAndInsert(data []byte, idx int, base int64, maxLen, maxChain, niceLen int) (bestLen, bestOff int) {
-	h := hash4(data, idx)
+	head := m.head
+	prev := m.prev
+	ringMask := m.ringMask
+	window := int64(m.window)
+	cur4 := binary.LittleEndian.Uint32(data[idx:])
+	h := (cur4 * 2654435761) >> (32 - matcherHashBits)
 	p := base + int64(idx)
-	minPos := p - int64(m.window)
+	minPos := p - window
 	if minPos < base {
 		minPos = base
 	}
-	candPlus := m.head[h]
+	candPlus := head[h]
 	for depth := 0; depth < maxChain && candPlus > 0; depth++ {
 		cand := candPlus - 1
 		if cand < minPos || cand >= p {
@@ -186,9 +190,13 @@ func (m *matcher) findAndInsert(data []byte, idx int, base int64, maxLen, maxCha
 		if ci < 0 || ci >= idx {
 			break
 		}
-		// Reject hash collisions cheaply before comparing further.
-		if binary.LittleEndian.Uint32(data[ci:]) != binary.LittleEndian.Uint32(data[idx:]) {
-			candPlus = m.nextCandidate(cand)
+		if binary.LittleEndian.Uint32(data[ci:]) != cur4 {
+			d := prev[uint32(cand)&ringMask]
+			if d <= 0 {
+				candPlus = 0
+			} else {
+				candPlus = cand - int64(d) + 1
+			}
 			continue
 		}
 		if bestLen > 0 {
@@ -196,7 +204,12 @@ func (m *matcher) findAndInsert(data []byte, idx int, base int64, maxLen, maxCha
 				break
 			}
 			if data[ci+bestLen] != data[idx+bestLen] {
-				candPlus = m.nextCandidate(cand)
+				d := prev[uint32(cand)&ringMask]
+				if d <= 0 {
+					candPlus = 0
+				} else {
+					candPlus = cand - int64(d) + 1
+				}
 				continue
 			}
 		}
@@ -211,17 +224,22 @@ func (m *matcher) findAndInsert(data []byte, idx int, base int64, maxLen, maxCha
 				break
 			}
 		}
-		candPlus = m.nextCandidate(cand)
+		d := prev[uint32(cand)&ringMask]
+		if d <= 0 {
+			candPlus = 0
+		} else {
+			candPlus = cand - int64(d) + 1
+		}
 	}
 	delta := int32(0)
-	if hp := m.head[h]; hp > 0 {
+	if hp := head[h]; hp > 0 {
 		d := p - (hp - 1)
-		if d > 0 && d <= int64(m.window) {
+		if d > 0 && d <= window {
 			delta = int32(d)
 		}
 	}
-	m.prev[uint32(p)&m.ringMask] = delta
-	m.head[h] = p + 1
+	prev[uint32(p)&ringMask] = delta
+	head[h] = p + 1
 	return bestLen, bestOff
 }
 

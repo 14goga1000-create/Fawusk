@@ -8,10 +8,10 @@ try {
     $oldOS = $env:GOOS; $oldArch = $env:GOARCH; $oldCGO = $env:CGO_ENABLED
     try {
         $env:GOOS = 'windows'; $env:GOARCH = 'amd64'; $env:CGO_ENABLED = '0'
-        go build -trimpath -ldflags='-s -w -H=windowsgui' -o dist/Fawusk-alpha-0.18.exe .
+        go build -trimpath -ldflags='-s -w -H=windowsgui' -o dist/Fawusk-alpha-0.19.exe .
         if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
     } finally { $env:GOOS = $oldOS; $env:GOARCH = $oldArch; $env:CGO_ENABLED = $oldCGO }
-    Write-Host 'Built dist/Fawusk-alpha-0.18.exe (unsigned alpha).'
+    Write-Host 'Built dist/Fawusk-alpha-0.19.exe (unsigned alpha).'
 
     # Windows installer (NSIS 3, Modern UI 2). Optional: set NSIS_DIR or put makensis.exe in PATH.
     $makensis = $null
@@ -24,15 +24,15 @@ try {
         if ($cmd) { $makensis = $cmd.Source }
     }
     if ($makensis) {
-        $exePath = (Resolve-Path dist/Fawusk-alpha-0.18.exe).Path
-        $outPath = Join-Path (Resolve-Path dist).Path 'Fawusk-alpha-0.18-setup.exe'
+        $exePath = (Resolve-Path dist/Fawusk-alpha-0.19.exe).Path
+        $outPath = Join-Path (Resolve-Path dist).Path 'Fawusk-alpha-0.19-setup.exe'
         Push-Location (Join-Path $PSScriptRoot 'installer\windows')
         try {
             & $makensis /V2 "/DEXE_PATH=$exePath" "/DOUT_PATH=$outPath" 'fawusk.nsi'
             if ($LASTEXITCODE -ne 0) { throw 'NSIS installer build failed.' }
         } finally { Pop-Location }
         if (-not (Test-Path $outPath)) { throw 'NSIS did not produce the installer.' }
-        Write-Host 'Built dist/Fawusk-alpha-0.18-setup.exe (Windows installer).'
+        Write-Host 'Built dist/Fawusk-alpha-0.19-setup.exe (Windows installer).'
     } else {
         Write-Warning 'NSIS (makensis.exe) not found: Windows installer skipped. Set NSIS_DIR to an extracted nsis-3.10 directory.'
     }

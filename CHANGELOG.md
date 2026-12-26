@@ -1,5 +1,24 @@
 # Changelog
 
+## Alpha 0.19 (main) - FAW 4 security hardening and speed, CustomAV v4.1, Engine 1.0.2
+
+- **FAW 4 security fixes (audit).**
+  - High: blocked symlink/junction bypass when opening archives and volumes (`Lstat` + reparse-point rejection + `os.SameFile`), for both reading and repair write paths.
+  - High: repair is now two-pass (full verification of every reconstructed data/parity slice before any write); on any error/over-repair/invalid metadata nothing is written.
+  - High: recovery metadata DoS/allocations bounded early (stripe count, metadata size, parity alignment, k/m limits); trailer offsets checked against archive size with overflow protection and paired zero/nonzero rules.
+  - High: XZ decoder memory capped to the declared block size (≤16 MiB) and output bounded; no more 256 MiB dictionary allocation from untrusted payloads.
+  - Hardened header/catalogue validation: zero reserved bytes, KDF/salt/nonce rules for encrypted vs plain archives, iteration bounds 1000..5 000 000 (and cap on reading), raw block sizes sum to total, stored sizes include GCM tag, password length limit 1024, nonce domains per frame, key/catalogue/block buffers cleared.
+  - Medium: setuid/setgid bits stripped on extraction, short writes detected, temp/stage files 0600/0700 with cleanup on error, volume suffix overflow fixed, symlinked volume paths rejected, safe GCM Open buffering (Go zeroes dst on auth failure).
+- **FAW 4 speed.**
+  - Parallel block decompression/extraction (bounded read-ahead ≤48 MiB, writes/hashes/order sequential): extract ~159 → ~210–217 MB/s on a 32 MiB mixed corpus; serial 207 ms vs parallel 152 ms (~26% faster in the same run).
+  - Pack ~264 → ~285–305 MB/s (no raw-block copy, in-place GCM seal, parallel recovery encoding with byte-identical output).
+  - Encrypted archives: ~108 MB/s pack, ~80–91 MB/s extract (PBKDF2 600k + sequential GCM chain).
+  - Engine 1.0.2: zstd matcher micro-optimisation (hoisted state, cached cur4); AV pair-filter ~507–519 MB/s.
+- **CustomAV v4.1.** New script/plaintext detectors: `POWERSHELL_AMSI_BYPASS` (malware, 50), `CREDENTIAL_ACCESS_LSASS` (50), `CREDENTIAL_ACCESS_NTDS` (50), `RANSOMWARE_BEHAVIOR` (50, shadow-copy deletion + destructive second signal), `SCRIPT_DOWNLOAD_EXEC` (review, 35). Clean scripts/docs FP score 0, EICAR 100.
+- **Robustness/tests.** Engine mutation/random robustness tests for zstd, json, zip, rar, sevenzip; fuzz LZMA2 248 315 execs and XZ 58 404 execs clean; FAW 4 security test suite (crafted headers/trailers/catalogues, mutation loop over plain and encrypted+recovery archives, volumes, repair limits, denial-of-service sizes, path traversal, symlink targets, temp-file cleanup, leak checks); web API tests for FAW 4 pack options and encrypted open/unpack flow.
+- **Not done in 0.19 (honest):** planned optimisations for deflate, checksum (XXH64/CRC32/MD5), FE1, archive/fawarc and further LZMA2/XZ speed-ups; additional parser bounds/fuzzing for zip/zstd/rar/7z/json beyond the new robustness tests; `go test -race` (no gcc/cgo on the build machine).
+- **Engine 1.0.2**, `lawo-av/1.0.2`, Fawusk alpha 0.19; main and new-engine synced.
+
 ## Alpha 0.18 (main) - FAW 4: codec choice, encryption, recovery, volumes; Engine 1.0.1; CustomAV v4
 
 - **FAW 4 is the new default `.faw` format** (FAW 1/2/3 remain readable; legacy FAW 3 packing is still available as `faw3`).
