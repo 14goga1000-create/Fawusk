@@ -1,5 +1,13 @@
 # Changelog
 
+## Alpha 0.23 (main) - performance, engine gaps closed, improvements (Engine 1.3.0)
+
+- **FAW 4 performance.** Streaming extraction (>cache limit/low memory) rewritten like the cached path (pre-open pool, 2 write + 2 finish + 1 hash, interleaved order) with a ~16 MiB LRU of decoded blocks and sequential prefetch: **~311 → 438-508 MB/s (~1.6x, median ~495)** on the 32 MiB benchmark. Cached extract ~550 MB/s, pack ~950 MB/s (no regression). Adaptive cache threshold `(MemoryMiB-128)/8` MiB (64-192, default 112 MiB); decode prefetch 4 for encrypted/LZMA2; recovery encode 8 workers on >=512 MiB. New benchmarks: UnpackStreaming, Pack/UnpackLargeFile, KDF.
+- **Engine 1.3.0 speed.** Table-driven hex codec: `HexEncode` 623.8 → **922.5 MB/s (+48%)**, `HexDecode` 155.3 → **1090.3 MB/s (~7x)**; CRC32 slicing-by-16: IEEE 1737 → **2851.5 MB/s (+64%)**, CRC32C 2884.3 MB/s, 0 allocs.
+- **Engine gap closed.** `faweng.DecodeBlock(0, data)` now accepts the canonical empty block (`len(data)==0`) and returns `ErrCorrupt` for any non-empty `data` (both decode paths); regression tests `codec_zero_edge_test.go` + `codec_regression_test.go`.
+- **Web UI real progress.** `/api/progress` (token-protected): context observer of `emitWorkProgress` stores active/phase/percent/done/total/elapsed_ms/text; wrapped in open/pack/unpack; UI polls every 450 ms (first at 400 ms), drives the busy overlay bar/percent + server text (phase/speed/ETA), silent fallback to timer, stops on end/cancel via AbortController and stale-run guards; 24/24 headless checks.
+- **Checks.** Engine vet 0 / tests PASS / Linux build OK; Fawusk vet 0 / tests PASS / verify PASS; fpCheck on release EXE: 675 files, 755/755 non-clean 0, score 0, EICAR 100. Honest gaps: encrypted FAW 4 pack/extract unchanged (PBKDF2 600k ~80 ms serial); engine optimizations for deflate/pattern/zip/fawarc/LZMA2/XZ/zstd/MD5/XXH64, E2 zero-stdlib backends and further CustomAV audit were not done in 0.23.
+
 ## Alpha 0.22 (main) - bug fixes only (Engine 1.2.1)
 
 - **FAW 4 fixes.** Windows long paths >260 in native staging (`\\?\` prefix) → `nativePath` for long/relative paths; concurrent auto-repair of one archive (in-process mutex + reopen even when `fixed == 0`); multi-volume publish rollback (delete target only if `SameFile(tmp, final)`) and volume-count overflow fixed; `faw4_bugfix_test.go`/`faw4_bugfix_windows_test.go` (long paths, concurrent repair, rollback on 3rd volume, ENOSPC on writes, cancel leaks, unicode/1024-byte passwords, tiny recovery archives, hidden/read-only files).

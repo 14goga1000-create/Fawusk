@@ -1,32 +1,30 @@
-# Fawusk alpha 0.22 — только исправление багов (Engine 1.2.1)
+# Fawusk alpha 0.23 — производительность, закрытие дыр движка, усовершенствование (Engine 1.3.0)
 
-**Главное:** без новых фич — исправлены реальные баги FAW 4, веб-интерфейса и движка. Чистый FP 0 (751/751 файлов), EICAR 100, скорость распаковки без регресса (504,5 МБ/с).
+**Главное:** FAW 4 streaming-extract ускорен ~1,6× (до 438–508 МБ/с), cached ~550 МБ/с и pack ~950 МБ/с; движок ускорил hex (+48%/~7×) и CRC32 (+64%), закрыт edge `DecodeBlock(0,data)`; веб-UI получил реальный прогресс через `/api/progress`. FP 0 (755/755), EICAR 100.
 
-## FAW 4 — исправленные баги
-- **High:** Windows длинные пути >260 в native-stage (прямой `CreateFile` без `\\?\`) → `nativePath(full)` для путей ≥200 символов/относительных; тест `TestFAW4BugfixLongPaths` (дерево >300 символов, pack/unpack).
-- **High:** конкурентный auto-repair одного архива — глобальный `faw4RepairMu`, `walkFAW4` переоткрывает источник после ремонта даже при `fixed == 0`; тест `TestFAW4BugfixConcurrentAutoRepair` (2 горутины, обе успешны, повторный repair `fixed=0`).
-- **Medium:** multi-volume publish rollback (целевой том удаляется только если `SameFile(tmp, final)`) и переполнение `(total+volumeSize-1)` → безопасный `nVol`; тест `TestFAW4BugfixVolumePublishRollback` (сбой на 3-м томе, повторная упаковка ок).
-- Доп. регресс-тесты: ENOSPC на `WriteFile` (cached+streaming), отмена extract ×12 без утечек/остатков, unicode/1024/1025-байтные пароли, крошечный recovery-архив, Windows hidden/system/read-only.
+## FAW 4 — производительность
+- **Streaming-extract (>64 МиБ / низкая память):** новый `faw4_stream.go` — та же архитектура, что у cached (pre-open пул 4×64, 2 write + 2 finish + 1 hash, interleaved порядок крупных/мелких), плюс небольшой LRU декодированных блоков (~16 МиБ) и последовательный prefetch (приоритет «тяжёлых» блоков только для cached). Бенч 32 МиБ: **~311 → 438–508 МБ/с (~1,6×, медиана ~495)**.
+- **Cached extract:** ~550 МБ/с (546–554) — без регресса; **pack:** 850–1011 МБ/с (медиана ~950).
+- Адаптивный порог кэша: `(MemoryMiB−128)/8` МиБ с клампом 64–192 (дефолт 112 МиБ); prefetch 4 для encrypted/LZMA2 блоков (Zstd — 2); recovery-encode — 8 воркеров при памяти ≥512 МиБ (вывод побайтно идентичен).
+- Новые бенчмарки: `BenchmarkFAW4UnpackStreaming`, `Pack/UnpackLargeFile`, `KDF`. Large-file pack ~335 МБ/с упирается в zstd-энкодер движка; encrypted pack/unpack ~279/223 МБ/с — PBKDF2 600k ~80 мс последовательный.
 
-## Web UI — исправленные баги
-- Шорткаты больше не срабатывают при вводе в поля (`Ctrl+L` осознанно переводит в поле пути); `Esc`: модалка → отмена busy; guard после «Выход»/фатальной страницы.
-- `End` в таблице на 100k строк больше не рендерит весь список (прыжок на последнюю отрисованную строку, догрузка чанками); `Ctrl+A` по `e.code`.
-- Предпросмотр из зашифрованного архива теперь передаёт пароль в `/api/preview` (сервер принимает `password`); пустой пароль → подсказка без лишнего запроса.
-- Обработаны промисы в парольных модалках; `doUnpack` проверяет `av.permitted`; файловый браузер: `cur.path` только после успешной загрузки, сброс выделения при ошибке/загрузке, Esc закрывает модалку при неизменном фильтре.
-- Гонки: язык в шапке и сохранение настроек защищены счётчиками запросов; ошибки UI после `endRun` показываются тостом.
-- Проверка: `node --check` + **45/45 headless-Chrome проверок**, 0 ошибок консоли/CSP.
+## Engine 1.3.0 — скорость и закрытие дыр
+- Hex-таблицы (`internal/encode/hex.go`): `HexEncode` 623,8 → **922,5 МБ/с (+48%)**, `HexDecode` 155,3 → **1 090,3 МБ/с (~7×)**, 0/1/2 allocs.
+- CRC32 slicing-by-16 (`internal/checksum/crc32.go`): CRC32-IEEE 1 737 → **2 851,5 МБ/с (+64%)**, CRC32C **2 884,3 МБ/с**, 0 allocs.
+- Закрыт low-edge `faweng.DecodeBlock(0, data)`: канонический пустой блок (`len(data)==0`) принимается, любой непустой `data` → `ErrCorrupt` (обе ветки декода); тесты `codec_zero_edge_test.go` + `codec_regression_test.go` PASS.
+- Честные пробелы: deflate/pattern/zip/fawarc/LZMA2/XZ/zstd/MD5/XXH64 не оптимизировались, E2 zero-stdlib бэкенды граничных швов и доп. аудит CustomAV не делались.
 
-## Engine 1.2.1 — проверка и фиксы
-- Подтверждённых багов в `engine/**` не найдено; добавлен `engine/internal/faweng/codec_regression_test.go` (negative/oversized `dstLen`, FE1 roundtrip всех уровней, truncated/random без паник); `FuzzDecodeBlock` 2 с — 301 272 execs, без падений.
-- Известный low-severity edge (не менялся): `faweng.DecodeBlock(0, data)` возвращает пустой результат без валидации `data` — старое поведение.
-- `-race` недоступен (нет gcc/cgo); `go vet ./...` 0, `go test -count=1 ./...` PASS, `GOOS=linux go build ./...` OK.
+## Web UI — реальный прогресс
+- Сервер: `work_progress_web.go` — наблюдатель `emitWorkProgress` через ctx (`active/phase/percent/done/total/elapsed_ms/text`), `GET /api/progress` (токен), обёрнуты `apiOpen`/`apiPack`/`apiUnpack`; `work_progress_web_test.go` PASS.
+- UI: опрос каждые 450 мс (первый через 400 мс, без наложения; быстрые `/api/fs`/`preview` не опрашивают) — при `active && total>0` детерминированная полоса (`width`, `aria-valuenow`) + серверный текст (фаза/скорость/ETA); фазы скана без `total` — анимированная полоса + текст; `!active`/ошибка — тихий откат на таймер (`elapsedOnly`); остановка в `endRun`/отмене/новом ране (`stopRunProgress` + `AbortController`), защита от stale-ответов, минимум DOM-трэша.
+- Проверка: `node --check` + **24/24 headless-Chrome проверок**, UI Go-тесты `ok`.
 
 ## Проверки и файлы релиза
-- Fawusk: `go vet .` 0, `go test -count=1 .` PASS (~35 с), `fawusk.verify(full, linuxBuild)` PASS; `fawusk.fpCheck` на релизном EXE: 671 файл, raw 12 686 879 Б, zip 6 644 745 Б, **751/751 non-clean 0**, score 0, EICAR 100 — PASS.
-- Регресс скорости: `BenchmarkFAW4Unpack` 66.5 мс / **504,5 МБ/с**.
-- `Fawusk-alpha-0.22.exe` 9 832 960 Б, `Fawusk-alpha-0.22-setup.exe` 3 334 833 Б, `Fawusk-alpha-0.22-linux-x64.tar.gz` 4 122 637 Б, `Fawusk-alpha-0.22-linux-x64-installer.run` 4 134 826 Б, `SHA256SUMS.txt` 3 519 Б.
+- Engine: `go vet ./...` 0, `go test -count=1 -timeout=180s ./...` PASS, `GOOS=linux go build ./...` OK. Fawusk: `go vet .` 0, `go test -count=1 .` PASS, `fawusk.verify(full, linuxBuild)` PASS; `fawusk.fpCheck` на релизном EXE: 675 файлов, raw 12 704 461 Б, zip 6 649 633 Б, **755/755 non-clean 0**, score 0, EICAR 100 — PASS.
+- `Fawusk-alpha-0.23.exe` 9 840 640 Б, `Fawusk-alpha-0.23-setup.exe` 3 336 377 Б, `Fawusk-alpha-0.23-linux-x64.tar.gz` 4 130 819 Б, `Fawusk-alpha-0.23-linux-x64-installer.run` 4 143 338 Б, `SHA256SUMS.txt` 3 910 Б.
 - Ветки: `main` и `new-engine` синхронизированы; `legacy-library` — архив библиотечной ветки.
 
 ## Ограничения
-- Межпроцессной блокировки repair нет (только in-process mutex); stale `.fawusk-unpack-*` после жёсткого kill не подчищаются; TOCTOU pack проверен аудитом, без детерминированного теста гонки.
+- Шифрованный FAW 4 не ускорен: >50% времени — последовательный PBKDF2 600k (~80 мс, by design формата).
+- Large-file pack на случайных данных ограничен zstd-энкодером движка (~335 МБ/с); абсолютные цифры на общей машине с Defender плавают между прогонами.
 - Linux-бинарник кросс-компилирован, на реальном Linux не запускался.

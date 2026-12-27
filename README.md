@@ -1,10 +1,16 @@
-# Fawusk — alpha 0.22
+# Fawusk — alpha 0.23
 
 **A minimal local Windows/Linux archiver being developed as a competitor to WinRAR and 7-Zip.** Early alpha; no demonstrated speed/compression/security superiority. Test on copies of important files.
 
 ## English
 
-### New in alpha 0.22 (main) - bug fixes only (Engine 1.2.1)
+### New in alpha 0.23 (main) - performance, engine gaps closed, improvements (Engine 1.3.0)
+- **FAW 4:** streaming extract **~311 → 438-508 MB/s (~1.6x)** via cached-style pipeline + ~16 MiB LRU + sequential prefetch; cached extract ~550 MB/s, pack ~950 MB/s; adaptive cache threshold; 4-block prefetch for encrypted/LZMA2; 8 recovery workers; new streaming/large-file/KDF benchmarks.
+- **Engine 1.3.0:** hex encode +48% (922 MB/s), hex decode ~7x (1090 MB/s), CRC32 slicing-by-16 +64% (2851 MB/s), CRC32C 2884 MB/s; `DecodeBlock(0,data)` edge closed (canonical empty ok, non-empty → ErrCorrupt).
+- **Web UI:** real progress — `/api/progress` + 450 ms polling drives busy overlay bar/percent and phase/speed/ETA text; silent fallback to timer; stops on end/cancel; 24/24 headless checks.
+- **Checks:** engine/Fawusk vet/tests/verify PASS; FP 755/755 clean, EICAR 100. Encrypted FAW 4 unchanged (PBKDF2 serial ~80 ms); deflate/pattern/zip/fawarc/LZMA2/XZ/zstd/MD5/XXH64 and E2 seams not optimized in 0.23.
+
+### Retained from alpha 0.22 (main) - bug fixes only (Engine 1.2.1)
 - **FAW 4:** Windows long paths >260 in native staging (`\\?\` prefix), concurrent auto-repair locking, multi-volume rollback and volume-count overflow; new bugfix/stress tests.
 - **Web UI:** shortcuts no longer fire while typing in fields; `End` on huge lists loads one chunk; preview from encrypted archives uses the password (`/api/preview` password); password-modal promises handled; file-browser path/selection state fixed; language/settings response races fixed; swallowed post-run errors surfaced.
 - **Engine:** regression test for faweng DecodeBlock/FE1; fuzz 301 272 execs clean; no confirmed engine bugs.
@@ -160,7 +166,13 @@ MIT source; [third-party licences](THIRD_PARTY_NOTICES.md). [Indexed FAW 3 speci
 
 **Fawusk — минималистичный архиватор для Windows и Linux, который мы развиваем как конкурента WinRAR и 7-Zip.** Пока это альфа; превосходство не заявляем.
 
-### Новое в alpha 0.22 (main) — только исправление багов (Engine 1.2.1)
+### Новое в alpha 0.23 (main) — производительность, закрытие дыр движка, усовершенствование (Engine 1.3.0)
+- **FAW 4:** streaming-extract **~311 → 438–508 МБ/с (~1,6×)** через пайплайн уровня cached + LRU ~16 МиБ + последовательный prefetch; cached unpack ~550 МБ/с, pack ~950 МБ/с; адаптивный порог кэша; prefetch 4 для encrypted/LZMA2; 8 воркеров recovery; новые бенчи streaming/large-file/KDF.
+- **Engine 1.3.0:** hex encode +48% (922 МБ/с), hex decode ~7× (1 090 МБ/с), CRC32 slicing-by-16 +64% (2 851 МБ/с), CRC32C 2 884 МБ/с; закрыт edge `DecodeBlock(0,data)` (канонический пустой ок, непустой → ErrCorrupt).
+- **Web UI:** реальный прогресс — `/api/progress` + опрос каждые 450 мс двигает полосу/процент и текст фазы/скорости/ETA; тихий откат на таймер; остановка при завершении/отмене; 24/24 headless-проверок.
+- **Проверки:** vet/тесты/verify PASS; FP 755/755 чисто, EICAR 100. Шифрованный FAW 4 без изменений (PBKDF2 serial ~80 мс); deflate/pattern/zip/fawarc/LZMA2/XZ/zstd/MD5/XXH64 и E2-швы не оптимизировались.
+
+### Сохранено из alpha 0.22 (main) — только исправление багов (Engine 1.2.1)
 - **FAW 4:** длинные пути Windows >260 в native-staging (`\\?\`), блокировка конкурентного auto-repair, откат multi-volume publish и переполнение числа томов; новые регресс-тесты.
 - **Web UI:** шорткаты не срабатывают при вводе в поля; `End` на огромных списках грузит один чанк; предпросмотр из зашифрованного архива передаёт пароль (`/api/preview`); обработаны промисы парольных модалок; исправлены состояние файлового браузера, гонки языка/настроек и проглатывание ошибок после `endRun`.
 - **Engine:** регресс-тест faweng DecodeBlock/FE1, фазз 301 272 execs чисто; подтверждённых багов движка не найдено.

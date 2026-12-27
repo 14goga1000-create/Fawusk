@@ -1,3 +1,10 @@
+# Alpha 0.23 delivery checks (performance + engine fixes + real UI progress, Engine 1.3.0)
+- **FAW 4.** Streaming extract ~311→438-508 MB/s (~1.6x, median ~495); cached ~550, pack ~950 MB/s; adaptive cache 112 MiB; prefetch 4 encrypted/LZMA2; 8 recovery workers. Benchmarks added. `go vet .` 0, `go test -count=1 -run 'FAW4|Faw4' .` PASS (~12.5 s), full `go test .` PASS (~30.5 s), `GOOS=linux go build .` OK.
+- **Engine 1.3.0.** hex encode 922.5 MB/s (+48%), hex decode 1090.3 (~7x), CRC32 IEEE 2851.5 (+64%), CRC32C 2884.3; `DecodeBlock(0,data)` edge closed (`codec_zero_edge_test.go`, `codec_regression_test.go`). `go vet ./...` 0, tests PASS, Linux build OK.
+- **Web UI.** `/api/progress` + 450 ms polling; `work_progress_web_test.go` PASS; `node --check`; 24/24 headless checks; UI Go tests ok.
+- **Fawusk.** vet 0, `go test -count=1 .` PASS, `fawusk.verify(full, linuxBuild)` PASS; `fawusk.fpCheck` on dist/Fawusk-alpha-0.23.exe: 675 files, raw 12 704 461, zip 6 649 633, 755/755 non-clean 0, score 0, EICAR 100 — PASS.
+- **Artifacts (27.12.2026).** exe 9 840 640 (0.23.0.0), setup 3 336 377, tar.gz 4 130 819, installer.run 4 143 338, SHA256SUMS.txt 3 910.
+
 # Alpha 0.22 delivery checks (bugfix only, Engine 1.2.1)
 - **FAW 4 bugfixes.** High: Windows >260-char paths in native staging (`nativePath`, `TestFAW4BugfixLongPaths`); High: concurrent auto-repair (`faw4RepairMu` + reopen on `fixed==0`, `TestFAW4BugfixConcurrentAutoRepair`); Medium: multi-volume publish rollback + volume-count overflow (`TestFAW4BugfixVolumePublishRollback`); plus ENOSPC write hook, cancel leak test, unicode/1024-byte passwords, tiny recovery archive, Windows hidden/read-only attributes.
 - **Web UI bugfixes.** 12 real bugs fixed in `linuxui/app.js` (shortcuts in fields, End/100k rows, encrypted preview password, unhandled promises, file-browser state, Esc handling, language/settings races, post-endRun errors). `node --check` + 45/45 headless-Chrome checks PASS.

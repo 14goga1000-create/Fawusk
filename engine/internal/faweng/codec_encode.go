@@ -183,6 +183,9 @@ func DecodeBlock(dstLen int, data []byte) ([]byte, error) {
 		return nil, ErrCorrupt
 	}
 	if dstLen == 0 {
+		if len(data) != 0 {
+			return nil, ErrCorrupt
+		}
 		return []byte{}, nil
 	}
 	var m fe1Models
@@ -198,6 +201,9 @@ func decodeFE1Into(out []byte, dstLen int, data []byte, m *fe1Models) ([]byte, e
 		return nil, ErrCorrupt
 	}
 	if dstLen == 0 {
+		if len(data) != 0 {
+			return nil, ErrCorrupt
+		}
 		return []byte{}, nil
 	}
 	d, err := newRangeDecoder(data)

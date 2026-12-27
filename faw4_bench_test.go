@@ -58,6 +58,85 @@ func faw4PerfCorpus(b *testing.B, total int) string {
 	return src
 }
 
+// BenchmarkFAW4UnpackStreaming forces the streaming path (cache limit 0) on
+// the same 32 MiB corpus to compare it against the cached path.
+func BenchmarkFAW4UnpackStreaming(b *testing.B) {
+	src := faw4PerfCorpus(b, 32<<20)
+	root := b.TempDir()
+	out := filepath.Join(root, "bench.faw")
+	ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd"})
+	if e := packFAW4(ctx, []string{src}, out, 1, nil); e != nil {
+		b.Fatal(e)
+	}
+	oldLimit := faw4ExtractCacheLimit
+	faw4ExtractCacheLimit = 0
+	defer func() { faw4ExtractCacheLimit = oldLimit }()
+	b.SetBytes(32 << 20)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		dest := filepath.Join(root, fmt.Sprintf("out-%d", i))
+		if e := walkFAW4(context.Background(), out, dest, nil, nil); e != nil {
+			b.Fatal(e)
+		}
+	}
+}
+
+// BenchmarkFAW4LargeFile measures pack/unpack of one 16 MiB file.
+func BenchmarkFAW4PackLargeFile(b *testing.B) {
+	root := b.TempDir()
+	src := filepath.Join(root, "src")
+	os.MkdirAll(src, 0700)
+	data := faw4PseudoRandom(0x1234567, 16<<20)
+	if e := os.WriteFile(filepath.Join(src, "large.bin"), data, 0600); e != nil {
+		b.Fatal(e)
+	}
+	b.SetBytes(16 << 20)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		out := filepath.Join(b.TempDir(), "bench.faw")
+		ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd"})
+		if e := packFAW4(ctx, []string{src}, out, 1, nil); e != nil {
+			b.Fatal(e)
+		}
+	}
+}
+
+func BenchmarkFAW4UnpackLargeFile(b *testing.B) {
+	root := b.TempDir()
+	src := filepath.Join(root, "src")
+	os.MkdirAll(src, 0700)
+	data := faw4PseudoRandom(0x1234567, 16<<20)
+	if e := os.WriteFile(filepath.Join(src, "large.bin"), data, 0600); e != nil {
+		b.Fatal(e)
+	}
+	out := filepath.Join(root, "bench.faw")
+	ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd"})
+	if e := packFAW4(ctx, []string{src}, out, 1, nil); e != nil {
+		b.Fatal(e)
+	}
+	b.SetBytes(16 << 20)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		dest := filepath.Join(root, fmt.Sprintf("out-%d", i))
+		if e := walkFAW4(context.Background(), out, dest, nil, nil); e != nil {
+			b.Fatal(e)
+		}
+	}
+}
+
+func BenchmarkFAW4KDF(b *testing.B) {
+	salt := make([]byte, 16)
+	for i := range salt {
+		salt[i] = byte(i + 1)
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, e := faw4DeriveKey("benchmark-password", salt, faw4KDFIterations); e != nil {
+			b.Fatal(e)
+		}
+	}
+}
+
 func BenchmarkFAW4Pack(b *testing.B) {
 	src := faw4PerfCorpus(b, 32<<20)
 	b.SetBytes(32 << 20)

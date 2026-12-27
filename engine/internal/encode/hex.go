@@ -2,19 +2,29 @@ package encode
 
 const hexAlphabet = "0123456789abcdef"
 
+var hexVal [256]int8
+var hexPair [256]uint16
+
+func init() {
+	for i := range hexVal {
+		hexVal[i] = -1
+	}
+	for c := byte('0'); c <= '9'; c++ {
+		hexVal[c] = int8(c - '0')
+	}
+	for c := byte('a'); c <= 'f'; c++ {
+		hexVal[c] = int8(c-'a') + 10
+		hexVal[c-('a'-'A')] = int8(c-'a') + 10
+	}
+	for i := 0; i < 256; i++ {
+		hexPair[i] = uint16(hexAlphabet[i>>4]) | uint16(hexAlphabet[i&0x0f])<<8
+	}
+}
+
 // hexNibble returns the value of an ASCII hex digit. It accepts both lower
 // and upper case letters and returns -1 for any other byte.
 func hexNibble(c byte) int {
-	switch {
-	case c >= '0' && c <= '9':
-		return int(c - '0')
-	case c >= 'a' && c <= 'f':
-		return int(c-'a') + 10
-	case c >= 'A' && c <= 'F':
-		return int(c-'A') + 10
-	default:
-		return -1
-	}
+	return int(hexVal[c])
 }
 
 // AppendHexEncode appends the lower-case hexadecimal encoding of src to dst.
@@ -28,8 +38,9 @@ func AppendHexEncode(dst, src []byte) []byte {
 	out := dst[:len(dst)+2*n]
 	di := len(dst)
 	for _, v := range src {
-		out[di] = hexAlphabet[v>>4]
-		out[di+1] = hexAlphabet[v&0x0f]
+		p := hexPair[v]
+		out[di] = byte(p)
+		out[di+1] = byte(p >> 8)
 		di += 2
 	}
 	return out
@@ -40,8 +51,9 @@ func AppendHexEncode(dst, src []byte) []byte {
 func HexEncode(src []byte) string {
 	out := make([]byte, 2*len(src))
 	for i, v := range src {
-		out[2*i] = hexAlphabet[v>>4]
-		out[2*i+1] = hexAlphabet[v&0x0f]
+		p := hexPair[v]
+		out[2*i] = byte(p)
+		out[2*i+1] = byte(p >> 8)
 	}
 	return string(out)
 }
@@ -64,11 +76,11 @@ func AppendHexDecode(dst []byte, s string) ([]byte, error) {
 	out := dst[:start+outLen]
 	di := start
 	for i := 0; i < n; i += 2 {
-		hi := hexNibble(s[i])
+		hi := hexVal[s[i]]
 		if hi < 0 {
 			return nil, &DecodeError{Pos: i, Msg: "hex: invalid character"}
 		}
-		lo := hexNibble(s[i+1])
+		lo := hexVal[s[i+1]]
 		if lo < 0 {
 			return nil, &DecodeError{Pos: i + 1, Msg: "hex: invalid character"}
 		}

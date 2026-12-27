@@ -320,10 +320,14 @@ func faw4WriteRecovery(ctx context.Context, f *os.File, protectedLen int64, perc
 	if workers > stripeCount {
 		workers = stripeCount
 	}
-	// Each worker holds at most k slice buffers (<= 8 MiB); four workers cap
-	// the extra recovery memory at about 32 MiB.
-	if workers > 4 {
-		workers = 4
+	// Each worker holds at most k slice buffers (≤ 8 MiB); allow 8 workers on
+	// normal memory settings (~64 MiB recovery scratch), 4 on low memory.
+	maxRecoveryWorkers := 4
+	if currentSettings().MemoryMiB >= 512 {
+		maxRecoveryWorkers = 8
+	}
+	if workers > maxRecoveryWorkers {
+		workers = maxRecoveryWorkers
 	}
 	type stripeResult struct {
 		meta []byte

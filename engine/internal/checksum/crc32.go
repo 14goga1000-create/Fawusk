@@ -6,10 +6,10 @@ const (
 	crc32PolyC    uint32 = 0x82f63b78 // CRC-32C (Castagnoli), check value 0xe3069283
 )
 
-// crc32Tables holds slicing-by-8 lookup tables: t[0] applies one zero step,
-// t[k] applies k+1 zero steps (t[k] = T^(k+1)). Folding eight input bytes at
-// once uses t[7] down to t[0].
-type crc32Tables [8][256]uint32
+// crc32Tables holds slicing-by-16 lookup tables: t[0] applies one zero step,
+// t[k] applies k+1 zero steps (t[k] = T^(k+1)). Folding sixteen input bytes at
+// once uses t[15] down to t[0].
+type crc32Tables [16][256]uint32
 
 var (
 	crc32IEEETables = makeCRC32Tables(crc32PolyIEEE)
@@ -29,7 +29,7 @@ func makeCRC32Tables(poly uint32) *crc32Tables {
 		}
 		t[0][i] = c
 	}
-	for k := 1; k < 8; k++ {
+	for k := 1; k < 16; k++ {
 		for i := 0; i < 256; i++ {
 			c := t[k-1][i]
 			t[k][i] = t[0][byte(c)] ^ (c >> 8)
@@ -41,6 +41,26 @@ func makeCRC32Tables(poly uint32) *crc32Tables {
 // crc32Update folds p into an already-inverted running CRC. Callers pass
 // ^crc in and invert the result themselves.
 func crc32Update(crc uint32, t *crc32Tables, p []byte) uint32 {
+	for len(p) >= 16 {
+		x := crc ^ (uint32(p[0]) | uint32(p[1])<<8 | uint32(p[2])<<16 | uint32(p[3])<<24)
+		crc = t[15][byte(x)] ^
+			t[14][byte(x>>8)] ^
+			t[13][byte(x>>16)] ^
+			t[12][byte(x>>24)] ^
+			t[11][p[4]] ^
+			t[10][p[5]] ^
+			t[9][p[6]] ^
+			t[8][p[7]] ^
+			t[7][p[8]] ^
+			t[6][p[9]] ^
+			t[5][p[10]] ^
+			t[4][p[11]] ^
+			t[3][p[12]] ^
+			t[2][p[13]] ^
+			t[1][p[14]] ^
+			t[0][p[15]]
+		p = p[16:]
+	}
 	for len(p) >= 8 {
 		x := crc ^ (uint32(p[0]) | uint32(p[1])<<8 | uint32(p[2])<<16 | uint32(p[3])<<24)
 		crc = t[7][byte(x)] ^

@@ -172,6 +172,7 @@
     badVolume: 'Размер тома должен быть целым числом от 0 до 1048576 МБ',
     passTooLong: 'Пароль длиннее 1024 символов',
     elapsedOnly: 'Сервер пока не передаёт промежуточный прогресс — показано прошедшее время.',
+    progressWait: 'Получение данных о ходе операции…',
     cancelOp: 'Отменить операцию',
     cancelling: 'Отмена…',
     cancelled: 'Операция отменена',
@@ -257,6 +258,7 @@
     badVolume: 'The volume size must be an integer between 0 and 1048576 MB',
     passTooLong: 'The password is longer than 1024 characters',
     elapsedOnly: 'The server does not stream intermediate progress yet — elapsed time is shown.',
+    progressWait: 'Fetching operation progress…',
     cancelOp: 'Cancel operation',
     cancelling: 'Cancelling…',
     cancelled: 'Operation cancelled',
@@ -487,9 +489,12 @@
   }
   function startRun(opts) {
     opts = opts || {};
+    if (currentRun) stopRunProgress(currentRun);
     var run = {
       id: ++runSeq, start: Date.now(), elapsedMs: 0, ctrl: null, signal: undefined,
-      cancelled: false, timer: 0
+      cancelled: false, timer: 0, progress: !!opts.progress,
+      progStopped: true, progTimer: 0, progCtrl: null, progSeq: 0,
+      lastNote: null, lastDet: null, lastPct: null, lastPctText: null
     };
     if (opts.cancel && typeof AbortController !== 'undefined') {
       try { run.ctrl = new AbortController(); run.signal = run.ctrl.signal; } catch (e) { run.ctrl = null; run.signal = undefined; }
@@ -503,7 +508,12 @@
     det.textContent = opts.detail || '';
     det.classList.toggle('hidden', !opts.detail);
     $('busyTime').textContent = fmtDur(0);
-    $('busyNote').textContent = t('elapsedOnly');
+    var bar = $('busyBar'), fill = $('busyBarFill');
+    if (bar) { bar.classList.remove('det'); bar.removeAttribute('aria-valuenow'); }
+    if (fill) fill.style.width = '0%';
+    var initNote = t(run.progress ? 'progressWait' : 'elapsedOnly');
+    $('busyNote').textContent = initNote;
+    run.lastNote = initNote; run.lastDet = false;
     cb.classList.toggle('hidden', !run.ctrl);
     cb.disabled = false;
     cb.textContent = t('cancelOp');
@@ -514,11 +524,13 @@
       if (currentRun === run) $('busyTime').textContent = fmtDur(Date.now() - run.start);
     }, 250);
     try { if (run.ctrl && !cb.classList.contains('hidden')) cb.focus(); else b.focus(); } catch (e) {}
+    if (run.progress) startRunProgress(run);
     return run;
   }
   function isCurrentRun(run) { return !!run && currentRun === run; }
   function endRun(run) {
     if (!run) return;
+    stopRunProgress(run);
     if (run.timer) { clearInterval(run.timer); run.timer = 0; }
     run.elapsedMs = Date.now() - run.start;
     if (currentRun !== run) return;
@@ -543,6 +555,99 @@
     try { run.ctrl.abort(); } catch (e) {}
     endRun(run);
     toast(t('cancelled'));
+  }
+
+  /* ---------------- Live work progress (/api/progress) ---------------- */
+  var PROGRESS_FIRST_MS = 400, PROGRESS_POLL_MS = 450;
+
+  function applyBusyProgress(run, pct, noteText) {
+    noteText = noteText || '';
+    if (run.lastNote !== noteText) {
+      run.lastNote = noteText;
+      var n = $('busyNote');
+      if (n) n.textContent = noteText;
+    }
+    var det = pct != null;
+    if (run.lastDet !== det) {
+      run.lastDet = det;
+      var bar = $('busyBar');
+      if (bar) {
+        bar.classList.toggle('det', det);
+        if (!det) bar.removeAttribute('aria-valuenow');
+      }
+    }
+    var f = $('busyBarFill');
+    if (det) {
+      var q = Math.round(pct * 10) / 10;
+      if (run.lastPct !== q) {
+        run.lastPct = q;
+        if (f) f.style.width = q + '%';
+        var b2 = $('busyBar');
+        if (b2) b2.setAttribute('aria-valuenow', String(Math.round(pct)));
+      }
+    } else if (run.lastPct !== null) {
+      run.lastPct = null;
+      if (f) f.style.width = '0%';
+    }
+  }
+
+  function applyRunProgress(run, j) {
+    var active = j.active === true;
+    var total = Number(j.total);
+    var pct = Number(j.percent);
+    var text = typeof j.text === 'string' ? j.text.replace(/\s+/g, ' ').trim() : '';
+    var hasTotal = j.total !== null && j.total !== undefined && isFinite(total) && total > 0;
+    var hasPercent = j.percent !== null && j.percent !== undefined && isFinite(pct);
+    if (active && hasTotal && hasPercent) {
+      applyBusyProgress(run, Math.max(0, Math.min(100, pct)), text || t('progressWait'));
+    } else {
+      applyBusyProgress(run, null, (active && text) ? text : t('elapsedOnly'));
+    }
+  }
+
+  function failRunProgress(run) {
+    run.progStopped = true;
+    run.progSeq++;
+    if (run.progTimer) { clearTimeout(run.progTimer); run.progTimer = 0; }
+    if (run.progCtrl) { var c = run.progCtrl; run.progCtrl = null; try { c.abort(); } catch (e) {} }
+    if (isCurrentRun(run)) applyBusyProgress(run, null, t('elapsedOnly'));
+  }
+
+  function stopRunProgress(run) {
+    if (!run) return;
+    run.progStopped = true;
+    run.progSeq++;
+    if (run.progTimer) { clearTimeout(run.progTimer); run.progTimer = 0; }
+    if (run.progCtrl) { var c = run.progCtrl; run.progCtrl = null; try { c.abort(); } catch (e) {} }
+  }
+
+  function pollRunProgress(run) {
+    if (!isCurrentRun(run) || run.progStopped) return;
+    var seq = ++run.progSeq;
+    var pc = null;
+    if (typeof AbortController !== 'undefined') { try { pc = new AbortController(); } catch (e) { pc = null; } }
+    run.progCtrl = pc;
+    api('/api/progress', undefined, pc ? { signal: pc.signal } : undefined).then(function (j) {
+      if (run.progCtrl === pc) run.progCtrl = null;
+      if (!isCurrentRun(run) || run.progStopped || seq !== run.progSeq) return;
+      if (!j || typeof j !== 'object' || j.ok === false) { failRunProgress(run); return; }
+      applyRunProgress(run, j);
+      if (!run.progStopped && isCurrentRun(run)) {
+        run.progTimer = setTimeout(function () { run.progTimer = 0; pollRunProgress(run); }, PROGRESS_POLL_MS);
+      }
+    }).catch(function (e) {
+      if (run.progCtrl === pc) run.progCtrl = null;
+      if (!isCurrentRun(run) || run.progStopped || seq !== run.progSeq) return;
+      if (isAbort(e)) return;
+      failRunProgress(run);
+    });
+  }
+
+  function startRunProgress(run) {
+    if (!run || !run.progress) return;
+    run.progStopped = false;
+    run.progSeq++;
+    run.progTimer = setTimeout(function () { run.progTimer = 0; pollRunProgress(run); }, PROGRESS_FIRST_MS);
   }
 
   /* ---------------- Password field widgets (never persisted) ---------------- */
@@ -1086,7 +1191,7 @@
     if (S.busy) return;
     path = String(path == null ? '' : path).trim();
     if (!path) { toast(t('errEmpty'), 'err'); return; }
-    var run = startRun({ title: t('reading'), detail: path, cancel: true });
+    var run = startRun({ title: t('reading'), detail: path, cancel: true, progress: true });
     api('/api/open', { path: path, password: password || '' }, { signal: run.signal }).then(function (j) {
       if (!isCurrentRun(run)) return;
       endRun(run);
@@ -1795,7 +1900,7 @@
     closeModal();
     var inputs = (S.kind === 'dir' && S.sel.size > 0) ? Array.from(S.sel) : [S.path];
     var detail = output + ' · ' + formatName(format) + ' · ' + levelName(String(level));
-    var run = startRun({ title: t('packing'), detail: detail, cancel: true });
+    var run = startRun({ title: t('packing'), detail: detail, cancel: true, progress: true });
     var payload = { paths: inputs, format: format, level: level, output: output, skip_scan: !!skip };
     if (f4) { payload.password = f4.password; payload.recovery = f4.recovery; payload.volume_mb = f4.volume_mb; }
     api('/api/pack', payload, { signal: run.signal }).then(function (j) {
@@ -1857,7 +1962,7 @@
     if (selected && !selected.length) { toast(t('noSel'), 'err'); return; }
     var pw = $('unpackPassword').value;
     var stat = unpackStats(selected);
-    var run = startRun({ title: t('unpacking'), detail: dest, cancel: true });
+    var run = startRun({ title: t('unpacking'), detail: dest, cancel: true, progress: true });
     var body = { path: S.path, dest: dest, password: pw };
     if (selected && selected.length) body.selected = selected;
     api('/api/unpack', body, { signal: run.signal }).then(function (j) {

@@ -277,6 +277,8 @@ func (s *uiServer) api(w http.ResponseWriter, r *http.Request) {
 		s.apiUnpack(w, r)
 	case "/api/preview":
 		s.apiPreview(w, r)
+	case "/api/progress":
+		writeUIJSON(w, 200, webWorkProgressSnapshot())
 	case "/api/update-check":
 		startup := r.URL.Query().Get("startup") == "1"
 		writeUIJSON(w, 200, updateCheckResponse(startup))
@@ -357,6 +359,8 @@ func (s *uiServer) apiOpen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := withFAW4Options(r.Context(), faw4Options{Password: req.Password})
+	ctx = withWebWorkProgress(ctx)
+	defer endWebWorkProgress()
 	entries, catErr := scanArchive(ctx, abs, nil)
 	av := scanSecurity(ctx, abs, nil)
 	resp := map[string]any{"ok": true, "kind": "archive", "path": abs, "entries": uiArchiveEntries(entries), "av": makeUIReport(av)}
@@ -463,6 +467,8 @@ func (s *uiServer) apiPack(w http.ResponseWriter, r *http.Request) {
 	}
 	baseFormat, _ := faw4FormatToken(req.Format)
 	pctx := withPackFormat(r.Context(), req.Format, req.Password, req.Recovery, req.VolumeMB)
+	pctx = withWebWorkProgress(pctx)
+	defer endWebWorkProgress()
 	res, e := packWithScanChoice(pctx, inputs, out, baseFormat, req.Level, !req.SkipScan, nil)
 	resp := map[string]any{"ok": e == nil, "output": out, "skip_scan": req.SkipScan}
 	if e != nil {
@@ -520,6 +526,8 @@ func (s *uiServer) apiUnpack(w http.ResponseWriter, r *http.Request) {
 	}
 	var res avResult
 	uctx := withFAW4Options(r.Context(), faw4Options{Password: req.Password})
+	uctx = withWebWorkProgress(uctx)
+	defer endWebWorkProgress()
 	if len(req.Selected) > 0 {
 		res, e = secureUnpackSelected(uctx, abs, dest, req.Selected, nil, nil)
 	} else {

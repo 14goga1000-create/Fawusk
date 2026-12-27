@@ -665,12 +665,18 @@ kbd {
   background: linear-gradient(90deg, #6fb2f2, var(--accent)); animation: barSlide 1.3s ease-in-out infinite;
 }
 @keyframes barSlide { 0% { left: -45%; } 100% { left: 105%; } }
+.busy-bar-fill {
+  display: none; position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 99px;
+  background: linear-gradient(90deg, #6fb2f2, var(--accent)); transition: width .3s linear;
+}
+.busy-bar.det::after { display: none; }
+.busy-bar.det .busy-bar-fill { display: block; }
 .busy-meta { display: flex; align-items: center; justify-content: center; gap: 8px 10px; flex-wrap: wrap; max-width: min(560px, 86vw); }
 .busy-time {
   font-variant-numeric: tabular-nums; font-weight: 750; font-size: 14.5px; color: var(--accent-dark);
   background: #fff; border: 1px solid #cfe1f6; padding: 3px 11px; border-radius: 99px;
 }
-.busy-note { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.busy-note { font-size: 12px; color: var(--muted); line-height: 1.4; max-width: min(560px, 86vw); text-align: center; overflow-wrap: anywhere; }
 #busyCancel { margin-top: 2px; }
 
 /* Toasts */

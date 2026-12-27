@@ -65,6 +65,9 @@ func TestFAW4StressLargeCachedAndStreaming(t *testing.T) {
 	}
 
 	// 64 MiB + 1 byte archive must take the streaming path (> cache limit).
+	oldCacheLimit := faw4ExtractCacheLimit
+	faw4ExtractCacheLimit = 32 << 20
+	defer func() { faw4ExtractCacheLimit = oldCacheLimit }()
 	srcS := filepath.Join(root, "src-stream")
 	if e := os.MkdirAll(srcS, 0700); e != nil {
 		t.Fatal(e)
