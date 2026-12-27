@@ -154,7 +154,7 @@ func faw4ScryptBlockMix(in, out []uint32, r int) {
 		for k := 0; k < 16; k++ {
 			x[k] ^= in[base+k]
 		}
-		faw4Salsa208(&x)
+		faw4Salsa208Opt(&x)
 		dst := (i / 2) * 16
 		if i&1 != 0 {
 			dst = (r + i/2) * 16

@@ -1,25 +1,34 @@
-# Fawusk alpha 0.25 — пре-версия беты: ускорение и fuzz QA (Engine 1.5.0)
+# Fawusk alpha 0.26 — пре-бета 2: всё необходимое для Beta 1 (Engine 1.6.0)
 
-**Alpha 0.25 — это пре-версия беты (pre-Beta 1).** Основные блокеры Beta 1 закрыты в 0.24, здесь — ускорение FAW 4, fuzz-проверки и финальные штрихи; Beta 1 уже близко. FP 0 (806/806), EICAR 100.
+**Alpha 0.26 — пре-бета 2.** Закрыты остатки, которых не хватало для настоящей беты: ускорен scrypt и шифрованный FAW 4, расширены fuzz/soak-кампании, автоматизирован Windows GUI smoke, написана полная документация (user guide, CLI, security/threat model, QA, perf). FP 0 (816/816), EICAR 100.
 
-## Ускорение (без изменения формата FAW 4 v1)
-- **KDF перекрыт с упаковкой:** scrypt/PBKDF2 теперь стартует в отдельной горутине до `planFAW4`; планирование, чтение/хеширование файлов и сжатие блоков идут параллельно, воркеры ждут ключ только на `sealFrame` (`sync.Once`, без утечек; при ошибке/отмене KDF-горутина дожидается).
-- Итог: **encrypted pack 32 МиБ 112,7 → 97,7–104 мс (~298 → 323–343 МБ/с, +12–15%)**; параметры шифрования/вывод прежние (те же salt/nonce/счётчики).
-- **Отложенный fsync томов:** все тома сначала пишутся, затем все fsync-ятся до публикации (каждый том fsynced до rename; durability-барьер и rollback сохранены; `NoSync:true` по-прежнему отключает fsync для бенчей).
-- Обычный pack (NoSync) 764–925 МБ/с, cached unpack ~429–458, streaming ~488, large-file ~540 — без регрессий. Encrypted unpack не ускорен: >50% времени — последовательный KDF (~70–90 мс, by design).
+## Ускорение FAW 4 (формат v1 и безопасность не менялись)
+- Свой оптимизированный Salsa20/8 core (`internal/faw4/faw4_scrypt.go`: развёрнутые раунды, `bits.RotateLeft32`), `faw4ScryptBlockMix` использует его; RFC 7914 векторы PASS, параметры/память/вывод байт-в-байт те же. **scrypt KDF ~57 мс** (было ~70–90; PBKDF2 ~78).
+- **Encrypted pack 32 МиБ: 72–98 мс / 340–465 МБ/с** (в 0.25 — 98–104 мс / 323–343; в 0.24 — 112,7 мс / 298).
+- **Encrypted unpack: 117–136 мс / 246–286 МБ/с** (в 0.25 ~155–160 мс / 210–217).
+- Unencrypted pack ~861 МБ/с (NoSync), cached unpack ~492, streaming ~459–490, large-file ~592 МБ/с; fsync по умолчанию сохранён (NoSync — только у бенчей).
 
-## Fuzz QA и Engine 1.5.0
-- **FAW 4 native fuzz (`internal/faw4/faw4_fuzz_test.go`):** `FuzzFAW4Catalogue` ~1,8 млн execs/20 с (423k за 5 с), `FuzzFAW4Password` 153 203, `FuzzFAW4ReadArchive` 40 338 — **без паник/OOM/зависаний**; seed-корпус прогоняется и в обычных тестах (`TestFAW4FuzzSeeds`). Подсказка: для коротких прогонов `-fuzzminimizetime=1s`, иначе Go-фаззер долго минимизирует входы.
-- **Engine 1.5.0:** `internal/deflate/crc.go` делегирует `checksum.CRC32IEEEUpdate` (slicing-by-16) для gzip/zlib: `DecodeStdlibFlate6` 800→879 МБ/с (+10%, шумно); остальные оптимизации (pattern/zip/fawarc/LZMA2/XZ/zstd/MD5/XXH64) в 0.25 не делались — честный пробел.
-- **Fuzz движка:** 8 с на парсер — LZMA2 588 491, LZMA1 214 976, xz 237 177, `FuzzDecodeBlock` 623 231, `FuzzScanAVInput` 225 773 execs — PASS, находок нет.
-- **FP/EICAR:** `FAW_FP_AUDIT=1` на 450 чистых локальных файлах — **0 находок**; EICAR 100, FP clear 0.
+## Fuzz/soak QA и Engine 1.6.0
+- **6 native fuzz-целей `internal/faw4`** (`faw4_fuzz_test.go`): Catalogue 703 303/30 с, Password 72 867/30 с, ReadArchive 24 443/30 с, RecoveryRecord 1 313 942/25 с, NamesPaths 1 553 530/20 с, KDFParams 251 888/20 с — **0 падений/паник/OOM/hang**. Напоминание: `-fuzzminimizetime=1s` для коротких прогонов.
+- **Engine fuzz 25 с × 5:** LZMA2, LZMA1, xz, `FuzzScanAVInput`, `FuzzCompileMatch` — PASS.
+- **Soak** (`FAW_FAW4_SOAK=1`, gated): 128 МиБ streaming (pack 176 мс / unpack 316 мс), 65 томов, 5 циклов encrypted+recovery+volumes+wrong-password — OK, горутины/временные файлы в норме; 6 fuzz-целей, soak-тесты и RFC-векторы покрыты тестами.
+- **Engine 1.6.0:** `internal/sys` убрал `io/fs` (FileMode/FileInfo/DirEntry/ModePerm напрямую `os`, ABI сохранён); остальные оптимизации движка (pattern/zip/fawarc/LZMA2/XZ/zstd/MD5/XXH64) и 30–60-секундные fuzz-кампании парсеров — честно не закрыты.
 
-## Статус «пре-версия беты» и проверки
-- Брендинг — **alpha 0.25 (пре-версия беты)**, не RC: `appVersion = "alpha 0.25"`, артефакты `Fawusk-alpha-0.25*`; README/`docs/BETA1.md` — «пре-версия беты, Beta 1 уже близко»; веб-UI баннер/модалка «alpha 0.25 — пре-версия беты» (8 пунктов готово/в работе/осталось, 24/24 headless), `docs/FAW4.md` — статус v1 pre-Beta 1.
-- **Проверки:** Engine `go vet ./...` 0, `go test -count=1 -timeout=300s ./...` PASS, Linux build OK; Fawusk `go vet ./...` 0, `go test -count=1 -timeout=300s ./...` PASS (`fawusk` 25,5 с, `internal/faw4` 18,0 с, `internal/l10n`, `security`), Linux build OK. `fawusk.fpCheck` на релизном EXE: 726 файлов, raw 14 335 208 Б, zip 8 096 748 Б, **806/806 non-clean 0**, score 0, EICAR 100 — PASS.
-- **Файлы:** `Fawusk-alpha-0.25.exe` 9 771 520 Б (0.25.0.0), `Fawusk-alpha-0.25-setup.exe` 3 332 689 Б, `Fawusk-alpha-0.25-linux-x64.tar.gz` 4 150 521 Б, `Fawusk-alpha-0.25-linux-x64-installer.run` 4 163 049 Б, `SHA256SUMS.txt` 4 692 Б. Обложка — `docs/covers/RELEASE_COVER_ALPHA025.png`.
+## QA-автоматизация и документация
+- **`scripts/windows_gui_smoke.ps1`**: запуск GUI, ожидание главного окна (класс `FawuskMainWindow`), `WM_COMMAND 1014` → диалог настроек (`FawuskSettingsWindow`), `WM_CLOSE` → корректный выход; прописан в CI (Windows, advisory). Локально PASS на релизном exe.
+- **`scripts/linux_selftest.sh`**: реальный Linux CLI-прогон (pack с паролем+recovery+томами → list → wrong password → verify → unpack → сверка файлов и симлинка); подключён в Ubuntu CI. `-race` джоба в CI остаётся advisory (локально нет gcc/cgo).
+- **Доки:** `docs/USER_GUIDE.md`, `docs/CLI.md`, `docs/SECURITY.md` (threat model + крипто FAW 4 v1), `docs/QA_CHECKLIST.md`, `docs/PERF.md`; обновлены `docs/SETTINGS.md` (дефолты 1024 МиБ/Auto=все ядра), `docs/BETA1.md`, `CHANGELOG.md`, README; исправлен `--yes` в справке CLI и примеры URL в QA-доке (127.0.0.1 → localhost, из-за которого FP-аудит сначала дал review-сигнал).
+- **Веб-UI:** баннер/модалка «alpha 0.26 — пре-бета 2» (6 готово / 2 в работе / 1 осталось; 282 ключа RU/EN, 23/23 headless-проверок, ключ `alpha026NoticeDismissed`).
 
-## Ограничения
-- Ускорение затронуло только encrypted pack (KDF перекрыт); encrypted unpack всё ещё упирается в последовательный KDF (~70–90 мс). KDF-горутина при отмене pack досчитывается (≤~100 мс) перед возвратом, чтобы не течь горутиной.
-- Fuzz-прогоны короткие (20 с FAW 4-таргеты, 8 с движковые), не заменяют длинные кампании; perf-цель движка закрыта лишь частично (deflate CRC); внешний crypto-аудит, реальный Linux-прогон, Windows GUI smoke, подписи и финальные доки — впереди до Beta 1.
+## Проверки и файлы релиза
+- Engine: `go vet ./...` 0, `go test -p 1 -count=1 -timeout=300s ./...` PASS, `GOOS=linux go build ./...` OK.
+- Fawusk: `go vet ./...` 0, `go test -p 1 -count=1 -timeout=300s ./...` PASS (`fawusk` 25,9 с, `internal/faw4` 13,9 с, `internal/l10n`, `security`) — прогон с `GOMAXPROCS=4`/`-p 1`, чтобы не грузить машину; Linux build OK; `windows_gui_smoke.ps1` PASS.
+- `fawusk.fpCheck` на релизном EXE: 736 файлов, raw 14 623 375 Б, zip 8 270 899 Б, **816/816 non-clean 0**, score 0, EICAR 100 — PASS.
+- Ассеты: `Fawusk-alpha-0.26.exe` 9 771 008 Б (0.26.0.0), `Fawusk-alpha-0.26-setup.exe` 3 333 491 Б, `Fawusk-alpha-0.26-linux-x64.tar.gz` 4 150 429 Б, `Fawusk-alpha-0.26-linux-x64-installer.run` 4 163 052 Б, `SHA256SUMS.txt` 5 083 Б. Обложка — `docs/covers/RELEASE_COVER_ALPHA026.png`.
 
+## Ограничения / что осталось до Beta 1
+- Внешний криптоаудит scrypt/AES-GCM/формата FAW 4 v1 (свой scrypt проверен RFC-векторами и фаззингом, но без внешнего аудита; старые PBKDF2-архивы слабее новых).
+- Подпись сборок и политика SmartScreen.
+- Реальные прогоны Linux-дистрибутива и чистой Windows VM; `-race` в CI (advisory, локально без gcc); более длинные 60с+ fuzz/soak кампании.
+- Encrypted unpack всё ещё последовательный по KDF (~57 мс) + запись; KDF-горутина при отмене pack досчитывается (~60 мс) для отсутствия утечек; publication томов нетранзакционная (rollback best-effort); остальные оптимизации движка не закрыты.
+- Упоминания старых дефолтов в исторических разделах README/старых alpha-доках оставлены как история — актуальные значения в USER_GUIDE/CLI/SETTINGS.

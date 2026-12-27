@@ -208,23 +208,24 @@
     brFilterPh: 'Фильтр по имени в папке…',
     brNoMatch: 'В этой папке нет совпадений',
     brFallback: 'Не удалось открыть папку ({e}). Открываю {path}.',
-    betaBannerText: 'alpha 0.25 — пре-версия беты: основные блокеры Beta 1 закрыты, идёт финальная полировка и тестирование.',
+    betaBannerText: 'alpha 0.26 — пре-бета 2: всё необходимое для Beta 1 готово, идёт финальная проверка и внешний аудит.',
     betaMore: 'Подробнее',
-    betaDismissAria: 'Скрыть объявление об alpha 0.25',
-    betaModalTitle: 'alpha 0.25 — пре-версия беты',
-    betaLead: 'alpha 0.25 — пре-версия беты: основные блокеры Beta 1 закрыты, идёт финальная полировка и тестирование. Вот что уже готово и что осталось.',
+    betaDismissAria: 'Скрыть объявление об alpha 0.26',
+    betaModalTitle: 'alpha 0.26 — пре-бета 2',
+    betaLead: 'alpha 0.26 — пре-бета 2: всё необходимое для Beta 1 готово, идёт финальная проверка и внешний аудит. Вот что уже сделано и что осталось.',
     betaTagDone: 'Готово',
     betaTagWip: 'В работе',
     betaTagTodo: 'Осталось',
-    betaItemFaw: 'FAW 4 v1 — формат заморожен: Zstd/LZMA2/auto, scrypt и PBKDF2-совместимость, Reed–Solomon recovery, тома, права/симлинки, fsync и аварийная стойкость.',
-    betaItemAv: 'CustomAV v6 — расширенные детекторы и эвристики, FP-аудит на чистой коллекции, fuzz/soak-прогоны.',
-    betaItemCli: 'CLI — pack, unpack, list, verify и repair работают на Linux и Windows.',
-    betaItemQa: 'Архитектура и CI — движок 1.5.0, внутренний рефакторинг, CI на Windows и Linux, воспроизводимые релизы с SHA256SUMS.',
-    betaItemFuzz: 'Fuzz/soak и реальные системы — длинные прогоны, -race на Linux CI, проверка на реальном Linux-дистрибутиве и в чистой Windows VM.',
-    betaItemWin: 'Windows GUI и подпись — проверка GUI, политика SmartScreen и подпись сборок.',
-    betaItemAudit: 'Внешний криптоаудит — независимая проверка FAW 4 v1, scrypt/recovery и шифрования.',
-    betaItemDocs: 'Финальная документация — руководство пользователя, threat model, CLI-справка, бенчмарки и changelog.',
-    betaOutro: 'Beta 1 уже близко — это следующий шаг после финальной полировки и тестирования.'
+    betaItemFaw: 'FAW 4 v1 — формат заморожен: Zstd/LZMA2/auto, scrypt и PBKDF2-совместимость, AES-256-GCM, Reed–Solomon 1–5%, тома, fsync и блокировки; ускорение KDF-overlap.',
+    betaItemPerf: 'Скорость FAW 4 и движка — конвейерная упаковка и распаковка, кэш и streaming, движок 1.6.0 (zstd/xz/LZMA2, CRC32, hex).',
+    betaItemAv: 'CustomAV v6 — 15 новых детекторов, FP-аудит на чистой коллекции, EICAR и длинные fuzz/soak-кампании без падений.',
+    betaItemCli: 'CLI — pack, unpack, list, verify и repair с --help/--version работают на Linux и Windows.',
+    betaItemQa: 'Архитектура и CI — facade Inspect/Verify, рефакторинг internal/faw4 и internal/l10n, CI-матрица Windows/Linux.',
+    betaItemDocs: 'Документация — руководство пользователя, security/threat model, CLI-справка, QA и производительность.',
+    betaItemAudit: 'Внешний криптоаудит — независимая проверка FAW 4 v1, scrypt, recovery и AES-256-GCM.',
+    betaItemReal: 'Финальная проверка — реальные Linux-дистрибутивы, чистая Windows VM, Windows GUI smoke/чеклист и CI с -race.',
+    betaItemSign: 'Подпись сборок — подписи релизов и политика SmartScreen.',
+    betaOutro: 'Beta 1 — следующий шаг: выйдет после финальной проверки и внешнего аудита.'
   });
 
   Object.assign(I18N.en, {
@@ -311,29 +312,30 @@
     brFilterPh: 'Filter names in this folder…',
     brNoMatch: 'No matches in this folder',
     brFallback: 'Could not open the folder ({e}). Trying {path}.',
-    betaBannerText: 'alpha 0.25 is a pre-beta: the main Beta 1 blockers are closed, final polish and testing are in progress.',
+    betaBannerText: 'alpha 0.26 is pre-beta 2: everything needed for Beta 1 is ready, final verification and external audit are in progress.',
     betaMore: 'Details',
-    betaDismissAria: 'Dismiss the alpha 0.25 notice',
-    betaModalTitle: 'alpha 0.25 — pre-Beta 1',
-    betaLead: 'alpha 0.25 is a pre-beta: the main Beta 1 blockers are closed, and final polish and testing are in progress. Here is what is done and what remains.',
+    betaDismissAria: 'Dismiss the alpha 0.26 notice',
+    betaModalTitle: 'alpha 0.26 — pre-beta 2',
+    betaLead: 'alpha 0.26 is pre-beta 2: everything needed for Beta 1 is ready, final verification and external audit are in progress. Here is what is done and what remains.',
     betaTagDone: 'Done',
     betaTagWip: 'In progress',
     betaTagTodo: 'Remaining',
-    betaItemFaw: 'FAW 4 v1 — format frozen: Zstd/LZMA2/auto, scrypt and PBKDF2 compatibility, Reed–Solomon recovery, volumes, permissions/symlinks, fsync and crash durability.',
-    betaItemAv: 'CustomAV v6 — expanded detectors and heuristics, false-positive audit on a clean collection, fuzz/soak runs.',
-    betaItemCli: 'CLI — pack, unpack, list, verify and repair work on Linux and Windows.',
-    betaItemQa: 'Architecture and CI — Engine 1.5.0, internal refactor, CI on Windows and Linux, reproducible releases with SHA256SUMS.',
-    betaItemFuzz: 'Fuzz/soak and real systems — long runs, -race on Linux CI, checks on a real Linux distribution and in a clean Windows VM.',
-    betaItemWin: 'Windows GUI and signing — GUI checks, SmartScreen policy and build signing.',
-    betaItemAudit: 'External crypto audit — independent review of FAW 4 v1, scrypt/recovery and encryption.',
-    betaItemDocs: 'Final documentation — user guide, threat model, CLI reference, benchmarks and changelog.',
-    betaOutro: 'Beta 1 is almost here — the next step after final polish and testing.'
+    betaItemFaw: 'FAW 4 v1 — format frozen: Zstd/LZMA2/auto, scrypt and PBKDF2 compatibility, AES-256-GCM, Reed–Solomon 1–5%, volumes, fsync and locks; KDF-overlap acceleration.',
+    betaItemPerf: 'FAW 4 and engine speed — pipelined packing and extraction, cache and streaming, Engine 1.6.0 (zstd/xz/LZMA2, CRC32, hex).',
+    betaItemAv: 'CustomAV v6 — 15 new detectors, false-positive audit on a clean collection, EICAR and long fuzz/soak campaigns without crashes.',
+    betaItemCli: 'CLI — pack, unpack, list, verify and repair with --help/--version work on Linux and Windows.',
+    betaItemQa: 'Architecture and CI — Inspect/Verify facade, internal/faw4 and internal/l10n refactor, Windows/Linux CI matrix.',
+    betaItemDocs: 'Documentation — user guide, security/threat model, CLI reference, QA and performance notes.',
+    betaItemAudit: 'External crypto audit — independent review of FAW 4 v1, scrypt, recovery and AES-256-GCM.',
+    betaItemReal: 'Final verification — real Linux distributions, a clean Windows VM, Windows GUI smoke/checklist and CI with -race.',
+    betaItemSign: 'Build signing — release signatures and SmartScreen policy.',
+    betaOutro: 'Beta 1 is the next step: it will follow final verification and the external audit.'
   });
 
   var FORMATS = ['faw4', 'faw4-zstd', 'faw4-lzma2', 'faw3', 'faw2', 'faw1', 'zip'];
   var PREFS_KEY = 'fawusk.ui.prefs.v1';
-  var BETA_NOTICE_KEY = 'alpha025NoticeDismissed';
-  var BETA_NOTICE_OLD_KEYS = ['beta1NoticeDismissed', 'beta1Rc1NoticeDismissed'];
+  var BETA_NOTICE_KEY = 'alpha026NoticeDismissed';
+  var BETA_NOTICE_OLD_KEYS = ['beta1NoticeDismissed', 'beta1Rc1NoticeDismissed', 'alpha025NoticeDismissed'];
   var ROW_STEP = 400;
 
   var S = {
@@ -2328,13 +2330,14 @@
   function showBetaModal(opener) {
     var items = [
       ['betaTagDone', 'betaItemFaw'],
+      ['betaTagDone', 'betaItemPerf'],
       ['betaTagDone', 'betaItemAv'],
       ['betaTagDone', 'betaItemCli'],
       ['betaTagDone', 'betaItemQa'],
-      ['betaTagWip', 'betaItemFuzz'],
-      ['betaTagTodo', 'betaItemWin'],
-      ['betaTagTodo', 'betaItemAudit'],
-      ['betaTagTodo', 'betaItemDocs']
+      ['betaTagDone', 'betaItemDocs'],
+      ['betaTagWip', 'betaItemReal'],
+      ['betaTagWip', 'betaItemAudit'],
+      ['betaTagTodo', 'betaItemSign']
     ];
     var html = '<div class="beta-modal"><p class="beta-lead">' + esc(t('betaLead')) + '</p><ul class="beta-list">';
     for (var i = 0; i < items.length; i++) {

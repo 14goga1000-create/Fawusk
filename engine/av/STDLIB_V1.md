@@ -54,3 +54,8 @@
 - CustomAV v6 script detectors in av_v6.go/av_v6b.go: POWERSHELL_ETW_BYPASS (50), SCRIPT_HTA_DOWNLOAD_EXEC (50), STEALER_WEBHOOK_EXFIL (50), SCRIPT_LOLBIN_CHAIN (45), SCRIPT_PERSISTENCE_CHAIN (45); hook in customav_v2_analyze.go; tests v6_script_test.go (positive + clean FP).
 - E2 scope: timex.Time = time.Time and sys aliases (*os.File/os.FileInfo/os.FileMode) are fixed public boundary ABI; full zero-stdlib for timex/sys requires ABI change, so they remain stdlib-backed documented seams; sys can later drop io/fs via os aliases. iox/contextx/fmtx remain documented ABI seams; pathx is pure zero-stdlib.
 - Full engine go vet/test/Linux build green.
+
+## Alpha 0.26 / Engine 1.6.0 (Pre-Beta 2 working tree)
+- E2 cleanup: sys/sys.go no longer imports io/fs; aliases FileMode/FileInfo/DirEntry and ModePerm now come directly from os (ABI identical).
+- Deflate crc32Update continues via checksum.CRC32IEEEUpdate slicing-by-16.
+- FP audit baseline 450 clean files = 0 findings; EICAR 100; robustness mutation/fuzz tests remain green.

@@ -1,7 +1,6 @@
 package sys
 
 import (
-	"io/fs"
 	"os"
 	"time"
 )
@@ -10,13 +9,13 @@ import (
 // these wrappers; aliases keep public types identical to os/fs types.
 
 type (
-	FileMode = fs.FileMode
-	FileInfo = fs.FileInfo
-	DirEntry = fs.DirEntry
+	FileMode = os.FileMode
+	FileInfo = os.FileInfo
+	DirEntry = os.DirEntry
 )
 
 const (
-	ModePerm    = fs.ModePerm
+	ModePerm    = os.ModePerm
 	ModeSymlink = os.ModeSymlink
 	O_CREATE    = os.O_CREATE
 	O_EXCL      = os.O_EXCL

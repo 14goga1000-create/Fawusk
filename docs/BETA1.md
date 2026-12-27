@@ -1,16 +1,17 @@
-# Fawusk alpha 0.25 — пре-версия беты и путь к Beta 1
+# Fawusk alpha 0.26 — Pre-Beta 2: всё необходимое для Beta 1
 
-**Alpha 0.25 (Engine 1.5.0) — пре-версия беты.** Основные блокеры Beta 1 закрыты, формат FAW 4 v1 заморожен, функциональность зафиксирована; идёт финальная полировка, тестирование и документация. Beta 1 уже близко.
+**Alpha 0.26 (Engine 1.6.0) — пре-бета 2.** Закрыты остатки, которых не хватало для настоящей беты: ускорены scrypt и шифрованная упаковка/распаковка, расширены fuzz/soak-кампании, автоматизирован Windows GUI smoke, написана полная документация (руководство, CLI, безопасность/threat model, QA-чеклист, производительность).
 
-## Готово в alpha 0.25
-- **FAW 4 v1:** Zstd/LZMA2/auto, scrypt KDF (RFC 7914, 32 МиБ) по умолчанию + чтение старых PBKDF2-архивов, AES-256-GCM, Reed–Solomon 1–5%, тома, fsync по умолчанию, межпроцессный lock ремонта и очистка stale temp, права/симлинки/mtime.
-- **Скорость:** pack ~950 МБ/с, cached extract ~550 МБ/с, streaming ~500 МБ/с; движок 1.5.0 (zstd/xz/LZMA2/FE1/hex/CRC32 и др.).
-- **CustomAV v6:** 15 новых детекторов (scripts/PE/ELF/Office), FP-аудит на 450 чистых файлах — 0 findings, EICAR 100, fuzz 8 с × 5 парсеров без падений.
-- **CLI (Windows/Linux):** `pack|unpack|list|verify|repair`, `--help/--version`.
-- **Engine 1.5.0 facade:** `Inspect`/`Verify` API без распаковки; рефакторинг в `internal/faw4`, `internal/l10n`, `ARCHITECTURE.md`, CI-матрица.
-- **UI:** реальный прогресс (`/api/progress` + полоса/скорость/ETA), баннер «alpha 0.25 — пре-версия беты» (RU/EN).
+## Что добавлено/улучшено в 0.26
+- **Ускорение scrypt** (свой Salsa20/8 core с развёрнутыми раундами, `faw4_scrypt.go`; RFC 7914 векторы PASS, формат/параметры прежние): KDF ~57 мс (было ~70–90). Итог: encrypted pack **340–465 МБ/с** (72–98 мс), encrypted unpack **246–286 МБ/с** (117–136 мс); unencrypted pack ~861, cached unpack ~492, streaming ~459–490, large-file ~592 МБ/с.
+- **Fuzz/soak QA:** 6 native fuzz-целей `internal/faw4` (Catalogue 703k/30с, Password 73k/30с, ReadArchive 24k/30с, RecoveryRecord 1,31 млн/25с, NamesPaths 1,55 млн/20с, KDFParams 252k/20с — 0 падений/паник/OOM/hang); engine fuzz 25с × 5 парсеров (LZMA2/LZMA1/xz/AV/pattern) PASS; soak (`FAW_FAW4_SOAK=1`): 128 МиБ streaming, 65 томов, 5 циклов encrypted+recovery+volumes+wrong-password — OK.
+- **Engine 1.6.0:** `sys` без `io/fs` (FileMode/FileInfo/DirEntry/ModePerm напрямую `os`, ABI сохранён); остальные оптимизации движка и 30–60-секундные fuzz-кампании по парсерам — честно не закрыты.
+- **QA:** автоматизированный `scripts/windows_gui_smoke.ps1` (главное окно → диалог настроек по WM_COMMAND 1014 → закрытие → корректный выход) — PASS на Windows; `scripts/linux_selftest.sh` для реального Linux CLI-прогона (пароль+recovery+тома+симлинк) — подключён в CI Ubuntu; Windows GUI smoke — в CI (advisory).
+- **Документация:** `docs/USER_GUIDE.md`, `docs/CLI.md`, `docs/SECURITY.md` (threat model + крипто), `docs/QA_CHECKLIST.md`, `docs/PERF.md`; README/CHANGELOG/`docs/TESTING.md`.
+- **Веб-UI:** баннер/модалка «alpha 0.26 — пре-бета 2» (6 готово / 2 в работе / 1 осталось; 23/23 headless-проверок).
 
 ## Что осталось до Beta 1
-- Длинные fuzz/soak-кампании; реальный запуск Linux-бинарника на дистрибутивах; `-race` в CI (пока advisory/локально без gcc); Windows GUI smoke/чеклист; подписи/политика SmartScreen; внешний crypto-аудит; финальные user guide/threat model.
-## Обратная связь по alpha 0.25
-Alpha 0.25 — пре-бета для проверки на копиях важных данных: тестируйте архивы (включая шифрованные с recovery и томами), CLI, обновления и интерфейс. Найденные баги фиксируются до Beta 1.
+- Внешний криптоаудит (свой scrypt проверен RFC-векторами/фуззингом, но без внешнего аудита; старые PBKDF2-архивы слабее новых).
+- Подпись сборок и политика SmartScreen.
+- Реальные прогоны: Linux-дистрибутив (скрипт/CI), чистая Windows VM, `-race` в CI (advisory, локально нет gcc/cgo), длинные 60с+ fuzz/soak.
+- Остальное (формат FAW 4 v1, scrypt/fsync/локи, CLI, CustomAV v6, архитектура, документация) — готово.

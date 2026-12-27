@@ -85,3 +85,8 @@
 - Full engine go vet/test/Linux build green.
 
 - Alpha 0.25 / Engine 1.5.0 (pre-Beta 1): pre-Beta fuzz campaigns PASS (FuzzScanAVInput 225773 execs; LZMA1/LZMA2/xz/FuzzDecodeBlock PASS); FP audit 450 clean local files = 0 findings; EICAR 100; full green.
+
+## Alpha 0.26 / Engine 1.6.0 (Pre-Beta 2 working tree)
+- E2 cleanup: sys/sys.go no longer imports io/fs; aliases FileMode/FileInfo/DirEntry and ModePerm now come directly from os (ABI identical).
+- Deflate crc32Update continues via checksum.CRC32IEEEUpdate slicing-by-16.
+- FP audit baseline 450 clean files = 0 findings; EICAR 100; robustness mutation/fuzz tests remain green.

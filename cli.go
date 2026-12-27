@@ -963,9 +963,10 @@ Options:
       --selected <names> Extract only the listed entries; comma-separated,
                          repeatable; a folder selects its whole subtree
       --password <pw>    Password for FAW 4 archives (or env FAWUSK_PASSWORD)
-      --yes              After a full CustomAV scan, allow extraction of an
-                         archive with warnings or blocks at your own risk
-                         (never overrides a damaged or partially scanned one)
+      --yes              Allow extraction of an archive with warnings/blocks at
+                         your own risk; requires an intact archive and a scan
+                         covering all entries (damaged or partially scanned
+                         archives are never overridden)
       --quiet, -q        Suppress normal output
   -h, --help             Show this help
 

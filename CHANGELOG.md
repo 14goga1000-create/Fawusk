@@ -1,5 +1,17 @@
 # Changelog
 
+## Alpha 0.26 (main) - Pre-Beta 2: everything still missing for Beta 1 (Engine 1.6.0)
+
+**Pre-Beta 2.** Closes the remaining Beta 1 gaps: faster scrypt/encrypted FAW 4, extended fuzz/soak QA, automated Windows GUI smoke, Linux real-binary selftest (CI), full user/CLI/security/QA/perf docs.
+
+- **FAW 4 acceleration (format/security unchanged).** Own optimized Salsa20/8 core in `internal/faw4/faw4_scrypt.go` (unrolled rounds, `bits.RotateLeft32`; RFC 7914 vectors PASS, byte-identical output): scrypt KDF ~57 ms (was ~70-90). Encrypted pack 32 MiB: 72-98 ms / 340-465 MB/s; encrypted unpack 117-136 ms / 246-286 MB/s; unencrypted pack ~861 MB/s (NoSync), cached unpack ~492, streaming ~459-490, large-file ~592 MB/s. Default fsync kept.
+- **Fuzz/soak QA.** 6 native fuzz targets in `internal/faw4` (Catalogue 703k/30s, Password 73k/30s, ReadArchive 24k/30s, RecoveryRecord 1.31M/25s, NamesPaths 1.55M/20s, KDFParams 252k/20s — zero panics/OOM/hangs); engine fuzz 25 s x 5 (LZMA2, LZMA1, xz, FuzzScanAVInput, FuzzCompileMatch) PASS. Soak (`FAW_FAW4_SOAK=1`): 128 MiB streaming, 65 volumes, 5x encrypted+recovery+volumes+wrong-password — PASS.
+- **Engine 1.6.0.** `internal/sys` drops `io/fs` (FileMode/FileInfo/DirEntry/ModePerm directly from os; ABI preserved). Remaining engine optimizations (pattern/zip/fawarc/LZMA2/XZ/zstd/MD5/XXH64) and 30-60 s per-parser fuzz campaigns were NOT done (honest gap; engine fuzz 25 s each only).
+- **QA automation.** `scripts/windows_gui_smoke.ps1` (main window -> WM_COMMAND 1014 settings dialog -> close -> graceful exit) PASS locally; `scripts/linux_selftest.sh` (CLI roundtrip with password+recovery+volumes+symlink) wired into Ubuntu CI; CI runs full `./...` engine+Fawusk on Windows/Linux, GUI smoke advisory on Windows.
+- **Docs.** `USER_GUIDE.md`, `CLI.md`, `SECURITY.md` (threat model/crypto), `QA_CHECKLIST.md`, `PERF.md`, updated `SETTINGS.md`, `docs/BETA1.md` Pre-Beta 2; UI banner/modal "alpha 0.26 — пре-бета 2" (6/2/1 statuses, 282 RU/EN keys, 23/23 headless).
+- **Checks.** Engine vet 0 / tests PASS / Linux build OK; root+internal vet 0 / tests PASS (`fawusk` 25.9 s, `internal/faw4` 13.9 s, `internal/l10n`, `security`) / Linux build OK; fpCheck on release EXE: 736 files, raw 14 623 375 B, zip 8 270 899 B, **816/816 non-clean 0**, score 0, EICAR 100. (`docs/QA_CHECKLIST.md` first triggered UNEXPECTED_URL review on `http://127.0.0.1`; examples now use `http://localhost`.)
+- **Remaining before Beta 1:** external crypto audit, signing/SmartScreen policy, real Linux/clean Windows VM runs on CI, `-race` CI (advisory; no gcc locally), longer fuzz/soak, remaining engine perf.
+
 ## Alpha 0.25 (main) - pre-Beta 1: acceleration, fuzz QA, final blockers closed (Engine 1.5.0)
 
 **Pre-Beta 1.** Alpha 0.25 closes the Beta 1 blocker list and is the pre-version of Beta 1; final polish and testing remain (`docs/BETA1.md`).

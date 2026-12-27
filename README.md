@@ -1,6 +1,6 @@
-# Fawusk — alpha 0.25
+# Fawusk — alpha 0.26 (Pre-Beta 2)
 
-> **Pre-Beta / пред-бета:** alpha 0.25 closes the main Beta 1 blockers (FAW 4 v1 frozen, scrypt, durability/locks, CLI, CustomAV v6, Engine 1.5.0, refactor, CI) — Beta 1 is close, final polish/testing remains. See [docs/BETA1.md](docs/BETA1.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+> **Pre-Beta 2 / пред-бета 2:** alpha 0.26 finishes what was still missing for Beta 1 — faster scrypt and encrypted FAW 4, extended fuzz/soak QA, automated Windows GUI smoke, full user/CLI/security/QA/perf docs. Remaining before Beta 1: external crypto audit, signing/SmartScreen policy, real Linux/clean-VM checks. See [docs/BETA1.md](docs/BETA1.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
 
 **A minimal local Windows/Linux archiver being developed as a competitor to WinRAR and 7-Zip.** Early alpha; no demonstrated speed/compression/security superiority. Test on copies of important files.
 
@@ -9,7 +9,14 @@
 
 ## English
 
-### New in alpha 0.25 (main) - pre-Beta 1: acceleration, fuzz QA (Engine 1.5.0)
+### New in alpha 0.26 (main) - Pre-Beta 2: everything still missing for Beta 1 (Engine 1.6.0)
+- **FAW 4 speed (format v1 unchanged):** optimized own Salsa20/8 scrypt core — KDF ~57 ms (was ~70–90); encrypted pack 72–98 ms / **340–465 MB/s**, encrypted unpack 117–136 ms / **246–286 MB/s**; unencrypted pack ~861, cached unpack ~492, streaming ~459–490, large-file ~592 MB/s; default fsync kept.
+- **Fuzz/soak QA:** 6 native fuzz targets in `internal/faw4` (Catalogue 703k, Password 73k, ReadArchive 24k, RecoveryRecord 1.31M, NamesPaths 1.55M, KDFParams 252k execs — zero panics/OOM/hangs); engine fuzz 25 s × 5 parsers PASS; soak 128 MiB / 65 volumes / 5 encrypted+recovery+volume cycles PASS.
+- **QA automation:** `scripts/windows_gui_smoke.ps1` (window → settings → graceful close) PASS locally; `scripts/linux_selftest.sh` wired into Ubuntu CI; full `./...` tests both OS; race/GUI smoke advisory.
+- **Docs:** `USER_GUIDE.md`, `CLI.md`, `SECURITY.md`, `QA_CHECKLIST.md`, `PERF.md`, updated `SETTINGS.md`/`BETA1.md`; UI banner/modal "alpha 0.26 — пре-бета 2" (6/2/1; 23/23 headless).
+- **Engine 1.6.0:** `sys` without `io/fs`; remaining perf optimizations and 30–60 s parser fuzz not done (honest gap). FP 816/816, EICAR 100.
+
+### Retained from alpha 0.25 (main) - pre-Beta 1: acceleration, fuzz QA (Engine 1.5.0)
 - **FAW 4 acceleration:** scrypt/PBKDF2 KDF runs concurrently with planning/reading/compression (awaited only at seal) — encrypted pack 32 MiB **112.7 → 97.7-104 ms (~298 → 323-343 MB/s, +12-15%)**; volume fsync deferred/batched before publish (durability kept). Encrypted unpack unchanged (serial KDF by design).
 - **Fuzz QA:** 3 native fuzz targets in `internal/faw4` (Catalogue ~1.8M execs/20 s, Password 153 203, ReadArchive 40 338 — no panics/hangs) + engine 8 s/parser fuzz (LZMA2 588k, LZMA1 215k, xz 237k, FuzzDecodeBlock 623k, FuzzScanAVInput 226k — PASS); FP audit 450 clean files → 0; EICAR 100.
 - **Engine 1.5.0:** deflate CRC delegates to checksum slicing-by-16 (`DecodeStdlibFlate6` 800 → 879 MB/s, noisy); other engine optimizations not done (honest gap).
@@ -186,7 +193,14 @@ MIT source; [third-party licences](THIRD_PARTY_NOTICES.md). [Indexed FAW 3 speci
 
 **Fawusk — минималистичный архиватор для Windows и Linux, который мы развиваем как конкурента WinRAR и 7-Zip.** Пока это альфа; превосходство не заявляем.
 
-### Новое в alpha 0.25 (main) — пре-версия беты: ускорение, fuzz QA (Engine 1.5.0)
+### Новое в alpha 0.26 (main) — пре-бета 2: всё, чего не хватало для Beta 1 (Engine 1.6.0)
+- **Скорость FAW 4 (формат v1 не менялся):** оптимизированный свой Salsa20/8 scrypt — KDF ~57 мс (было ~70–90); encrypted pack 72–98 мс / **340–465 МБ/с**, encrypted unpack 117–136 мс / **246–286 МБ/с**; unencrypted pack ~861, cached unpack ~492, streaming ~459–490, large-file ~592 МБ/с; fsync по умолчанию сохранён.
+- **Fuzz/soak QA:** 6 native fuzz-целей `internal/faw4` (Catalogue 703k, Password 73k, ReadArchive 24k, RecoveryRecord 1,31 млн, NamesPaths 1,55 млн, KDFParams 252k execs — без паник/OOM/hang); engine fuzz 25 с × 5 парсеров PASS; soak 128 МиБ / 65 томов / 5 циклов encrypted+recovery+volumes PASS.
+- **QA-автоматизация:** `scripts/windows_gui_smoke.ps1` (окно → настройки → корректное закрытие) PASS локально; `scripts/linux_selftest.sh` подключён в Ubuntu CI; полный `./...` тест на обеих ОС; race/GUI smoke — advisory.
+- **Доки:** `USER_GUIDE.md`, `CLI.md`, `SECURITY.md`, `QA_CHECKLIST.md`, `PERF.md`, обновлены `SETTINGS.md`/`BETA1.md`; UI-баннер/модалка «alpha 0.26 — пре-бета 2» (6/2/1; 23/23 headless).
+- **Engine 1.6.0:** `sys` без `io/fs`; остальные оптимизации и 30–60-секундные fuzz — честно не закрыты. FP 816/816, EICAR 100.
+
+### Сохранено из alpha 0.25 (main) — пре-версия беты: ускорение, fuzz QA (Engine 1.5.0)
 - **Ускорение FAW 4:** scrypt/PBKDF2 KDF теперь идёт параллельно с планированием/чтением/сжатием (ожидается только при seal) — encrypted pack 32 МиБ **112,7 → 97,7–104 мс (~298 → 323–343 МБ/с, +12–15%)**; fsync томов отложен/сгруппирован до публикации (durability сохранён). Encrypted unpack без изменений (serial KDF by design).
 - **Fuzz QA:** 3 нативных fuzz-таргета в `internal/faw4` (Catalogue ~1,8 млн execs/20 с, Password 153 203, ReadArchive 40 338 — без паник/зависаний) + engine 8 с/парсер (LZMA2 588k, LZMA1 215k, xz 237k, FuzzDecodeBlock 623k, FuzzScanAVInput 226k — PASS); FP-аудит 450 чистых файлов → 0; EICAR 100.
 - **Engine 1.5.0:** deflate CRC делегирует в checksum slicing-by-16 (`DecodeStdlibFlate6` 800 → 879 МБ/с, шумно); остальные оптимизации движка не делались (честный пробел).

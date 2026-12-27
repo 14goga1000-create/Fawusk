@@ -24,11 +24,19 @@ jobs:
           go test -count=1 -timeout=300s ./...
       - name: Fawusk vet and tests
         run: |
-          go vet .
-          go test -count=1 -timeout=300s .
+          go vet ./...
+          go test -count=1 -timeout=300s ./...
       - name: Build native binary
         shell: bash
         run: go build -trimpath -o fawusk-ci .
+      - name: Linux CLI self-test (real Ubuntu binary)
+        if: runner.os == 'Linux'
+        run: bash scripts/linux_selftest.sh ./fawusk-ci
+      - name: Windows GUI smoke (advisory)
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: ./scripts/windows_gui_smoke.ps1 -Exe (Resolve-Path ./fawusk-ci.exe)
   race-advisory:
     runs-on: ubuntu-latest
     continue-on-error: true

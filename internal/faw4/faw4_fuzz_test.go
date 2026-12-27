@@ -1,6 +1,7 @@
 package faw4
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -142,6 +143,9 @@ func TestFAW4FuzzSeeds(t *testing.T) {
 	if len(faw4FuzzArchiveSeed(t)) == 0 {
 		t.Fatal("empty archive seed")
 	}
+	if len(faw4FuzzRecoveryArchiveSeed(t)) == 0 {
+		t.Fatal("empty recovery seed")
+	}
 	raw, e := encodeFAW4Catalogue(faw4FuzzCatalogue())
 	if e != nil {
 		t.Fatal(e)
@@ -149,4 +153,87 @@ func TestFAW4FuzzSeeds(t *testing.T) {
 	if _, e := decodeFAW4Catalogue(raw, faw4BlockFast, false); e != nil {
 		t.Fatal(e)
 	}
+}
+
+func FuzzFAW4RecoveryRecord(f *testing.F) {
+	seed := faw4FuzzRecoveryArchiveSeed(f)
+	f.Add(seed)
+	f.Add(seed[:len(seed)/2])
+	f.Add([]byte{})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) < faw4HeaderSize+faw4TrailerSize || len(data) > 2<<20 {
+			t.Skip()
+		}
+		var tr faw4Trailer
+		if e := tr.parse(data[len(data)-faw4TrailerSize:]); e != nil {
+			return
+		}
+		total := uint64(len(data))
+		if tr.RecoveryStored == 0 || tr.RecoveryOffset == 0 {
+			return
+		}
+		if tr.RecoveryOffset > total || tr.RecoveryStored > total || tr.RecoveryOffset+tr.RecoveryStored != total-faw4TrailerSize {
+			return
+		}
+		info, e := parseFAW4Recovery(bytes.NewReader(data), tr.RecoveryOffset, tr.RecoveryStored, total)
+		if e == nil && info != nil {
+			if len(info.Stripes) == 0 {
+				t.Fatal("recovery parsed with zero stripes")
+			}
+		}
+	})
+}
+
+func FuzzFAW4NamesPaths(f *testing.F) {
+	for _, s := range [][2]string{{"a.txt", ""}, {"dir/file", "sub/target"}, {"../x", "/etc/passwd"}, {"CON", `a\b`}, {"a.faw.001", ".."}} {
+		f.Add(s[0], s[1])
+	}
+	f.Fuzz(func(t *testing.T, name, target string) {
+		if len(name) > 4096 || len(target) > 8192 {
+			t.Skip()
+		}
+		_, _ = safeName(name)
+		if nt, e := normalizeFAW4LinkTarget(target); e == nil {
+			_ = validateFAW4SymlinkTarget(name, nt)
+		}
+		_, _, _ = faw4VolumeSuffix(name)
+	})
+}
+
+func FuzzFAW4KDFParams(f *testing.F) {
+	f.Add(byte(15), byte(8), byte(1), byte(0))
+	f.Add(byte(10), byte(1), byte(1), byte(0))
+	f.Add(byte(20), byte(32), byte(8), byte(32))
+	f.Fuzz(func(t *testing.T, logN, r, p, extra byte) {
+		_ = faw4ValidateScryptParams(logN, r, p)
+		lg := 4 + int(logN)%7
+		rr := 1 + int(r)%2
+		pp := 1 + int(p)%2
+		dk := 16 + int(extra)%49
+		key, e := faw4ScryptKey("fuzz-password", []byte("fuzz-salt"), lg, rr, pp, dk)
+		if e != nil || len(key) != dk {
+			t.Fatalf("scrypt lg=%d r=%d p=%d dk=%d: len=%d err=%v", lg, rr, pp, dk, len(key), e)
+		}
+	})
+}
+
+func faw4FuzzRecoveryArchiveSeed(tb testing.TB) []byte {
+	dir, e := os.MkdirTemp("", "faw4-fuzz-rec-")
+	if e != nil {
+		tb.Fatal(e)
+	}
+	defer os.RemoveAll(dir)
+	src := filepath.Join(dir, "src")
+	os.MkdirAll(src, 0700)
+	os.WriteFile(filepath.Join(src, "r.bin"), []byte(strings.Repeat("recovery fuzz seed\n", 40)), 0600)
+	out := filepath.Join(dir, "rec.faw")
+	ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd", RecoveryPercent: 5, NoSync: true})
+	if e := packFAW4(ctx, []string{src}, out, 1, nil); e != nil {
+		tb.Fatal(e)
+	}
+	data, e := os.ReadFile(out)
+	if e != nil {
+		tb.Fatal(e)
+	}
+	return data
 }
