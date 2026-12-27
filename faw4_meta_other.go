@@ -30,6 +30,11 @@ func faw4StageCreate(full string) (faw4StageHandle, error) {
 }
 
 func faw4StageWrite(st faw4StageHandle, segs [][]byte, data []byte) error {
+	if faw4TestWriteHook != nil {
+		if e := faw4TestWriteHook(); e != nil {
+			return e
+		}
+	}
 	write := func(b []byte) error {
 		for len(b) > 0 {
 			n, e := st.f.Write(b)

@@ -547,8 +547,9 @@ func (s *uiServer) apiPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Path string `json:"path"`
-		Name string `json:"name"`
+		Path     string `json:"path"`
+		Name     string `json:"name"`
+		Password string `json:"password"`
 	}
 	if e := readUIBody(r, &req); e != nil {
 		uiError(w, 400, e)
@@ -563,7 +564,7 @@ func (s *uiServer) apiPreview(w http.ResponseWriter, r *http.Request) {
 		uiError(w, 400, e)
 		return
 	}
-	ctx := r.Context()
+	ctx := withFAW4Options(r.Context(), faw4Options{Password: req.Password})
 	av := scanSecurity(ctx, abs, nil)
 	if !av.permitted() {
 		uiError(w, 403, fmt.Errorf("CustomAV: %s", av.label()))

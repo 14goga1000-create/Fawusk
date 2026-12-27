@@ -1,5 +1,12 @@
 # Changelog
 
+## Alpha 0.22 (main) - bug fixes only (Engine 1.2.1)
+
+- **FAW 4 fixes.** Windows long paths >260 in native staging (`\\?\` prefix) → `nativePath` for long/relative paths; concurrent auto-repair of one archive (in-process mutex + reopen even when `fixed == 0`); multi-volume publish rollback (delete target only if `SameFile(tmp, final)`) and volume-count overflow fixed; `faw4_bugfix_test.go`/`faw4_bugfix_windows_test.go` (long paths, concurrent repair, rollback on 3rd volume, ENOSPC on writes, cancel leaks, unicode/1024-byte passwords, tiny recovery archives, hidden/read-only files).
+- **Web UI fixes.** Global shortcuts no longer fire while typing in inputs (`Ctrl+L` still focuses path); `End` on 100k-row lists loads one chunk; preview from encrypted archives sends the password (`/api/preview` accepts `password`); password modal promises handled; file-browser path/selection reset on errors/loading; Esc closes browser on unchanged filter; language/settings response races guarded; swallowed post-run UI errors surfaced. 45/45 headless checks PASS.
+- **Engine 1.2.1.** No confirmed engine bugs; `engine/internal/faweng/codec_regression_test.go` (negative/oversized dstLen, FE1 roundtrip levels, truncated/random garbage no panic), `FuzzDecodeBlock` 2 s 301 272 execs clean. Known low-severity edge documented: `DecodeBlock(0, data)` returns empty without validating data; `-race` unavailable (no gcc/cgo).
+- **Checks.** Engine vet 0 / tests PASS / Linux build OK; Fawusk vet 0 / tests PASS / verify PASS; fpCheck on release EXE: 671 files, 751/751 non-clean 0, score 0, EICAR 100; unpack 504.5 MB/s (no speed regression).
+
 ## Alpha 0.21 (main) - CustomAV v5, FAW 4 speed/stability, UI upgrade, Engine 1.2.0
 
 - **FAW 4 speed + stability.** Windows stage I/O via direct `CreateFile`/`WriteFile`/`SetFileTime`/`CloseHandle` (no per-file `os.File`/poll overhead); cached extraction uses a 4-worker **pre-open pool** (up to 64 files opened in interleaved order before block 0 decodes), 2 write + 2 finish + 1 hash workers, prefetch cap 2 with fixed small-file priority. Standard 32 MiB benchmark: **pack 858-1081 MB/s** (was 485-527), **unpack 476-547 MB/s** (clean median 538, best 547; noisy Defender host 400-472). New `faw4_stress_test.go`: >64 MiB streaming archive, large file across blocks, 2000 files/20 dirs, cancel during pack/extract, simulated ENOSPC (no `.fawusk-*` leftovers), 4-way concurrent extraction, truncated volumes.

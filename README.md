@@ -1,10 +1,16 @@
-# Fawusk — alpha 0.21
+# Fawusk — alpha 0.22
 
 **A minimal local Windows/Linux archiver being developed as a competitor to WinRAR and 7-Zip.** Early alpha; no demonstrated speed/compression/security superiority. Test on copies of important files.
 
 ## English
 
-### New in alpha 0.21 (main) - CustomAV v5, faster and more stable FAW 4, UI upgrade, Engine 1.2.0
+### New in alpha 0.22 (main) - bug fixes only (Engine 1.2.1)
+- **FAW 4:** Windows long paths >260 in native staging (`\\?\` prefix), concurrent auto-repair locking, multi-volume rollback and volume-count overflow; new bugfix/stress tests.
+- **Web UI:** shortcuts no longer fire while typing in fields; `End` on huge lists loads one chunk; preview from encrypted archives uses the password (`/api/preview` password); password-modal promises handled; file-browser path/selection state fixed; language/settings response races fixed; swallowed post-run errors surfaced.
+- **Engine:** regression test for faweng DecodeBlock/FE1; fuzz 301 272 execs clean; no confirmed engine bugs.
+- **Checks:** engine and Fawusk vet/tests/verify PASS; FP clear 751/751, EICAR 100; unpack 504.5 MB/s (no speed regression).
+
+### Retained from alpha 0.21 (main) - CustomAV v5, faster and more stable FAW 4, UI upgrade, Engine 1.2.0
 - **FAW 4:** Windows stage I/O via direct `CreateFile`/`WriteFile`/`SetFileTime`/`CloseHandle`; cached extraction with 4-worker pre-open pool (up to 64 files opened early, interleaved), 2 write + 2 finish + 1 hash workers, prefetch cap 2 with small-file priority. 32 MiB benchmark: **pack 858-1081 MB/s**, **unpack 476-547 MB/s** (clean median 538, best 547; noisy Defender host 400-472). New stress suite: >64 MiB streaming, large file across blocks, 2000 files/20 dirs, cancel mid-pack/extract, simulated ENOSPC without leftovers, 4-way concurrent extraction, truncated volumes.
 - **CustomAV v5:** `WSCRIPT_SHELL_EXEC` (50), `CREDENTIAL_ACCESS_BROWSER` (45), `POWERSHELL_DOWNLOAD_CRADLE` (55), `SCRIPT_INJECTION_APIS` (50), `PDF_JS_OPENACTION` (35), `OFFICE_MACRO_EXTERNAL_CHAIN` (40); clean FP 0, EICAR 100.
 - **Engine 1.2.0:** zstd `SpeedFastest` fast path — 278.4 MB/s encode (+13%, 0 allocs), DecodeAllText 682 / Repeat 1573 / Random 592 MB/s; pooled `ZstdDecodeAll` 3.2 GB/s mixed; FE1 556/1185 MB/s.
@@ -154,7 +160,13 @@ MIT source; [third-party licences](THIRD_PARTY_NOTICES.md). [Indexed FAW 3 speci
 
 **Fawusk — минималистичный архиватор для Windows и Linux, который мы развиваем как конкурента WinRAR и 7-Zip.** Пока это альфа; превосходство не заявляем.
 
-### Новое в alpha 0.21 (main) — CustomAV v5, быстрый и стабильный FAW 4, апгрейд UI, Engine 1.2.0
+### Новое в alpha 0.22 (main) — только исправление багов (Engine 1.2.1)
+- **FAW 4:** длинные пути Windows >260 в native-staging (`\\?\`), блокировка конкурентного auto-repair, откат multi-volume publish и переполнение числа томов; новые регресс-тесты.
+- **Web UI:** шорткаты не срабатывают при вводе в поля; `End` на огромных списках грузит один чанк; предпросмотр из зашифрованного архива передаёт пароль (`/api/preview`); обработаны промисы парольных модалок; исправлены состояние файлового браузера, гонки языка/настроек и проглатывание ошибок после `endRun`.
+- **Engine:** регресс-тест faweng DecodeBlock/FE1, фазз 301 272 execs чисто; подтверждённых багов движка не найдено.
+- **Проверки:** vet/тесты/verify PASS; FP clear 751/751, EICAR 100; unpack 504,5 МБ/с (без регресса скорости).
+
+### Сохранено из alpha 0.21 (main) — CustomAV v5, быстрый и стабильный FAW 4, апгрейд UI, Engine 1.2.0
 - **FAW 4:** Windows-стадия напрямую `CreateFile`/`WriteFile`/`SetFileTime`/`CloseHandle`; распаковка с pre-open пулом (4 воркера заранее открывают до 64 файлов), 2 write + 2 finish + 1 hash, prefetch 2 с приоритетом мелких файлов. Бенч 32 МиБ: **pack 858–1081 МБ/с**, **unpack 476–547 МБ/с** (чистая медиана 538, лучший 547; шумный Defender 400–472). Новый стресс-набор: >64 МиБ streaming, крупный файл через блоки, 2000 файлов/20 папок, отмена посреди pack/extract, ENOSPC без остатков, конкурентная распаковка 4 горутинами, усечённые тома.
 - **CustomAV v5:** `WSCRIPT_SHELL_EXEC` (50), `CREDENTIAL_ACCESS_BROWSER` (45), `POWERSHELL_DOWNLOAD_CRADLE` (55), `SCRIPT_INJECTION_APIS` (50), `PDF_JS_OPENACTION` (35), `OFFICE_MACRO_EXTERNAL_CHAIN` (40); чистый FP 0, EICAR 100.
 - **Engine 1.2.0:** быстрый путь zstd `SpeedFastest` — 278,4 МБ/с encode (+13%, 0 allocs), DecodeAllText 682 / Repeat 1573 / Random 592 МБ/с; пуловый `ZstdDecodeAll` 3,2 ГБ/с mixed; FE1 556/1185 МБ/с.

@@ -5,6 +5,7 @@ package main
 import (
 	"io"
 	"os"
+	"path/filepath"
 	"syscall"
 	"time"
 )
@@ -20,9 +21,13 @@ func faw4StageCreate(full string) (faw4StageHandle, error) {
 			return faw4StageHandle{}, e
 		}
 	}
-	p, e := syscall.UTF16PtrFromString(full)
+	pathText := full
+	if len(full) >= 200 || !filepath.IsAbs(full) {
+		pathText = nativePath(full)
+	}
+	p, e := syscall.UTF16PtrFromString(pathText)
 	if e != nil {
-		return faw4StageHandle{}, e
+		return faw4StageHandle{}, &os.PathError{Op: "open", Path: full, Err: e}
 	}
 	h, e := syscall.CreateFile(p, syscall.GENERIC_WRITE, 0, nil, syscall.CREATE_ALWAYS, syscall.FILE_ATTRIBUTE_NORMAL, 0)
 	if e != nil {
@@ -32,6 +37,11 @@ func faw4StageCreate(full string) (faw4StageHandle, error) {
 }
 
 func faw4StageWrite(st faw4StageHandle, segs [][]byte, data []byte) error {
+	if faw4TestWriteHook != nil {
+		if e := faw4TestWriteHook(); e != nil {
+			return e
+		}
+	}
 	write := func(b []byte) error {
 		for len(b) > 0 {
 			var n uint32

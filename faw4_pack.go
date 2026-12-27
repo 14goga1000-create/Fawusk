@@ -897,11 +897,18 @@ func packFAW4(ctx context.Context, inputs []string, output string, level int, pr
 	return nil
 }
 
+// faw4TestVolumePublishHook lets tests inject a failure while publishing a
+// volume set; nil outside tests.
+var faw4TestVolumePublishHook func(index int) error
+
 func faw4PublishVolumes(ctx context.Context, tempName, output string, volumeSize, total int64, progress report) error {
 	if volumeSize <= 0 {
 		return errors.New("Недопустимый размер тома FAW 4")
 	}
-	nVol := int((total + volumeSize - 1) / volumeSize)
+	nVol := 1
+	if total > volumeSize {
+		nVol = int((total + volumeSize - 1) / volumeSize)
+	}
 	if nVol < 1 {
 		nVol = 1
 	}
@@ -982,7 +989,23 @@ func faw4PublishVolumes(ctx context.Context, tempName, output string, volumeSize
 			}
 			return e
 		}
+		if faw4TestVolumePublishHook != nil {
+			if e := faw4TestVolumePublishHook(i); e != nil {
+				for _, p := range published {
+					os.Remove(p)
+				}
+				return e
+			}
+		}
 		if e := publishFile(vols[i].tmp, vols[i].final); e != nil {
+			// On Unix publishFile can fail after creating the hard link (e.g.
+			// removing the temporary name failed). Remove the volume we just
+			// created, but only if it is the same file as our temporary.
+			if tf, te := os.Stat(vols[i].tmp); te == nil {
+				if ff, fe := os.Stat(vols[i].final); fe == nil && os.SameFile(tf, ff) {
+					os.Remove(vols[i].final)
+				}
+			}
 			for _, p := range published {
 				os.Remove(p)
 			}

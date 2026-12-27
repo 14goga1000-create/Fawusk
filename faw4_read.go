@@ -309,10 +309,11 @@ func faw4ExtractWorkers() int {
 	return w
 }
 
-// faw4TestCreateHook lets tests inject stage file creation failures (for
-// example disk-full or mid-extraction cancellation) without changing the
-// production path; it is nil outside tests.
+// faw4TestCreateHook / faw4TestWriteHook let tests inject stage file
+// creation/write failures (disk-full, mid-extraction cancellation) without
+// changing the production path; they are nil outside tests.
 var faw4TestCreateHook func(full string) error
+var faw4TestWriteHook func() error
 
 type faw4FastWriteJob struct {
 	full     string
@@ -1350,7 +1351,7 @@ func walkFAW4(ctx context.Context, p, dest string, progress report, visit entryV
 	src, parsed, e = openParsed()
 	if e != nil {
 		if ctx.Err() == nil && !errors.Is(e, errArchivePasswordRequired) && !errors.Is(e, errWrongArchivePassword) {
-			if fixed, re := faw4RepairArchive(ctx, p); re == nil && fixed > 0 && ctx.Err() == nil {
+			if _, re := faw4RepairArchive(ctx, p); re == nil && ctx.Err() == nil {
 				repairTries++
 				src, parsed, e = openParsed()
 			}
@@ -1397,8 +1398,8 @@ func walkFAW4(ctx context.Context, p, dest string, progress report, visit entryV
 			src.Close()
 			src = nil
 		}
-		fixed, re := faw4RepairArchive(ctx, p)
-		if re != nil || fixed == 0 || ctx.Err() != nil {
+		_, re := faw4RepairArchive(ctx, p)
+		if re != nil || ctx.Err() != nil {
 			return false
 		}
 		ns, np, oe := openParsed()

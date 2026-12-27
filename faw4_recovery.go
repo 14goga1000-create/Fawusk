@@ -841,7 +841,15 @@ func faw4RepairPass(ctx context.Context, p faw4Patcher, info *faw4RecoveryInfo, 
 // already intact. A verification pass reconstructs and CRC-checks every
 // damaged stripe before anything is written, so invalid recovery metadata or
 // damage beyond the redundancy never modifies the archive.
+// faw4RepairMu serializes in-process repairs of the same or different
+// archives: repair mutates the archive in place, and concurrent auto-repairs
+// of one damaged archive must not read half-written slices. A second waiter
+// then sees an intact archive (fixed == 0) and the readers reopen it.
+var faw4RepairMu sync.Mutex
+
 func faw4RepairArchive(ctx context.Context, path string) (int, error) {
+	faw4RepairMu.Lock()
+	defer faw4RepairMu.Unlock()
 	if ctx == nil {
 		ctx = context.Background()
 	}
