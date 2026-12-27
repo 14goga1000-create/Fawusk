@@ -1,7 +1,7 @@
 package av
 
 import (
-	"engine/internal/encode"
+	"engine/v2/internal/encode"
 )
 
 const (

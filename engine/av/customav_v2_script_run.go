@@ -1,9 +1,9 @@
 package av
 
 import (
-	"engine/internal/bytex"
-	"engine/internal/fmtx"
-	"engine/internal/strx"
+	"engine/v2/internal/bytex"
+	"engine/v2/internal/fmtx"
+	"engine/v2/internal/strx"
 )
 
 // analyzeScriptsV2 decodes bounded obfuscation stages without executing them

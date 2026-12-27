@@ -1,8 +1,8 @@
 package compat
 
 import (
-	"engine/internal/checksum"
-	"engine/internal/encode"
+	"engine/v2/internal/checksum"
+	"engine/v2/internal/encode"
 )
 
 // Stdlib seam for engine v1.0 archive: checksum/encoding now go through

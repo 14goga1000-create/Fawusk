@@ -1,6 +1,6 @@
 package av
 
-import "engine/internal/bytex"
+import "engine/v2/internal/bytex"
 
 func avV41Has(low []byte, s string) bool { return bytex.Contains(low, []byte(s)) }
 

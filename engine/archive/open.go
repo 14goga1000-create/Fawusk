@@ -1,10 +1,10 @@
 package archive
 
 import (
-	faweng "engine/internal/faweng"
-	"engine/internal/iox"
-	"engine/internal/syncx"
-	"engine/internal/sys"
+	faweng "engine/v2/internal/faweng"
+	"engine/v2/internal/iox"
+	"engine/v2/internal/syncx"
+	"engine/v2/internal/sys"
 )
 
 const hardMaxIndexBytes = 256 << 20

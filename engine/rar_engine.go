@@ -5,7 +5,7 @@ package engine
 import (
 	"io"
 
-	larar "engine/internal/rar"
+	larar "engine/v2/internal/rar"
 )
 
 type (

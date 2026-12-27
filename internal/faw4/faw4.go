@@ -20,7 +20,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"engine"
+	"engine/v2"
 )
 
 const (

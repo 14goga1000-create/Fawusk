@@ -1,8 +1,8 @@
-# Fawusk — QA-чеклист перед Beta 1 (alpha 0.26 / pre-Beta 2)
+# Fawusk — QA-чеклист Beta 1 (Engine 2.0.0)
 
-Чеклист для ручной и автоматической проверки сборок alpha 0.26 (Engine 1.6.0). Отмечайте только реально выполненные пункты; для каждого прогона фиксируйте ОС, версию Go, команду/шаг, результат и SHA-256 проверенного артефакта. Пароли и личные архивы в отчёты не прикладывать.
+Чеклист для ручной и автоматической проверки сборок **Beta 1 (Engine 2.0.0)**. Отмечайте только реально выполненные пункты; для каждого прогона фиксируйте ОС, версию Go, команду/шаг, результат и SHA-256 проверенного артефакта. Пароли и личные архивы в отчёты не прикладывать.
 
-Обозначения: `[ ]` — не проверено, `[x]` — пройдено, `[!]` — найдено отклонение (описать). Состояние на момент написания документа: **alpha 0.26 в работе**, релизные артефакты 0.26 и обложка `RELEASE_COVER_ALPHA026.png` ещё не собраны/не загружены; результаты ниже для alpha 0.25 — это baseline, а не результат 0.26.
+Обозначения: `[ ]` — не проверено, `[x]` — пройдено, `[!]` — найдено отклонение (описать). Состояние на момент обновления документа: **Beta 1 (Engine 2.0.0) в сборке** (версии/брендинг обновлены в рабочем дереве), релизные артефакты `Fawusk-beta1*` по этому чеклисту ещё не проверялись; числа-ориентиры ниже — из **alpha 0.26/0.27 (Engine 1.6.x)**, это baseline, а не результат Beta 1.
 
 ## 1. Быстрые автоматические проверки
 
@@ -27,7 +27,7 @@ cd engine && go vet ./... && go test -count=1 -timeout=300s ./... && go build ./
 cd .. && go vet ./... && go test -count=1 -timeout=300s ./...
 ```
 
-Ожидание: `go vet` без вывода; все пакеты `ok` (`fawusk`, `internal/faw4`, `internal/l10n`, `security`, пакеты `engine` и `engine/av`). Ориентир alpha 0.25: root ~25 с, `internal/faw4` ~18 с; на общей машине возможны колебания.
+Ожидание: `go vet` без вывода; все пакеты `ok` (`fawusk`, `internal/faw4`, `internal/l10n`, `security`, пакеты `engine` и `engine/av`). Ориентир alpha 0.25–0.27: root ~17–26 с (`fawusk`), `internal/faw4` ~13–18 с; на общей машине возможны колебания.
 
 - [ ] `go vet ./...` (engine) — exit 0.
 - [ ] `go test -count=1 -timeout=300s ./...` (engine) — PASS.
@@ -36,7 +36,7 @@ cd .. && go vet ./... && go test -count=1 -timeout=300s ./...
 - [ ] Linux-сборка без CGO: `GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o /tmp/fawusk-linux .` (в PowerShell: `$env:GOOS='linux'; $env:GOARCH='amd64'; $env:CGO_ENABLED='0'; go build -trimpath -o dist/fawusk-linux .` с последующим сбросом переменных) — OK.
 - [ ] `gofmt -l .` (корень и `engine`) — пусто (кроме сгенерированных файлов, если есть).
 
-**Известная среда:** Windows Defender на общей машине может ложно ругаться на EICAR внутри temp-каталогов тестов (`TestFPHardeningRepoArchiveClear`, `TestUIServerThreatBlocked`: «file contains a virus»). Это environmental-эффект, а не провал продукта: зафиксируйте вывод, при необходимости запустите в чистой ВМ или с точечным исключением только тестового temp-каталога (не отключайте Defender глобально) и пометьте в отчёте. Для alpha 0.25 полный `go test` проходил без этого; на 0.26 проверить заново.
+**Известная среда:** Windows Defender на общей машине может ложно ругаться на EICAR внутри temp-каталогов тестов (`TestFPHardeningRepoArchiveClear`, `TestUIServerThreatBlocked`: «file contains a virus»). Это environmental-эффект, а не провал продукта: зафиксируйте вывод, при необходимости запустите в чистой ВМ или с точечным исключением только тестового temp-каталога (не отключайте Defender глобально) и пометьте в отчёте. В alpha 0.25–0.27 полный `go test` на рабочей машине проходил; для Beta 1 проверить заново.
 
 ### 1.2. Гонки (advisory, Linux/gcc)
 
@@ -45,11 +45,11 @@ cd engine && go test -race -count=1 -timeout=600s ./...
 cd .. && go test -race -count=1 -timeout=600s -run 'TestWebWorkProgressSnapshot|TestUIServer|TestUIPack|TestFAW4' .
 ```
 
-На Windows `-race` требует gcc (cgo); если его нет — запускать в Linux/CI. В CI `race-advisory` пока `continue-on-error: true`, то есть **не блокирует** PR; до Beta 1 желательно сделать обязательным или хотя бы разобрать все предупреждения.
+На Windows `-race` требует gcc (cgo); если его нет — запускать в Linux/CI. В CI `race-advisory` пока `continue-on-error: true`, то есть **не блокирует** PR; в Beta 1 это остаётся открытым пунктом (сделать обязательным или разобрать все предупреждения).
 
 - [ ] Engine `-race` PASS (Linux).
 - [ ] Fawusk core `-race` PASS (Linux).
-- [ ] Решение по `continue-on-error` для race зафиксировано в `docs/BETA1.md`.
+- [ ] Решение по `continue-on-error` для race зафиксировано (на Beta 1 — advisory; см. раздел 8).
 
 ### 1.3. Синтаксис вспомогательных файлов
 
@@ -76,17 +76,17 @@ $null = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 
 
 ```powershell
 # из Fawusk/, собранный exe
-powershell -ExecutionPolicy Bypass -File .\scripts\windows_gui_smoke.ps1 -Exe (Resolve-Path .\dist\Fawusk-alpha-0.26.exe).Path
+powershell -ExecutionPolicy Bypass -File .\scripts\windows_gui_smoke.ps1 -Exe (Resolve-Path .\dist\Fawusk-beta1.exe).Path
 ```
 
-Ожидание: `PASS windows GUI smoke: main window, settings dialog open/close, graceful exit`. В CI шаг помечен `continue-on-error: true`; до Beta 1 нужно сделать его обязательным или объяснить, почему оставлен advisory (нужен интерактивный рабочий стол Windows runner).
+Ожидание: `PASS windows GUI smoke: main window, settings open/Esc/WM_CLOSE, graceful exit` (скрипт открывает настройки через WM_COMMAND 1014, закрывает их по Esc/IDCANCEL и по WM_CLOSE, затем закрывает главное окно и проверяет код возврата 0 и отсутствие оставшегося процесса). В CI шаг помечен `continue-on-error: true`; для Beta 1 он остаётся advisory (нужен интерактивный рабочий стол Windows runner).
 
 - [ ] Smoke PASS на Windows 11 x64.
 - [ ] Smoke PASS в CI (или зафиксировано, почему advisory).
 
 ## 2. Fuzz-проверки
 
-Перед релизом: минимум короткие прогоны всех целей; перед Beta 1 — длинные (часы) хотя бы по FAW 4 и AV. Команды из корня `Fawusk` (корневые цели) и из `Fawusk/engine` (цели engine; `engine` — отдельный Go-модуль).
+Для Beta 1: минимум короткие прогоны всех целей; длинные (часы) кампании хотя бы по FAW 4 и AV остаются открытым пунктом после Beta 1 (см. раздел 8). Команды из корня `Fawusk` (корневые цели) и из `Fawusk/engine` (цели engine; `engine` — отдельный Go-модуль).
 
 ```sh
 # Корневые цели (из Fawusk/)
@@ -118,12 +118,12 @@ go test ./internal/xz -run '^$' -fuzz '^FuzzXZ' -fuzztime=20s -fuzzminimizetime=
 - При падении Go создаёт вход в `testdata/fuzz/<FuzzName>/` (в каталоге пакета) и/или в кэше; **не удаляйте** первый упавший вход, пока баг не исправлен и регрессия не добавлена в обычные тесты. Обычный `go test` затем автоматически прогоняет seed-корпус из `testdata/fuzz`.
 - `-race` с fuzz одновременно не запускайте; fuzz на Windows работает, но медленнее.
 
-Baseline alpha 0.25 (8 с × 5 парсеров, без падений): LZMA2 588 491, LZMA1 214 976, XZ 237 177, FuzzDecodeBlock 623 231, FuzzScanAVInput 225 773 execs; FAW 4 native (20 с): Catalogue ~1,8 млн, Password 153 203, ReadArchive 40 338; 0 находок. На alpha 0.26 числа перепроверить и записать в `docs/TESTING.md`.
+Baseline: alpha 0.25 (8 с × 5 парсеров, без падений): LZMA2 588 491, LZMA1 214 976, XZ 237 177, FuzzDecodeBlock 623 231, FuzzScanAVInput 225 773 execs; FAW 4 native (20 с): Catalogue ~1,8 млн, Password 153 203, ReadArchive 40 338; 0 находок. Alpha 0.26: 6 native FAW 4 fuzz-целей ~4,4 млн execs, 0 падений; alpha 0.27: короткий fuzz 10 с × 5 (LZMA2 427 987, LZMA1 342 371, FuzzNewReader 152 516, FuzzDecodeBlock 340 303, ScanAVInput 229 163), 0 падений. Числа Beta 1 / Engine 2.0.0 записать в `docs/TESTING.md` после прогонов.
 
 - [ ] Все корневые fuzz-цели: 0 падений за ≥20 с.
 - [ ] Все FAW 4 fuzz-цели: 0 падений за ≥20 с.
 - [ ] Все engine fuzz-цели: 0 падений за ≥20 с.
-- [ ] Перед Beta 1: длинный прогон (≥1 ч) FAW 4 + AV + LZMA2/XZ на Linux и Windows.
+- [ ] После Beta 1: длинный прогон (≥1 ч) FAW 4 + AV + LZMA2/XZ на Linux и Windows.
 
 ## 3. CustomAV: FP и EICAR
 
@@ -155,17 +155,17 @@ EICAR — безвредная тестовая строка; не вставл�
 
 ```powershell
 # 1) Упаковать EICAR-файл без сканирования (иначе упаковка будет заблокирована)
-.\Fawusk.exe pack --skip-scan -o .\eicar-test.faw .\eicar.txt
+.\Fawusk-beta1.exe pack --skip-scan -o .\eicar-test.faw .\eicar.txt
 # 2) Отчёт сканера (JSON)
-.\Fawusk.exe --scan-customav .\eicar-test.faw --report .\eicar-report.json
+.\Fawusk-beta1.exe --scan-customav .\eicar-test.faw --report .\eicar-report.json
 # 3) Обычная распаковка должна быть запрещена (код 1)
-.\Fawusk.exe unpack -d .\eicar-out .\eicar-test.faw
+.\Fawusk-beta1.exe unpack -d .\eicar-out .\eicar-test.faw
 # 4) С --yes после риск-сканирования — разрешена (на свой риск, только в изолированной ВМ/каталоге)
-.\Fawusk.exe unpack --yes -d .\eicar-out .\eicar-test.faw
+.\Fawusk-beta1.exe unpack --yes -d .\eicar-out .\eicar-test.faw
 # 5) Шифрованный отчёт: пароль только через env/stdin
 $env:FAWUSK_REPORT_PASSWORD = 'report-pass-123'
-try { .\Fawusk.exe --scan-customav .\eicar-test.faw --report-encrypted --report .\eicar-report.fawsec } finally { Remove-Item Env:FAWUSK_REPORT_PASSWORD }
-.\Fawusk.exe --decrypt-report .\eicar-report.fawsec
+try { .\Fawusk-beta1.exe --scan-customav .\eicar-test.faw --report-encrypted --report .\eicar-report.fawsec } finally { Remove-Item Env:FAWUSK_REPORT_PASSWORD }
+.\Fawusk-beta1.exe --decrypt-report .\eicar-report.fawsec
 ```
 
 - [ ] Обычная распаковка EICAR-архива отклонена, staging/выходной каталог не опубликован.
@@ -181,17 +181,17 @@ try { .\Fawusk.exe --scan-customav .\eicar-test.faw --report-encrypted --report 
 1. Соберите релизный exe.
 2. Упакуйте проверяемый набор (exe + исходники/документацию релиза, без `dist/.git`, без секретов) в ZIP или FAW без сжатия/с `--skip-scan`:
    ```powershell
-   .\Fawusk.exe pack --skip-scan --format zip -o .\fpcheck.zip .\dist\Fawusk-alpha-0.26.exe .\README.md .\docs .\engine
+   .\Fawusk-beta1.exe pack --skip-scan --format zip -o .\fpcheck.zip .\dist\Fawusk-beta1.exe .\README.md .\docs .\engine
    ```
 3. Прогоните сканер:
    ```powershell
-   .\Fawusk.exe --scan-customav .\fpcheck.zip --report .\fpcheck-report.json
+   .\Fawusk-beta1.exe --scan-customav .\fpcheck.zip --report .\fpcheck-report.json
    ```
 4. В отчёте проверьте: verdict `NO POSITIVE MALWARE INDICATORS` (clean), score 0, все файлы покрыты (non-clean 0), EICAR-тест — 100.
 
-Baseline alpha 0.25: 726 файлов, raw 14 335 208 Б, zip 8 096 748 Б, 806/806 non-clean 0, score 0, EICAR 100. Для alpha 0.26 зафиксировать новые числа; рост числа файлов ожидаем.
+Baseline: alpha 0.25 — 726 файлов, raw 14 335 208 Б, zip 8 096 748 Б, 806/806 non-clean 0, score 0, EICAR 100; alpha 0.27 — 737 файлов, raw 14 759 427 Б, zip 8 393 691 Б, 817/817 non-clean 0, score 0, EICAR 100. Для Beta 1 / Engine 2.0.0 зафиксировать новые числа; рост числа файлов ожидаем.
 
-- [ ] FP-check alpha 0.26 выполнен, 0 находок на чистом наборе, EICAR 100.
+- [ ] FP-check `Fawusk-beta1.exe` выполнен, 0 находок на чистом наборе, EICAR 100.
 - [ ] Отдельно проверено, что Defender не ругается на релизный exe (если ругается — имя детекции и разбор).
 
 ## 4. Windows GUI: ручной smoke
@@ -200,11 +200,11 @@ Baseline alpha 0.25: 726 файлов, raw 14 335 208 Б, zip 8 096 748 Б, 806/
 
 ### 4.1. Запуск и окно
 
-- [ ] `dist\Fawusk-alpha-0.26.exe` запускается без ошибок; заголовок содержит `Fawusk alpha 0.26`.
+- [ ] `dist\Fawusk-beta1.exe` запускается без ошибок; заголовок содержит `Fawusk beta 1`.
 - [ ] Повторный запуск с тем же путём/без пути не создаёт лишних процессов-сирот; каждый путь — в отдельном окне (проверить два разных пути).
 - [ ] Открытие файла через «Открыть с помощью»/перетаскивание/аргумент командной строки (путь к папке или `.faw`) работает.
 - [ ] Окно масштабируется, элементы не наезжают (проверить 100 % и 150 % DPI), закрытие главного окна завершает процесс.
-- [ ] Справка/«О программе» показывает правильную версию (alpha 0.26), без «alpha 0.25».
+- [ ] Справка/«О программе» показывает правильную версию (`beta 1` / Engine 2.0.0), без старых `alpha 0.26/0.27`.
 
 ### 4.2. Открытие архива и просмотр
 
@@ -251,12 +251,13 @@ Baseline alpha 0.25: 726 файлов, raw 14 335 208 Б, zip 8 096 748 Б, 806/
 - [ ] «Позже» создаёт/обновляет `update-state.json` (версия + время); повторный запуск в течение 72 ч не показывает этот же релиз; при появлении более новой версии — показывает снова (проверить подменой версии в state-файле/эмуляцией, если возможно).
 - [ ] «Обновить» открывает страницу релиза в браузере; приложение не скачивает и не запускает установщик само.
 - [ ] Вкладка «Проверить на наличие обновлений»: показывает текущую версию, ручная проверка работает; при отключённой сети/ошибке GitHub показывает понятную ошибку без падения; во время проверки UI не висит.
+- [ ] Разбор версий обновлений (юнит-тесты `update_beta_test.go` + ручная проверка на подменённых ответах): `beta1` и `beta 1` распознаются как `Beta 1` и новее любой `alpha`; `beta 2` новее `beta 1`; `alpha 0.27` не новее `beta 1`; тег `beta1` без `-main` проходит фильтр канала `new-engine`; тег с `-main` игнорируется.
 - [ ] После установки новой версии поверх старой настройки/архивы не затронуты (проверить на одноразовой учётке/ВМ).
 
 ### 4.7. Установщик/удаление Windows (на одноразовом профиле/ВМ)
 
-- [ ] `Fawusk-alpha-0.26-setup.exe`: установка per-user без UAC, в `%LOCALAPPDATA%\Programs\Fawusk`; ярлыки в «Пуск» (и рабочий стол при выборе); пункт «Открыть с помощью» для `.faw` (если выбран).
-- [ ] Запуск установленных exe/ярлыка работает; версия в «О программе» alpha 0.26; `Uninstall.exe`/«Удалить Fawusk» удаляет программу и ярлыки, не трогая `%APPDATA%\Fawusk` и пользовательские архивы.
+- [ ] `Fawusk-beta1-setup.exe`: установка per-user без UAC, в `%LOCALAPPDATA%\Programs\Fawusk`; ярлыки в «Пуск» (и рабочий стол при выборе); пункт «Открыть с помощью» для `.faw` (если выбран).
+- [ ] Запуск установленных exe/ярлыка работает; версия в «О программе» beta 1; `Uninstall.exe`/«Удалить Fawusk» удаляет программу и ярлыки, не трогая `%APPDATA%\Fawusk` и пользовательские архивы.
 - [ ] Повторная установка поверх (upgrade) не ломает установку; установка при открытом Fawusk просит закрыть окна/не оставляет битых файлов.
 - [ ] `setup.exe` и portable exe не подписаны (SmartScreen предупреждает) — зафиксировать поведение и текст для пользователя.
 
@@ -271,7 +272,7 @@ bash scripts/linux_selftest.sh ./fawusk
 
 Ожидание: `PASS linux selftest: CLI roundtrip with password, recovery, volumes and symlink`. Тест проверяет roundtrip с паролем (scrypt), recovery 2 %, томами 1 МиБ и сохранением symlink. В CI этот шаг выполняется на реальном Ubuntu-раннере.
 
-- [ ] `linux_selftest.sh` PASS на Linux-бинарнике alpha 0.26.
+- [ ] `linux_selftest.sh` PASS на Linux-бинарнике Beta 1 (в CI на Ubuntu-раннере и/или вручную на Linux).
 - [ ] Проверено, что бинарник собран с `GOOS=linux GOARCH=amd64 CGO_ENABLED=0`.
 
 ### 5.2. Веб-интерфейс: запуск, токен, API
@@ -292,7 +293,7 @@ curl -s -H "X-Fawusk-Token: <TOKEN>" http://localhost:18765/api/settings
 
 ### 5.3. Реальный браузер (ручной/headless)
 
-Автоматические headless-прогоны в alpha 0.21–0.25 давали 126/126, 24/24, 17/17 проверок, но их harness не входит в репозиторий; для alpha 0.26 нужно перепроверить в реальном браузере (Firefox и Chromium) на реальном Linux-дистрибутиве (Ubuntu/Debian/Fedora/Arch в ВМ). Минимум:
+Автоматические headless-прогоны в alpha 0.21–0.27 давали разные наборы (126/126, 24/24, 17/17, 277, 15/15 проверок по версиям), но их harness не входит в репозиторий; для Beta 1 нужно перепроверить в реальном браузере (Firefox и Chromium) на реальном Linux-дистрибутиве (Ubuntu/Debian/Fedora/Arch в ВМ). Минимум:
 
 - [ ] Страница загружается по URL с токеном; при неверном/отсутствующем токене API-ошибки показываются понятно, без белого экрана.
 - [ ] Навигация по папкам, поиск, сортировка, выбор файлов/папок, хлебные крошки работают.
@@ -307,7 +308,7 @@ curl -s -H "X-Fawusk-Token: <TOKEN>" http://localhost:18765/api/settings
 
 ### 5.4. Установщик и portable на реальном Linux
 
-- [ ] `Fawusk-alpha-0.26-linux-x64.tar.gz`: распаковка, `./fawusk --version`, `./fawusk --help`, запуск web UI, наличие `README.txt`, `fawusk.desktop`, `fawusk.png`.
+- [ ] `Fawusk-beta1-linux-x64.tar.gz`: распаковка, `./fawusk --version`, `./fawusk --help`, запуск web UI, наличие `README.txt`, `fawusk.desktop`, `fawusk.png`.
 - [ ] `installer.run` без флагов: установка в `~/.local/opt/fawusk`, симлинк `~/.local/bin/fawusk`, ярлык меню/иконка; запуск из меню/команды `fawusk`; `uninstall.sh` удаляет установленные файлы, не трогая `~/.config/Fawusk` и архивы пользователя.
 - [ ] `installer.run --prefix /tmp/fawusk-test --yes`: установка в указанный префикс, `--no-color`, `--help`.
 - [ ] `sudo ./installer.run --system --yes` (в одноразовой ВМ): `/opt/fawusk`, `/usr/local/bin/fawusk`, системный ярлык; удаление через `--uninstall`/`uninstall.sh`.
@@ -331,14 +332,14 @@ python3 installer/update_sums.py dist
 # либо полностью: ./build.sh (Windows exe + Linux артефакты + суммы)
 ```
 
-Ожидаемые артефакты alpha 0.26 в `dist/`:
+Ожидаемые артефакты Beta 1 в `dist/`:
 
-- [ ] `Fawusk-alpha-0.26.exe` (GUI-subsystem, Windows x64, без подписи).
-- [ ] `Fawusk-alpha-0.26-setup.exe` (NSIS per-user установщик, версия ресурса 0.26).
-- [ ] `Fawusk-alpha-0.26-linux-x64.tar.gz` (top-level каталог с бинарником/README/desktop/png).
-- [ ] `Fawusk-alpha-0.26-linux-x64-installer.run` (self-extracting, `chmod +x`, payload tar.gz).
+- [ ] `Fawusk-beta1.exe` (GUI-subsystem, Windows x64, без подписи; VersionInfo `1.0.0.0`, ProductVersion `beta 1`).
+- [ ] `Fawusk-beta1-setup.exe` (NSIS per-user установщик; `VERSION "1.0.0"`, `VERSION_FULL "beta 1"`).
+- [ ] `Fawusk-beta1-linux-x64.tar.gz` (top-level каталог `Fawusk-beta1-linux-x64` с бинарником/README/desktop/png).
+- [ ] `Fawusk-beta1-linux-x64-installer.run` (self-extracting, `chmod +x`, payload tar.gz, `VERSION_FULL = 'beta 1'`).
 - [ ] `dist/SHA256SUMS.txt` (LF, формат `hash  filename`, только актуальные артефакты, без старых версий и без самого себя).
-- [ ] `docs/covers/RELEASE_COVER_ALPHA026.png` создана/загружена (на момент написания в `docs/covers` есть только до `ALPHA025`).
+- [ ] Обложка/баннер Beta 1 созданы и приложены к релизу (на момент обновления в `docs/covers/` последняя — `RELEASE_COVER_ALPHA027.png`; имя файла Beta 1 определить релизным планом).
 
 ### 6.2. Суммы и содержимое
 
@@ -361,12 +362,12 @@ sha256sum SHA256SUMS.txt   # отдельно записать/сверить в
 ```
 
 - [ ] `SHA256SUMS.txt` содержит 4 актуальных артефакта, все строки совпадают; старые версии не попали.
-- [ ] `fawusk --version`/`Fawusk.exe --version` печатает `Fawusk alpha 0.26 (engine 1.6.0; <os>/amd64)`; ресурс версии exe/setup — 0.26.
+- [ ] `fawusk --version`/`Fawusk-beta1.exe --version` печатает `Fawusk beta 1 (engine 2.0.0; <os>/amd64)`; ресурс версии exe/setup — `1.0.0.0` / `1.0.0` (ProductVersion `beta 1`).
 - [ ] Размеры артефактов разумны и записаны в `docs/TESTING.md`/release notes; exe/setup не подписаны (ожидаемо).
 - [ ] `tar -tzf ...linux-x64.tar.gz` содержит ожидаемые файлы и исполняемые биты; `installer.run --help` работает на Linux.
 - [ ] Source-архив (`git archive HEAD`, без `dist/`, `.git`, `dialogue.txt`, временных файлов) проверен сканером/содержит только трекнутые файлы.
-- [ ] Cover alpha 0.26: PNG существует, загружен в релиз, URL `raw.githubusercontent.com/.../alpha.26/docs/covers/RELEASE_COVER_ALPHA026.png` (или актуальный тег) отдаёт 200 и картинка вставлена в тело релиза как `<img>` (не просто ссылка).
-- [ ] Тело релиза/`RELEASE_RU.md`/`README.md`/`CHANGELOG.md`/`docs/BETA1.md`/`docs/FAW4.md` синхронизированы с alpha 0.26 / Engine 1.6.0 (сейчас часть из них ещё про 0.25 / 1.5.0 — см. раздел 8).
+- [ ] Cover Beta 1: PNG существует, загружен в релиз, URL `raw.githubusercontent.com/.../<тег>/docs/covers/<имя файла>` отдаёт 200 и картинка вставлена в тело релиза как `<img>` (не просто ссылка).
+- [ ] Тело релиза/`RELEASE_RU.md`/`README.md`/`CHANGELOG.md`/`docs/BETA1.md`/`docs/TESTING.md`/`docs/FAW4.md` синхронизированы с Beta 1 / Engine 2.0.0 (на момент обновления этого чеклиста часть корневых и engine-доков ещё про alpha 0.27 / Engine 1.6.1 — см. раздел 8; они обновляются отдельно).
 
 ## 7. CI (`.github/workflows/build.yml`)
 
@@ -376,32 +377,34 @@ sha256sum SHA256SUMS.txt   # отдельно записать/сверить в
 - `race-advisory` (`ubuntu-latest`, `continue-on-error: true`): `go test -race` для `engine` и core-тестов Fawusk.
 - `release-artifacts` (`windows-latest`): установка NSIS 3, `build.ps1 -NsisDir`, кросс-сборка Linux-артефактов, вывод артефактов/сумм, upload-artifact (`Fawusk-alpha-windows-linux-x64`): exe, setup, tar.gz, installer.run, SHA256SUMS, README/LICENSE/доки и т. д.
 
-- [ ] CI зелёный на push/PR для alpha 0.26 (все обязательные джобы).
+- [ ] CI зелёный на push/PR для Beta 1 (все обязательные джобы).
 - [ ] `core-tests` реально выполнили Linux selftest на Ubuntu и GUI smoke на Windows (посмотреть логи; если smoke упал — разобрать, даже при `continue-on-error`).
-- [ ] `race-advisory`: просмотреть вывод; предупреждения заведены в задачи/Beta 1 blocker или исправлены.
-- [ ] `release-artifacts`: артефакты скачаны из CI и проверены по SHA256SUMS; версия/имена соответствуют alpha 0.26.
+- [ ] `race-advisory`: просмотреть вывод; предупреждения заведены в задачи или исправлены (в Beta 1 джоба всё ещё advisory).
+- [ ] `release-artifacts`: артефакты скачаны из CI и проверены по SHA256SUMS; версия/имена соответствуют Beta 1 (см. несостыковку с `alpha`-масками в разделе 8).
 - [ ] CI не публикует релиз автоматически; публикация и загрузка обложки — отдельный ручной шаг.
 - [ ] Проверить, что GitHub Actions не печатают пароли/токены и не требуют секретов для core-тестов.
 
-## 8. Известные пробелы и несостыковки перед Beta 1
+## 8. Известные пробелы и несостыковки на момент Beta 1
 
-Это не «сделано», а список того, что нужно закрыть/уточнить (часть уже отражена в `docs/BETA1.md`):
+Это не «сделано», а список того, что нужно закрыть/уточнить после Beta 1 (часть отражена в `docs/BETA1.md` и `docs/WHAT_IS_NEW_BETA1.md`):
 
-- [ ] **Версии/доки:** `README.md` (верх и старые разделы), `CHANGELOG.md`, `docs/TESTING.md`, `docs/BETA1.md`, `engine/README.md`, `RELEASE_RU.md`, UI-баннер — синхронизировать с alpha 0.26 / Engine 1.6.0 / pre-Beta 2 (на момент написания `docs/FAW4.md` и UI-баннер уже обновлены до 0.26, но в README/CHANGELOG/engine/README ещё встречаются 0.25/1.5.0, а также устаревшие абзацы про PBKDF2 по умолчанию, «no telemetry/network/update client» в README:161, default 512 МиБ в README:121/298 и т. п.).
+- [ ] **Версии/доки:** на момент обновления этого чеклиста `README.md`, `CHANGELOG.md`, `docs/TESTING.md`, `docs/BETA1.md`, `docs/FAW4.md`, `docs/CUSTOMAV.md`, `docs/PERFORMANCE.md`, `engine/README.md`, `RELEASE_RU.md` ещё содержали alpha 0.27 / alpha 0.24 / Engine 1.6.1 / 1.4.0; синхронизировать их с Beta 1 / Engine 2.0.0 (документы `docs/USER_GUIDE.md`, `CLI.md`, `SECURITY.md`, `PERF.md`, `LINUX.md`, `ARCHIVE_FORMATS.md`, `SETTINGS.md` и новые `UPGRADING.md`/`FAQ.md`/`WHAT_IS_NEW_BETA1.md` уже обновлены).
+- [ ] **CI-имена артефактов:** `.github/workflows/build.yml` в `release-artifacts` всё ещё использует маски `dist/Fawusk-alpha-*.exe`, `dist/Fawusk-alpha-*-linux-x64.tar.gz`, `dist/Fawusk-alpha-*-linux-x64-installer.run` и имя артефакта `Fawusk-alpha-windows-linux-x64` — при сборке Beta 1 upload не найдёт `Fawusk-beta1-*`; обновить workflow (вне зоны документации).
 - [ ] **Внешний криптоаудит** FAW 4 v1/recovery не проводился (scrypt, GCM/nonce/AAD, recovery, zeroization); нужен отчёт или явное решение о сроке.
 - [ ] **Подпись кода/SmartScreen:** политика для Windows-релизов не финализирована; бинарники и `SHA256SUMS.txt` не подписаны.
-- [ ] **Fuzz/soak:** длительные кампании (часы) и Linux-прогоны; текущие 8–20 с — дымовые.
+- [ ] **Fuzz/soak:** длительные кампании (часы) и Linux-прогоны; текущие 8–20 с и разовый soak alpha 0.26 — дымовые; свежих прогонов Beta 1 / Engine 2.0.0 в документации нет.
 - [ ] **`-race`:** сделать блокирующим в CI (или разобрать и зафиксировать); Windows GUI smoke — тоже.
-- [ ] **Реальный Linux:** ручной прогон веб-интерфейса в реальном браузере на реальном дистрибутиве (не только Ubuntu CI CLI), установщик `--system`, uninstall, разные локали/пути.
-- [ ] **Windows GUI:** полный ручной smoke по разделу 4 на чистой ВМ (включая установщик/удаление и обновление поверх).
-- [ ] **Cover/релиз 0.26:** PNG-обложка, SHA256SUMS и артефакты для alpha 0.26 ещё не собраны/не проверены; `docs/covers` заканчивается на ALPHA025.
-- [ ] **CLI `--yes`:** текст `--help` («never overrides ... partially scanned») расходится с кодом, который разрешает `--yes` при `integrityOK && scan_scope=all_entries` даже при неполном покрытии; уточнить поведение или справку и добавить тест.
+- [ ] **Реальный Linux:** ручной прогон веб-интерфейса в реальном браузере на реальном дистрибутиве (CI на Ubuntu проверяет CLI self-test, но не браузер/установщик), установщик `--system`, uninstall, разные локали/пути.
+- [ ] **Windows GUI:** полный ручной smoke по разделу 4 на чистой ВМ (включая установщик/удаление и обновление поверх); автоматический `windows_gui_smoke.ps1` проверяет только запуск, открытие/Esc/WM_CLOSE настроек и корректный выход.
+- [ ] **Cover/релиз Beta 1:** обложка, SHA256SUMS и артефакты `Fawusk-beta1*` ещё не собраны/не проверены; `docs/covers` заканчивается на `ALPHA027`.
+- [ ] **PERF:** числа Beta 1 / Engine 2.0.0 не переизмерялись; в `docs/PERF.md` стоят значения alpha 0.26/0.27 (Engine 1.6.x) с явной пометкой; LZMA2/XZ-числа — ещё alpha 0.18.
+- [ ] **CLI `--yes`:** текст `--help` («never overrides ... partially scanned») расходится с кодом, который разрешает `--yes` при `integrityOK && scan_scope=all_entries` даже при неполном покрытии; уточнить поведение или справку и добавить тест (в Beta 1 не исправлено).
 - [ ] **CustomAV review:** в GUI жёлтые предупреждения требуют подтверждения; в CLI `permitted()` пропускает review без `--yes`; проверить, что это осознанное решение, и синхронизировать справку/`docs/CUSTOMAV.md`.
-- [ ] **`docs/CUSTOMAV.md`:** сверить разделы про CLI/consent/обходимые режимы с текущим кодом (`pack --skip-scan`, `unpack --yes`, `permitted()`/review в CLI) — документ исторически описывает более строгую CLI-политику.
-- [ ] **Лимиты/доки:** в `docs/` и README встречаются устаревшие числа (память по умолчанию 512 vs 1024 в коде; CPU Auto «до 4» vs все логические ядра; старые лимиты; формат `faw4-zstd`/`faw4-lzma2` только для API/UI); привести к коду.
+- [ ] **`docs/CUSTOMAV.md`:** сверить разделы про CLI/consent/обходимые режимы с текущим кодом (`pack --skip-scan`, `unpack --yes`, `permitted()`/review в CLI) — документ исторически описывает более строгую CLI-политику; шапка всё ещё «alpha 0.24».
+- [ ] **Лимиты/доки:** в `docs/PERFORMANCE.md` и старых разделах README встречаются устаревшие числа/подписи (память по умолчанию 512 vs 1024 в коде; CPU Auto «до 4» vs все логические ядра; старые лимиты; формат `faw4-zstd`/`faw4-lzma2` только для API/UI); привести к коду.
 - [ ] **Зависимости/сборка:** `build.ps1` суммирует всё, что лежит в `dist` — проверять чистый `dist` (иначе в SHA256SUMS попадут старые версии); зафиксировать это в инструкции релиза/скрипте.
-- [ ] **Тестовый harness:** headless-проверки web UI (126/24/17) не лежат в репозитории — сохранить скрипт или описать ручной прогон в `docs/TESTING.md`.
+- [ ] **Тестовый harness:** headless-проверки web UI (126/24/17/277/15) не лежат в репозитории — сохранить скрипт или описать ручной прогон в `docs/TESTING.md`.
 
 ## 9. Отчёт о проверке
 
-Приложить: дату/время, ОС и версию Go, SHA-256 проверенных exe/архивов, команды и итоги (`go vet`/`go test`/fuzz execs/FP-check числа), пройденные пункты чеклиста, все `[!]` с шагами воспроизведения и логами без паролей/личных данных. Результаты alpha 0.26 внести в `docs/TESTING.md` после завершения прогонов.
+Приложить: дату/время, ОС и версию Go, SHA-256 проверенных exe/архивов, команды и итоги (`go vet`/`go test`/fuzz execs/FP-check числа), пройденные пункты чеклиста, все `[!]` с шагами воспроизведения и логами без паролей/личных данных. Результаты Beta 1 внести в `docs/TESTING.md` после завершения прогонов.

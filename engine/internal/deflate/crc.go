@@ -1,6 +1,6 @@
 package deflate
 
-import "engine/internal/checksum"
+import "engine/v2/internal/checksum"
 
 var crcTable [256]uint32
 

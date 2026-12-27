@@ -1,6 +1,6 @@
 package iox
 
-import "engine/internal/errcore"
+import "engine/v2/internal/errcore"
 
 type limitReader struct {
 	r Reader

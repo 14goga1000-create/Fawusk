@@ -1,8 +1,8 @@
 package compat
 
 import (
-	"engine/internal/iox"
-	"engine/internal/zip"
+	"engine/v2/internal/iox"
+	"engine/v2/internal/zip"
 )
 
 // ZipReader/ZipEntry expose the minimal read-only ZIP surface needed by the

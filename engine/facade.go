@@ -4,7 +4,7 @@ package engine
 // over the FAWENG01 container, CustomAV (engine/av) and FAWARC archives
 // (engine/archive). Implementation lives in engine/facade.
 
-import "engine/facade"
+import "engine/v2/facade"
 
 // Engine is an immutable, concurrency-safe unified facade.
 type Engine = facade.Engine

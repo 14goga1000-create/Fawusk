@@ -1,4 +1,4 @@
-﻿; Fawusk alpha 0.27 (pre-Beta 1) - Windows installer (NSIS 3 / Modern UI 2)
+﻿; Fawusk Beta 1 - Windows installer (NSIS 3 / Modern UI 2)
 ; Per-user installation (no administrator rights), Russian + English UI.
 ; The file is stored as UTF-8 with BOM: NSIS needs the BOM for Unicode strings.
 ; Build from the repository root (or installer/windows):
@@ -12,16 +12,16 @@ ManifestDPIAware true
 !include "FileFunc.nsh"
 
 !ifndef VERSION
-  !define VERSION "0.27"
+  !define VERSION "1.0.0"
 !endif
 !ifndef VERSION_FULL
-  !define VERSION_FULL "alpha 0.27"
+  !define VERSION_FULL "beta 1"
 !endif
 !ifndef EXE_PATH
-  !define EXE_PATH "..\..\dist\Fawusk-alpha-0.27.exe"
+  !define EXE_PATH "..\..\dist\Fawusk-beta1.exe"
 !endif
 !ifndef OUT_PATH
-  !define OUT_PATH "..\..\dist\Fawusk-alpha-0.27-setup.exe"
+  !define OUT_PATH "..\..\dist\Fawusk-beta1-setup.exe"
 !endif
 !ifndef LICENSE_FILE
   !define LICENSE_FILE "..\..\LICENSE"
@@ -37,16 +37,16 @@ ManifestDPIAware true
 !define PROGID_KEY "Software\Classes\Fawusk.FAW"
 !define OPENWITH_KEY "Software\Classes\.faw\OpenWithProgids"
 
-VIProductVersion "${VERSION}.0.0"
+VIProductVersion "${VERSION}.0"
 VIAddVersionKey /LANG=1033 "ProductName" "Fawusk"
 VIAddVersionKey /LANG=1033 "FileDescription" "Fawusk ${VERSION_FULL} setup"
-VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}.0.0"
+VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}.0"
 VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION_FULL}"
 VIAddVersionKey /LANG=1033 "CompanyName" "${APP_PUBLISHER}"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "${APP_COPYRIGHT}"
 VIAddVersionKey /LANG=1049 "ProductName" "Fawusk"
 VIAddVersionKey /LANG=1049 "FileDescription" "Установщик Fawusk ${VERSION_FULL}"
-VIAddVersionKey /LANG=1049 "FileVersion" "${VERSION}.0.0"
+VIAddVersionKey /LANG=1049 "FileVersion" "${VERSION}.0"
 VIAddVersionKey /LANG=1049 "ProductVersion" "${VERSION_FULL}"
 VIAddVersionKey /LANG=1049 "CompanyName" "${APP_PUBLISHER}"
 VIAddVersionKey /LANG=1049 "LegalCopyright" "${APP_COPYRIGHT}"

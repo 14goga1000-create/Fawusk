@@ -1,11 +1,11 @@
 package archive
 
 import (
-	"engine/internal/fmtx"
-	"engine/internal/iox"
-	"engine/internal/syncx"
+	"engine/v2/internal/fmtx"
+	"engine/v2/internal/iox"
+	"engine/v2/internal/syncx"
 
-	faweng "engine/internal/faweng"
+	faweng "engine/v2/internal/faweng"
 )
 
 // Archive is a validated, read-only FAWARC01 archive backed by a ReaderAt.

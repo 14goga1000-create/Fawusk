@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"engine/internal/lzma"
+	"engine/v2/internal/lzma"
 )
 
 func readTestFile(t testing.TB, name string) []byte {

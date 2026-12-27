@@ -1,8 +1,8 @@
 package av
 
 import (
-	"engine/internal/pefmt"
-	"engine/internal/strx"
+	"engine/v2/internal/pefmt"
+	"engine/v2/internal/strx"
 )
 
 var avV3SuspiciousAPIs = []string{

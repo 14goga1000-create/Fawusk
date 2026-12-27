@@ -148,27 +148,31 @@ func md5Block(s *[4]uint32, p []byte) {
 	}
 
 	a, b, c, d := s[0], s[1], s[2], s[3]
-	for i := 0; i < 64; i++ {
-		var f uint32
-		var g int
-		switch {
-		case i < 16:
-			f = (b & c) | (^b & d)
-			g = i
-		case i < 32:
-			f = (d & b) | (^d & c)
-			g = (5*i + 1) & 15
-		case i < 48:
-			f = b ^ c ^ d
-			g = (3*i + 5) & 15
-		default:
-			f = c ^ (b | ^d)
-			g = (7 * i) & 15
-		}
-		f += a + md5K[i] + x[g]
-		a = d
-		d = c
-		c = b
+	for i := 0; i < 16; i++ {
+		f := (b & c) | (^b & d)
+		f += a + md5K[i] + x[i]
+		a, d, c = d, c, b
+		sh := md5S[i]
+		b += f<<sh | f>>(32-sh)
+	}
+	for i := 16; i < 32; i++ {
+		f := (d & b) | (^d & c)
+		f += a + md5K[i] + x[(5*i+1)&15]
+		a, d, c = d, c, b
+		sh := md5S[i]
+		b += f<<sh | f>>(32-sh)
+	}
+	for i := 32; i < 48; i++ {
+		f := b ^ c ^ d
+		f += a + md5K[i] + x[(3*i+5)&15]
+		a, d, c = d, c, b
+		sh := md5S[i]
+		b += f<<sh | f>>(32-sh)
+	}
+	for i := 48; i < 64; i++ {
+		f := c ^ (b | ^d)
+		f += a + md5K[i] + x[(7*i)&15]
+		a, d, c = d, c, b
 		sh := md5S[i]
 		b += f<<sh | f>>(32-sh)
 	}

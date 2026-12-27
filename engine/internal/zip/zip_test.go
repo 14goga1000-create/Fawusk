@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"engine/internal/zip"
+	"engine/v2/internal/zip"
 )
 
 // ---------------------------------------------------------------------------

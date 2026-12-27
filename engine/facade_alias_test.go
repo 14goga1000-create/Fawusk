@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"engine"
-	"engine/av"
+	"engine/v2"
+	"engine/v2/av"
 )
 
 func TestRootFacadeAliases(t *testing.T) {

@@ -15,7 +15,7 @@ import (
 	"hash/crc32"
 	"io"
 
-	"engine/internal/lzma"
+	"engine/v2/internal/lzma"
 )
 
 // Errors returned by the package. Malformed input is reported with an error

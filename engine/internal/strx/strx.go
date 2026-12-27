@@ -1,6 +1,6 @@
 package strx
 
-import "engine/internal/unicodepoint"
+import "engine/v2/internal/unicodepoint"
 
 func foldByte(c byte) byte {
 	if c >= 'A' && c <= 'Z' {

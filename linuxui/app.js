@@ -43,7 +43,7 @@
       plainFile: 'Обычный файл', plainFileHint: 'Двойной клик по пути откроет его через системное приложение; ниже можно упаковать файл в архив.',
       emptyDir: 'Папка пуста', emptyArchiveDir: 'В этой папке архива нет файлов', notScanned: 'Архив не прочитан',
       reading: 'Чтение и проверка…', avIntro: 'CustomAV · проверка при открытии и создании архива', avIntroSub: 'Статический анализ без запуска файлов. Угрозы ищутся по понятным правилам, а не «на глаз».',
-      rows: 'элементов', sel: 'выбрано', footL: 'Windows-версия ставится установщиком; на Linux это локальный веб-интерфейс в браузере.', footR: 'Альфа: тестируйте на копиях файлов',
+      rows: 'элементов', sel: 'выбрано', footL: 'Windows-версия ставится установщиком; на Linux это локальный веб-интерфейс в браузере.', footR: 'Бета 1: тестируйте на копиях важных файлов',
       scannedN: 'Проверено записей: {n}',
       coverage: 'Покрытие', full: 'полное', partial: 'частичное', none: 'нет', clear: 'Угрозы не обнаружены', review: 'Требуется проверка', blocked: 'Заблокировано', incomplete: 'Проверка неполная', test: 'Тестовая сигнатура EICAR',
       permitted: 'Просмотр и распаковка разрешены', denied: 'Операции заблокированы CustomAV — откройте отчёт', lockHint: 'Распаковка и просмотр недоступны: CustomAV не разрешил операции с этим архивом. Подробности — в отчёте.',
@@ -100,7 +100,7 @@
       plainFile: 'Plain file', plainFileHint: 'Double-click the path to open it with a system application; below you can pack the file into an archive.',
       emptyDir: 'Folder is empty', emptyArchiveDir: 'No files in this archive folder', notScanned: 'Archive not read',
       reading: 'Reading and scanning…', avIntro: 'CustomAV · scanning on archive open and creation', avIntroSub: 'Static analysis without running files. Threats are matched by explainable rules, not guessed.',
-      rows: 'items', sel: 'selected', footL: 'The Windows build has an installer; on Linux this is a local web interface in your browser.', footR: 'Alpha: test on copies of important files',
+      rows: 'items', sel: 'selected', footL: 'The Windows build has an installer; on Linux this is a local web interface in your browser.', footR: 'Beta 1: test on copies of important files',
       scannedN: 'Scanned entries: {n}',
       coverage: 'Coverage', full: 'full', partial: 'partial', none: 'none', clear: 'No threats detected', review: 'Manual review needed', blocked: 'Blocked', incomplete: 'Scan incomplete', test: 'EICAR test signature',
       permitted: 'Preview and extraction are allowed', denied: 'Blocked by CustomAV — open the report', lockHint: 'Extraction and preview are unavailable: CustomAV did not permit operations on this archive. See the report.',
@@ -208,25 +208,23 @@
     brFilterPh: 'Фильтр по имени в папке…',
     brNoMatch: 'В этой папке нет совпадений',
     brFallback: 'Не удалось открыть папку ({e}). Открываю {path}.',
-    betaBannerText: 'alpha 0.27 — пре-бета 3, прощальная альфа: только исправления багов и интерфейса; Beta 1 — следующий шаг.',
+    betaBannerText: 'Beta 1 вышла — первый бета-релиз Fawusk: стабильный формат FAW 4 v1, движок 2.0.0, CustomAV v6, CLI и новый интерфейс.',
     betaMore: 'Подробнее',
-    betaDismissAria: 'Скрыть объявление об alpha 0.27',
-    betaModalTitle: 'alpha 0.27 — прощальная альфа',
-    betaLead: 'alpha 0.27 — пре-бета 3, прощальная альфа: только исправления багов и интерфейса, без новых функций. Вот что уже готово и что осталось до Beta 1.',
+    betaDismissAria: 'Скрыть объявление о Beta 1',
+    betaModalTitle: 'Beta 1 вышла',
+    betaLead: 'Beta 1 — первый бета-релиз Fawusk: стабильный формат FAW 4 v1, движок 2.0.0, CustomAV v6, CLI и новый интерфейс. Вот что готово и что запланировано после беты.',
     betaTagDone: 'Готово',
-    betaTagWip: 'В работе',
-    betaTagTodo: 'Осталось',
-    betaItemFaw: 'FAW 4 v1 — формат заморожен: Zstd/LZMA2/auto, scrypt и PBKDF2, AES-256-GCM, Reed–Solomon 1–5%, тома, fsync и блокировки.',
-    betaItemPerf: 'Скорость FAW 4 и движка — конвейерная упаковка и распаковка, кэш и streaming, ускоренный scrypt (KDF-overlap), движок 1.6.1.',
+    betaTagAfter: 'После беты',
+    betaItemFaw: 'FAW 4 v1 — стабильный формат: scrypt и PBKDF2, AES-256-GCM, Reed–Solomon 1–5%, тома, fsync и блокировки; golden-совместимость.',
+    betaItemPerf: 'Скорость FAW 4 и Engine 2.0.0 — конвейерная упаковка и распаковка, кэш и streaming, ускоренный scrypt (KDF-overlap).',
     betaItemAv: 'CustomAV v6 — 15 новых детекторов, FP-аудит на чистой коллекции, EICAR и длинные fuzz/soak-кампании без падений.',
     betaItemCli: 'CLI — pack, unpack, list, verify и repair с --help/--version работают на Linux и Windows.',
-    betaItemQa: 'Архитектура и QA — facade Inspect/Verify, рефакторинг internal/faw4 и internal/l10n, CI-матрица Windows/Linux, Windows GUI smoke.',
-    betaItemDocs: 'Документация — руководство пользователя, security/threat model, CLI-справка, QA и производительность.',
+    betaItemQa: 'Архитектура, документация и QA — facade Inspect/Verify, internal/faw4 и l10n, руководство, security/threat model, CLI-справка, CI-матрица и Windows GUI smoke.',
     betaItemAudit: 'Внешний криптоаудит — независимая проверка FAW 4 v1, scrypt, recovery и AES-256-GCM.',
     betaItemSign: 'Подпись сборок — подписи релизов и политика SmartScreen.',
     betaItemReal: 'Реальные проверки — запуск на Linux-дистрибутивах, чистая Windows VM и Windows GUI-чеклист.',
     betaItemRace: 'CI с -race — проверка гонок и длительные стресс-прогоны в CI.',
-    betaOutro: 'Beta 1 — следующий шаг: выйдет после внешнего аудита, подписи и финальных проверок.'
+    betaOutro: 'Спасибо, что прошли этот путь с Fawusk — впереди Beta 2 и стабильные релизы.'
   });
 
   Object.assign(I18N.en, {
@@ -313,31 +311,29 @@
     brFilterPh: 'Filter names in this folder…',
     brNoMatch: 'No matches in this folder',
     brFallback: 'Could not open the folder ({e}). Trying {path}.',
-    betaBannerText: 'alpha 0.27 is pre-Beta 3, the farewell alpha: bugfixes and UI fixes only; Beta 1 is the next step.',
+    betaBannerText: 'Beta 1 is out — the first Fawusk beta release: the stable FAW 4 v1 format, Engine 2.0.0, CustomAV v6, CLI and the new interface.',
     betaMore: 'Details',
-    betaDismissAria: 'Dismiss the alpha 0.27 notice',
-    betaModalTitle: 'alpha 0.27 — the farewell alpha',
-    betaLead: 'alpha 0.27 is pre-Beta 3, the farewell alpha: bugfixes and UI fixes only, no new features. Here is what is done and what remains before Beta 1.',
+    betaDismissAria: 'Dismiss the Beta 1 notice',
+    betaModalTitle: 'Beta 1 is out',
+    betaLead: 'Beta 1 is the first Fawusk beta release: the stable FAW 4 v1 format, Engine 2.0.0, CustomAV v6, CLI and the new interface. Here is what is ready and what is planned after the beta.',
     betaTagDone: 'Done',
-    betaTagWip: 'In progress',
-    betaTagTodo: 'Remaining',
-    betaItemFaw: 'FAW 4 v1 — format frozen: Zstd/LZMA2/auto, scrypt and PBKDF2, AES-256-GCM, Reed–Solomon 1–5%, volumes, fsync and locks.',
-    betaItemPerf: 'FAW 4 and engine speed — pipelined packing and extraction, cache and streaming, faster scrypt (KDF-overlap), Engine 1.6.1.',
+    betaTagAfter: 'After Beta',
+    betaItemFaw: 'FAW 4 v1 — stable format: scrypt and PBKDF2, AES-256-GCM, Reed–Solomon 1–5%, volumes, fsync and locks; golden compatibility.',
+    betaItemPerf: 'FAW 4 and Engine 2.0.0 speed — pipelined packing and extraction, cache and streaming, faster scrypt (KDF-overlap).',
     betaItemAv: 'CustomAV v6 — 15 new detectors, false-positive audit on a clean collection, EICAR and long fuzz/soak campaigns without crashes.',
     betaItemCli: 'CLI — pack, unpack, list, verify and repair with --help/--version work on Linux and Windows.',
-    betaItemQa: 'Architecture and QA — Inspect/Verify facade, internal/faw4 and internal/l10n refactor, Windows/Linux CI matrix, Windows GUI smoke.',
-    betaItemDocs: 'Documentation — user guide, security/threat model, CLI reference, QA and performance notes.',
+    betaItemQa: 'Architecture, documentation and QA — Inspect/Verify facade, internal/faw4 and l10n, user guide, security/threat model, CLI reference, CI matrix and Windows GUI smoke.',
     betaItemAudit: 'External crypto audit — independent review of FAW 4 v1, scrypt, recovery and AES-256-GCM.',
     betaItemSign: 'Build signing — release signatures and SmartScreen policy.',
     betaItemReal: 'Real-world checks — running on Linux distributions, a clean Windows VM and the Windows GUI checklist.',
     betaItemRace: 'CI with -race — race detection and long stress runs in CI.',
-    betaOutro: 'Beta 1 is the next step: it will follow the external audit, signing and final checks.'
+    betaOutro: 'Thank you for taking this journey with Fawusk — Beta 2 and stable releases are ahead.'
   });
 
   var FORMATS = ['faw4', 'faw4-zstd', 'faw4-lzma2', 'faw3', 'faw2', 'faw1', 'zip'];
   var PREFS_KEY = 'fawusk.ui.prefs.v1';
-  var BETA_NOTICE_KEY = 'alpha027NoticeDismissed';
-  var BETA_NOTICE_OLD_KEYS = ['beta1NoticeDismissed', 'beta1Rc1NoticeDismissed', 'alpha025NoticeDismissed', 'alpha026NoticeDismissed'];
+  var BETA_NOTICE_KEY = 'beta1ReleaseNoticeDismissed';
+  var BETA_NOTICE_OLD_KEYS = ['beta1NoticeDismissed', 'beta1Rc1NoticeDismissed', 'alpha025NoticeDismissed', 'alpha026NoticeDismissed', 'alpha027NoticeDismissed'];
   var ROW_STEP = 400;
 
   var S = {
@@ -2348,16 +2344,15 @@
       ['betaTagDone', 'betaItemAv'],
       ['betaTagDone', 'betaItemCli'],
       ['betaTagDone', 'betaItemQa'],
-      ['betaTagDone', 'betaItemDocs'],
-      ['betaTagTodo', 'betaItemAudit'],
-      ['betaTagTodo', 'betaItemSign'],
-      ['betaTagTodo', 'betaItemReal'],
-      ['betaTagTodo', 'betaItemRace']
+      ['betaTagAfter', 'betaItemAudit'],
+      ['betaTagAfter', 'betaItemSign'],
+      ['betaTagAfter', 'betaItemReal'],
+      ['betaTagAfter', 'betaItemRace']
     ];
     var html = '<div class="beta-modal"><p class="beta-lead">' + esc(t('betaLead')) + '</p><ul class="beta-list">';
     for (var i = 0; i < items.length; i++) {
       var tagKey = items[i][0];
-      var tagCls = tagKey === 'betaTagDone' ? 'done' : (tagKey === 'betaTagWip' ? 'wip' : 'todo');
+      var tagCls = tagKey === 'betaTagDone' ? 'done' : 'todo';
       var text = t(items[i][1]);
       var cut = text.indexOf(' — ');
       var head = cut > 0 ? text.slice(0, cut) : '';

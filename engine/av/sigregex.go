@@ -1,6 +1,6 @@
 package av
 
-import "engine/internal/pattern"
+import "engine/v2/internal/pattern"
 
 // Single seam for custom SignatureDB regex signatures. Backed by the
 // engine/internal/pattern bounded linear-time matcher (zero-import); the

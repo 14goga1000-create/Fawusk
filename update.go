@@ -23,7 +23,7 @@ var updateAPIURL = "https://api.github.com/repos/14goga1000-create/Fawusk/releas
 
 var updateHTTPClient = &http.Client{Timeout: 12 * time.Second}
 
-var updateVersionRE = regexp.MustCompile(`(?i)alpha[\s._-]*(\d+)\.(\d+)`)
+var updateVersionRE = regexp.MustCompile(`(?i)(alpha|beta)[\s._-]*(\d+)(?:\.(\d+))?`)
 
 type updateInfo struct {
 	Tag      string
@@ -55,15 +55,32 @@ var updateStateMu sync.Mutex
 
 func parseUpdateVersion(s string) (major, minor int, ok bool) {
 	m := updateVersionRE.FindStringSubmatch(s)
-	if len(m) != 3 {
+	if len(m) < 3 || m[2] == "" {
 		return 0, 0, false
 	}
-	a, e1 := strconv.Atoi(m[1])
-	b, e2 := strconv.Atoi(m[2])
-	if e1 != nil || e2 != nil {
+	n, err := strconv.Atoi(m[2])
+	if err != nil {
 		return 0, 0, false
 	}
-	return a, b, true
+	if strings.EqualFold(m[1], "beta") {
+		// Any beta ranks above all alphas; beta 2 > beta 1 via the major value.
+		return 1000 + n, 0, true
+	}
+	if len(m) < 4 || m[3] == "" {
+		return 0, 0, false
+	}
+	mi, err := strconv.Atoi(m[3])
+	if err != nil {
+		return 0, 0, false
+	}
+	return n, mi, true
+}
+
+func formatUpdateLabel(major, minor int) string {
+	if major >= 1000 {
+		return fmt.Sprintf("Beta %d", major-1000)
+	}
+	return fmt.Sprintf("alpha %d.%d", major, minor)
 }
 
 func currentUpdateVersion() (int, int) {
@@ -156,14 +173,11 @@ func shouldPromptUpdate(now time.Time, info updateInfo, st updateState) bool {
 		return true
 	}
 	var smaj, smin int
-	if m := updateVersionRE.FindStringSubmatch(st.SnoozedVersion); len(m) == 3 {
-		smaj, _ = strconv.Atoi(m[1])
-		smin, _ = strconv.Atoi(m[2])
+	if a, b, ok := parseUpdateVersion(st.SnoozedVersion); ok {
+		smaj, smin = a, b
 	} else if m := regexp.MustCompile(`^(\d+)\.(\d+)$`).FindStringSubmatch(st.SnoozedVersion); len(m) == 3 {
 		smaj, _ = strconv.Atoi(m[1])
 		smin, _ = strconv.Atoi(m[2])
-	} else if a, b, ok := parseUpdateVersion(st.SnoozedVersion); ok {
-		smaj, smin = a, b
 	}
 	if versionNewer(info.Major, info.Minor, smaj, smin) {
 		return true
@@ -233,7 +247,7 @@ func checkLatestUpdate(ctx context.Context) (info updateInfo, ok bool, err error
 		if best.Tag == "" || versionNewer(maj, min, best.Major, best.Minor) {
 			best = updateInfo{
 				Tag:   r.TagName,
-				Label: fmt.Sprintf("alpha %d.%d", maj, min),
+				Label: formatUpdateLabel(maj, min),
 				Major: maj,
 				Minor: min,
 				URL:   r.HTMLURL,

@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"engine"
+	"engine/v2"
 )
 
 const fawBlockSize = 1 << 20

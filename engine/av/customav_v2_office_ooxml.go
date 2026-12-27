@@ -1,11 +1,11 @@
 package av
 
 import (
-	"engine/av/internal/compat"
-	"engine/internal/bytex"
-	"engine/internal/contextx"
-	"engine/internal/iox"
-	"engine/internal/strx"
+	"engine/v2/av/internal/compat"
+	"engine/v2/internal/bytex"
+	"engine/v2/internal/contextx"
+	"engine/v2/internal/iox"
+	"engine/v2/internal/strx"
 )
 
 func avV2OfficeOOXML(ctx contextx.Context, b []byte, p *avOfficeAnalysis, embeddedPE *bool) bool {

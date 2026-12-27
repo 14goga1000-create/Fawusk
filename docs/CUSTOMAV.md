@@ -1,10 +1,10 @@
-# CustomAV v6 integration - Fawusk alpha 0.24
+# CustomAV v6 integration - Fawusk Beta 1 (Engine 2.0.0)
 
-## CustomAV v6 (engine 1.4.0 / Fawusk alpha 0.24)
+## CustomAV v6 (Engine 2.0.0 / Fawusk Beta 1)
 - **Scripts:** `POWERSHELL_ETW_BYPASS` (50), `SCRIPT_HTA_DOWNLOAD_EXEC` (50), `STEALER_WEBHOOK_EXFIL` (50), `SCRIPT_LOLBIN_CHAIN` (45), `SCRIPT_PERSISTENCE_CHAIN` (45).
 - **PE:** `PE_PROCESS_INJECTION_CHAIN` (55), `PE_ANTI_DEBUG_CHAIN` (35), `PE_PERSISTENCE_CHAIN` (40), `PE_WIPER_CHAIN` (55), `PE_STEALER_CHAIN` (50), `PE_DOTNET_OBFUSCATOR` (30), `PE_DLL_SIDELOAD_CHAIN` (40).
 - **ELF/Office:** `ELF_REVERSE_SHELL_CHAIN` (55), `ELF_DOWNLOAD_EXEC_CHAIN` (40), `OFFICE_URL_AUTOEXEC_CHAIN` (40).
-- FP audit on 450 clean local files (System32/Go src/repo): 314 findings -> 0 after fixes; `v6_fp_regression_test.go`, optional `fp_audit_test.go` (`FAW_FP_AUDIT=1`); files `av_v6*.go`, tests `v6_*.go`.
+- FP audit: 450 clean local files at v6 launch (314 findings -> 0 after fixes), expanded to 1200 clean files for Beta 1 (System32/Go src/repo, 0 findings); EICAR 100. `v6_fp_regression_test.go`, optional `fp_audit_test.go` (`FAW_FP_AUDIT=1`); files `av_v6*.go`, tests `v6_*.go`.
 
 ## CustomAV v5 (engine 1.2.0 / Fawusk alpha 0.21)
 - `WSCRIPT_SHELL_EXEC` (malware 50): `WScript.Shell`/`.Run` + URL/exec.

@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	faweng "engine/internal/faweng"
+	faweng "engine/v2/internal/faweng"
 )
 
 func TestSymlinkOptions(t *testing.T) {

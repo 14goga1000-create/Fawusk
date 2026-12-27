@@ -1,8 +1,8 @@
 package av
 
 import (
-	"engine/internal/mathx"
-	"engine/internal/timex"
+	"engine/v2/internal/mathx"
+	"engine/v2/internal/timex"
 )
 
 // CustomAV v2 report schema constants. v2 is additive: existing root, file,

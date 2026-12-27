@@ -1,9 +1,9 @@
 package archive
 
 import (
-	"engine/archive/internal/compat"
-	"engine/internal/bytex"
-	"engine/internal/iox"
+	"engine/v2/archive/internal/compat"
+	"engine/v2/internal/bytex"
+	"engine/v2/internal/iox"
 )
 
 type archiveHash interface {

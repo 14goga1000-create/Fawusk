@@ -1,11 +1,11 @@
 package av
 
 import (
-	"engine/internal/bytex"
-	"engine/internal/deflate"
-	"engine/internal/fmtx"
-	"engine/internal/iox"
-	"engine/internal/strx"
+	"engine/v2/internal/bytex"
+	"engine/v2/internal/deflate"
+	"engine/v2/internal/fmtx"
+	"engine/v2/internal/iox"
+	"engine/v2/internal/strx"
 )
 
 func avV2PDFNamePresent(low []byte, name string) bool {

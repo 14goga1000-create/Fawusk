@@ -6,7 +6,7 @@ import (
 	"hash/crc32"
 	"io"
 
-	"engine/internal/lzma"
+	"engine/v2/internal/lzma"
 )
 
 // CRC64 (ECMA-182, reflected) as used by the .xz format: polynomial

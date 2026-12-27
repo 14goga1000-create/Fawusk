@@ -5,7 +5,7 @@ import (
 	"compress/bzip2"
 	"context"
 	"encoding/binary"
-	"engine"
+	"engine/v2"
 	"errors"
 	"fmt"
 	"hash/crc32"

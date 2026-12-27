@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	faweng "engine/internal/faweng"
+	faweng "engine/v2/internal/faweng"
 )
 
 func TestTruncationAndCorruption(t *testing.T) {

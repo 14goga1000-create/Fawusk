@@ -18,9 +18,11 @@ package pattern
 
 // Regexp is a compiled bounded regular expression.
 type Regexp struct {
-	prog  []inst
-	start int32
-	expr  string
+	prog   []inst
+	start  int32
+	expr   string
+	lead   charClass
+	leadOK bool
 }
 
 // Compile parses and compiles expr into a Regexp.
@@ -46,7 +48,9 @@ func Compile(expr string) (*Regexp, error) {
 		return nil, err
 	}
 	c.patch(fr.outs, mi)
-	return &Regexp{prog: c.prog, start: fr.start, expr: expr}, nil
+	r := &Regexp{prog: c.prog, start: fr.start, expr: expr}
+	r.buildLead()
+	return r, nil
 }
 
 // MustCompile is like Compile but panics if expr cannot be compiled.
@@ -72,10 +76,12 @@ func (r *Regexp) Match(data []byte) bool {
 	gen := nextGen(seen, 0)
 	for pos := 0; ; pos++ {
 		var matched bool
-		stack = stack[:0]
-		stack, matched = addThread(prog, &cur, r.start, pos, data, seen, gen, stack)
-		if matched {
-			return true
+		if !r.leadOK || (pos < len(data) && r.lead.has(data[pos])) {
+			stack = stack[:0]
+			stack, matched = addThread(prog, &cur, r.start, pos, data, seen, gen, stack)
+			if matched {
+				return true
+			}
 		}
 		if pos >= len(data) {
 			return false

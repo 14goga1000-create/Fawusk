@@ -1,6 +1,6 @@
 package av
 
-import "engine/internal/pefmt"
+import "engine/v2/internal/pefmt"
 
 func avV4InspectResources(in *avV3PEInspectInfo, f *pefmt.File, b []byte) {
 	dd := avV3PEDir(f, 2)

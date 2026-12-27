@@ -5,8 +5,8 @@ Usage (from the repository root, works on Windows and Linux):
     python installer/build_linux.py [--binary dist/fawusk-linux-amd64] [--skip-build] [--out dist]
 
 Outputs:
-    dist/Fawusk-alpha-0.27-linux-x64.tar.gz            portable (extract and run ./fawusk)
-    dist/Fawusk-alpha-0.27-linux-x64-installer.run     self-extracting installer (sh)
+    dist/Fawusk-beta1-linux-x64.tar.gz            portable (extract and run ./fawusk)
+    dist/Fawusk-beta1-linux-x64-installer.run     self-extracting installer (sh)
 """
 import argparse
 import hashlib
@@ -20,9 +20,9 @@ import tarfile
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-VERSION = '0.27'
-VERSION_FULL = 'alpha 0.27'
-BASE = 'Fawusk-alpha-%s-linux-x64' % VERSION
+VERSION = 'beta1'
+VERSION_FULL = 'beta 1'
+BASE = 'Fawusk-%s-linux-x64' % VERSION
 
 README = """Fawusk %(vf)s for Linux x64 (portable)
 ========================================
@@ -55,12 +55,12 @@ Desktop entry
 
 Installer
 ---------
-Use Fawusk-alpha-%(v)s-linux-x64-installer.run for an automatic per-user install
+Use Fawusk-%(v)s-linux-x64-installer.run for an automatic per-user install
 (~/.local/opt/fawusk + ~/.local/bin/fawusk + menu entry + uninstaller).
 
 Safety
 ------
-Alpha build (pre-Beta 1). Test on copies of important files. CustomAV is bounded static
+Beta build. Test on copies of important files. CustomAV is bounded static
 analysis with an EICAR-only default database, not a commercial antivirus or a
 sandbox. Green means no positive indicators under the configured rules, not a
 virus-free guarantee. The Linux build is read-only for external formats and
@@ -112,7 +112,7 @@ t() {
       run_hint3) printf '%s' "  • из терминала: fawusk  (откроет локальный интерфейс в браузере)" ;;
       path_warn) printf '%s' "Внимание: $1 не найден в PATH. Добавьте в ~/.profile: export PATH=\"$1:\$PATH\"" ;;
       uninst_hint) printf '%s' "Удалить: $1" ;;
-      alpha_hint) printf '%s' "Это альфа-версия: тестируйте на копиях важных файлов. CustomAV — статический анализ, не антивирус." ;;
+      alpha_hint) printf '%s' "Это бета-версия: тестируйте на копиях важных файлов. CustomAV — статический анализ, не антивирус." ;;
       no_root) printf '%s' "Для --system нужны права root (sudo)." ;;
       bad_os) printf '%s' "Этот установщик предназначен для Linux x86_64." ;;
       not_arch) printf '%s' "Архитектура должна быть x86_64." ;;
@@ -143,7 +143,7 @@ t() {
       run_hint3) printf '%s' "  • from a terminal: fawusk  (opens the local interface in your browser)" ;;
       path_warn) printf '%s' "Note: $1 is not in PATH. Add to ~/.profile: export PATH=\"$1:\$PATH\"" ;;
       uninst_hint) printf '%s' "Uninstall: $1" ;;
-      alpha_hint) printf '%s' "Alpha build: test on copies of important files. CustomAV is static analysis, not an antivirus." ;;
+      alpha_hint) printf '%s' "Beta build: test on copies of important files. CustomAV is static analysis, not an antivirus." ;;
       no_root) printf '%s' "--system requires root (sudo)." ;;
       bad_os) printf '%s' "This installer is for Linux x86_64." ;;
       not_arch) printf '%s' "Architecture must be x86_64." ;;

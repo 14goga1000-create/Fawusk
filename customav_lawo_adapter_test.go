@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	lawoarch "engine/archive"
+	lawoarch "engine/v2/archive"
 )
 
 func TestLawoAdapterPath(t *testing.T) {

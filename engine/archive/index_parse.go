@@ -1,9 +1,9 @@
 package archive
 
 import (
-	"engine/archive/internal/compat"
-	"engine/internal/sys"
-	"engine/internal/timex"
+	"engine/v2/archive/internal/compat"
+	"engine/v2/internal/sys"
+	"engine/v2/internal/timex"
 )
 
 type indexCursor struct {

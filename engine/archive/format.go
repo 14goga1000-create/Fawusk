@@ -1,11 +1,11 @@
 package archive
 
 import (
-	"engine/internal/errcore"
-	"engine/internal/sys"
-	"engine/internal/timex"
+	"engine/v2/internal/errcore"
+	"engine/v2/internal/sys"
+	"engine/v2/internal/timex"
 
-	faweng "engine/internal/faweng"
+	faweng "engine/v2/internal/faweng"
 )
 
 const (

@@ -1,4 +1,4 @@
-# Fawusk CLI
+# Fawusk CLI (Beta 1 / Engine 2.0.0)
 
 CLI встроен в тот же бинарник, что GUI (Windows) и локальный веб-сервер (Linux). Команды:
 
@@ -8,7 +8,9 @@ fawusk --help | -h | help [команда]
 fawusk --version | version
 ```
 
-В примерах ниже `fawusk` — это `fawusk` в Linux или `Fawusk.exe` / `Fawusk-alpha-0.26.exe` в Windows (в PowerShell запускайте `.\Fawusk.exe ...`).
+`fawusk --version` (или `fawusk version`) печатает строку вида `Fawusk beta 1 (engine 2.0.0; windows/amd64)` / `linux/amd64`.
+
+В примерах ниже `fawusk` — это `fawusk` в Linux или `Fawusk-beta1.exe` в Windows (в PowerShell запускайте `.\Fawusk-beta1.exe ...`; установленный из setup exe обычно называется `Fawusk.exe`).
 
 > **Важно:** CLI-режим включается, только если **первый** аргумент — один из `pack`, `unpack`, `list`, `verify`, `repair`, `help`, `version`, `--help`, `-h`, `--version`. Любой другой первый аргумент (например, путь к архиву или папке) запускает GUI (Windows) или локальный веб-сервер с этим путём (Linux). Внутри команды неизвестная опция — это ошибка использования (код 2).
 
@@ -72,18 +74,18 @@ fawusk pack -o <архив> [опции] <вход1> [<вход2> ...]
 
 ```powershell
 # Простой архив (без пароля), в PowerShell
-.\Fawusk.exe pack -o .\backup\docs.faw D:\docs
+.\Fawusk-beta1.exe pack -o .\backup\docs.faw D:\docs
 
 # С паролем через переменную окружения, recovery 3 %, тома по 64 МиБ, zstd, уровень 1
 $env:FAWUSK_PASSWORD = 'my-secret-pass'
 try {
-  .\Fawusk.exe pack --format faw4 --codec zstd --level 1 --recovery 3 --volume-mb 64 -o .\backup\docs.faw D:\docs
+  .\Fawusk-beta1.exe pack --format faw4 --codec zstd --level 1 --recovery 3 --volume-mb 64 -o .\backup\docs.faw D:\docs
 } finally {
   Remove-Item Env:FAWUSK_PASSWORD
 }
 
 # ZIP
-.\Fawusk.exe pack --format zip --level 6 -o .\photos.zip D:\photos
+.\Fawusk-beta1.exe pack --format zip --level 6 -o .\photos.zip D:\photos
 ```
 
 ```sh
@@ -107,7 +109,7 @@ fawusk unpack [опции] <архив>
 - **CustomAV:** по умолчанию распаковка разрешена только для «чистых»/предупреждающих (`permitted()`) результатов при полном сканировании. Заблокированные/неполные/тестовые результаты требуют `--yes`. `--yes` сначала выполняет полное риск-сканирование и разрешает извлечение только если архив цел и известен его SHA-256, а область сканирования покрывает все записи (`overridePossible()` + `scan_scope=all_entries`). `--yes` **не** отменяет проверку пароля, путей, лимитов и не помогает при несовпадении SHA-256/повреждении. Не используйте `--yes` вслепую.
 - Успех: `Extracted <N> files (<M> bytes) to <каталог>`; при `-q` — пусто.
 
-> Примечание к `--help`: справка говорит, что `--yes` «never overrides a damaged or partially scanned» архив. По коду условие мягче: при `integrity OK` и `scan_scope=all_entries` согласие выдаётся и при неполном покрытии (например, частичный разбор PE); это занесено в `QA_CHECKLIST.md` как пункт для проверки/уточнения до Beta 1.
+> Примечание к `--help` (открытый пункт QA, не исправлено в Beta 1): справка говорит, что `--yes` «never overrides a damaged or partially scanned» архив. По коду условие мягче: при `integrity OK` и `scan_scope=all_entries` согласие выдаётся и при неполном покрытии (например, частичный разбор PE); это занесено в `QA_CHECKLIST.md`, раздел 8, как пункт для уточнения после Beta 1.
 
 Примеры:
 
@@ -131,7 +133,7 @@ fawusk unpack --yes -d restored flagged.faw
 ```powershell
 # PowerShell: пароль в переменной и гарантированная очистка
 $env:FAWUSK_PASSWORD = 'my-secret-pass'
-try { .\Fawusk.exe unpack -d .\restored .\docs.faw } finally { Remove-Item Env:FAWUSK_PASSWORD }
+try { .\Fawusk-beta1.exe unpack -d .\restored .\docs.faw } finally { Remove-Item Env:FAWUSK_PASSWORD }
 ```
 
 ### `list` — показать каталог архива
@@ -200,15 +202,15 @@ fawusk verify docs.faw
 
 ## Windows: особенности консоли
 
-`Fawusk.exe` — сборка с **GUI-подсистемой** (`windowsgui`), а не консольный exe. Поэтому:
+`Fawusk-beta1.exe` (и установленный `Fawusk.exe`) — сборка с **GUI-подсистемой** (`windowsgui`), а не консольный exe. Поэтому:
 
-- В интерактивном `cmd.exe` такой процесс не блокирует приглашение: команда может «вернуться» сразу, а вывод появится позже/в том же окне. Для ожидания используйте `start /wait "" Fawusk.exe ...` или запускайте из `.cmd`/`.bat`-файла (в batch cmd ждёт GUI-приложение); надёжнее — PowerShell.
+- В интерактивном `cmd.exe` такой процесс не блокирует приглашение: команда может «вернуться» сразу, а вывод появится позже/в том же окне. Для ожидания используйте `start /wait "" Fawusk-beta1.exe ...` или запускайте из `.cmd`/`.bat`-файла (в batch cmd ждёт GUI-приложение); надёжнее — PowerShell.
 - В **PowerShell** нативный процесс ожидается; код выхода доступен в `$LASTEXITCODE` сразу после вызова:
   ```powershell
-  .\Fawusk.exe pack -o .\a.faw .\src
+  .\Fawusk-beta1.exe pack -o .\a.faw .\src
   if ($LASTEXITCODE -ne 0) { throw "pack failed: $LASTEXITCODE" }
   ```
-- **Редирект и пайпы** (`> file`, `2>&1`, `|`) сохраняются: если stdout/stderr — файл/pipe, Fawusk пишет туда и не пытается открыть новое консольное окно. Для захвата вывода в cmd используйте `Fawusk.exe ... > out.txt 2>&1`, затем читайте `out.txt`.
+- **Редирект и пайпы** (`> file`, `2>&1`, `|`) сохраняются: если stdout/stderr — файл/pipe, Fawusk пишет туда и не пытается открыть новое консольное окно. Для захвата вывода в cmd используйте `Fawusk-beta1.exe ... > out.txt 2>&1`, затем читайте `out.txt`.
 - Если stdout/stderr — настоящая консоль и есть родительская консоль, Fawusk подключается к ней (`AttachConsole(ATTACH_PARENT_PROCESS)`) и переоткрывает `CONOUT$`/`CONIN$`, чтобы вывод был виден. Если консоли нет и вывод не перенаправлен, создаётся новое консольное окно (`AllocConsole`), которое может закрыться сразу после завершения команды — поэтому для чтения результата лучше редирект или PowerShell.
 - В `cmd.exe` код выхода после `start /wait` проверяйте через `cmd /c`-обёртку или используйте PowerShell/`.bat`; не полагайтесь на `%ERRORLEVEL%` в интерактивной строке cmd после GUI-приложения.
 - Если вывод «потерялся» — перенаправьте его в файл и проверьте код возврата в PowerShell.

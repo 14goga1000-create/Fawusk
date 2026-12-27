@@ -1,6 +1,6 @@
 package iox
 
-import "engine/internal/errcore"
+import "engine/v2/internal/errcore"
 
 type SectionReader struct {
 	r     ReaderAt

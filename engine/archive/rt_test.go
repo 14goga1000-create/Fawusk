@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	faweng "engine/internal/faweng"
+	faweng "engine/v2/internal/faweng"
 )
 
 func TestRoundTripDeterminism(t *testing.T) {

@@ -1,16 +1,16 @@
 package main
 
 import (
-	"engine/internal/clix"
-	"engine/internal/errcore"
-	"engine/internal/fmtx"
-	"engine/internal/iox"
-	"engine/internal/pathx"
-	"engine/internal/strx"
-	"engine/internal/sys"
+	"engine/v2/internal/clix"
+	"engine/v2/internal/errcore"
+	"engine/v2/internal/fmtx"
+	"engine/v2/internal/iox"
+	"engine/v2/internal/pathx"
+	"engine/v2/internal/strx"
+	"engine/v2/internal/sys"
 
-	"engine/archive"
-	faweng "engine/internal/faweng"
+	"engine/v2/archive"
+	faweng "engine/v2/internal/faweng"
 )
 
 func parseLevel(s string) (faweng.Level, error) {

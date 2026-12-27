@@ -1,12 +1,12 @@
 package archive
 
 import (
-	"engine/archive/internal/compat"
-	"engine/internal/errcore"
-	faweng "engine/internal/faweng"
-	"engine/internal/iox"
-	"engine/internal/sortx"
-	"engine/internal/sys"
+	"engine/v2/archive/internal/compat"
+	"engine/v2/internal/errcore"
+	faweng "engine/v2/internal/faweng"
+	"engine/v2/internal/iox"
+	"engine/v2/internal/sortx"
+	"engine/v2/internal/sys"
 )
 
 type countWriter struct {

@@ -1,6 +1,6 @@
 package av
 
-import "engine/internal/bytex"
+import "engine/v2/internal/bytex"
 
 // avV2PDFScanStream inspects one decoded/raw PDF stream with bounded script
 // stage extraction and command rules. The caller limits stream size/count and

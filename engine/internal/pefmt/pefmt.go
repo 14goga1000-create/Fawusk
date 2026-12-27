@@ -1,6 +1,6 @@
 package pefmt
 
-import "engine/internal/encode"
+import "engine/v2/internal/encode"
 
 type ReaderAt interface {
 	ReadAt(p []byte, off int64) (n int, err error)

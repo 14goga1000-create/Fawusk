@@ -8,7 +8,7 @@ import (
 	"io"
 	"sync"
 
-	lazstd "engine/internal/zstd"
+	lazstd "engine/v2/internal/zstd"
 )
 
 // ZstdDecodeOptions bounds decoder window and output memory.

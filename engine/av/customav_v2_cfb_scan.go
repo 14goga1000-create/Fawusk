@@ -1,8 +1,8 @@
 package av
 
 import (
-	"engine/internal/bytex"
-	"engine/internal/contextx"
+	"engine/v2/internal/bytex"
+	"engine/v2/internal/contextx"
 )
 
 func avV2CFBScanMacros(ctx contextx.Context, data []byte) (auto bool, calls []string) {

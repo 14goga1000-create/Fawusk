@@ -9,7 +9,7 @@ import (
 	"hash/crc32"
 	"io"
 
-	"engine/internal/zstd"
+	"engine/v2/internal/zstd"
 )
 
 // Coder IDs used by 7z. IDs are stored big-endian byte strings in the header.

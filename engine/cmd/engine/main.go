@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"engine"
+	"engine/v2"
 )
 
 func usage() {

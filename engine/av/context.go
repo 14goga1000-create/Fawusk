@@ -1,9 +1,9 @@
 package av
 
 import (
-	"engine/internal/bytex"
-	"engine/internal/contextx"
-	"engine/internal/strx"
+	"engine/v2/internal/bytex"
+	"engine/v2/internal/contextx"
+	"engine/v2/internal/strx"
 )
 
 func (a *avRun) scanContext(ctx contextx.Context, name string, data []byte, ext, kind string) error {

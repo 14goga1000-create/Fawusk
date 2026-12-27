@@ -1,0 +1,41 @@
+package main
+
+import "testing"
+
+func TestUpdateVersionBetaParsing(t *testing.T) {
+	cases := []struct {
+		in    string
+		major int
+		minor int
+		ok    bool
+		label string
+	}{
+		{"alpha0.27", 0, 27, true, "alpha 0.27"},
+		{"alpha 0.27", 0, 27, true, "alpha 0.27"},
+		{"beta1", 1001, 0, true, "Beta 1"},
+		{"beta-2", 1002, 0, true, "Beta 2"},
+		{"beta1.1", 1001, 0, true, "Beta 1"},
+		{"v1.0.0", 0, 0, false, ""},
+	}
+	for _, c := range cases {
+		maj, min, ok := parseUpdateVersion(c.in)
+		if ok != c.ok || (ok && (maj != c.major || min != c.minor)) {
+			t.Fatalf("parseUpdateVersion(%q) = %d,%d,%v; want %d,%d,%v", c.in, maj, min, ok, c.major, c.minor, c.ok)
+		}
+		if ok {
+			if got := formatUpdateLabel(maj, min); got != c.label {
+				t.Fatalf("label(%q) = %q, want %q", c.in, got, c.label)
+			}
+		}
+	}
+	if !versionNewer(1001, 0, 0, 27) {
+		t.Fatal("beta 1 must be newer than alpha 0.27")
+	}
+	if versionNewer(0, 27, 1001, 0) {
+		t.Fatal("alpha 0.27 must not be newer than beta 1")
+	}
+	curMaj, curMin := currentUpdateVersion()
+	if curMaj < 1001 {
+		t.Fatalf("current appVersion %q should parse as Beta 1, got %d.%d", appVersion, curMaj, curMin)
+	}
+}

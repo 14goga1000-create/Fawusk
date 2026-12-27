@@ -1,9 +1,9 @@
 package archive
 
 import (
-	"engine/internal/pathx"
-	"engine/internal/sys"
-	"engine/internal/timex"
+	"engine/v2/internal/pathx"
+	"engine/v2/internal/sys"
+	"engine/v2/internal/timex"
 )
 
 type dirSnap struct {

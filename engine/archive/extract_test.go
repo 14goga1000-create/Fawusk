@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	faweng "engine/internal/faweng"
+	faweng "engine/v2/internal/faweng"
 )
 
 func openTestArchive(t *testing.T, roots []string) *Archive {

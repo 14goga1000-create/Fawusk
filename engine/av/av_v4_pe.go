@@ -1,6 +1,6 @@
 package av
 
-import "engine/internal/pefmt"
+import "engine/v2/internal/pefmt"
 
 type avV3PEInspectInfo struct {
 	ResourceEntropy float64

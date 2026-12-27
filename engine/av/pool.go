@@ -1,6 +1,6 @@
 package av
 
-import "engine/internal/syncx"
+import "engine/v2/internal/syncx"
 
 var avReadBufPool = syncx.NewPoolN(func() any { return make([]byte, avChunkSize) }, 16)
 

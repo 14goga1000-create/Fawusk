@@ -32,7 +32,7 @@ func TestFPAuditLocalCorpus(t *testing.T) {
 					return filepath.SkipDir
 				}
 			}
-			if err != nil || info == nil || info.IsDir() || n >= 150 || files >= 450 {
+			if err != nil || info == nil || info.IsDir() || n >= 400 || files >= 1200 {
 				return nil
 			}
 			if filepath.Base(path) == "dialogue.txt" {

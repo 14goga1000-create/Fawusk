@@ -1,9 +1,9 @@
 package av
 
 import (
-	"engine/internal/bytex"
-	"engine/internal/encode"
-	"engine/internal/fmtx"
+	"engine/v2/internal/bytex"
+	"engine/v2/internal/encode"
+	"engine/v2/internal/fmtx"
 )
 
 type avELFOrder struct{ big bool }

@@ -3,9 +3,9 @@ package main
 import (
 	"context"
 
-	"engine"
-	lawoarch "engine/archive"
-	"engine/av"
+	"engine/v2"
+	lawoarch "engine/v2/archive"
+	"engine/v2/av"
 )
 
 // Thin CustomAV -> engine facade adapter: Fawusk talks to the unified

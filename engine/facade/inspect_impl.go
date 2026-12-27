@@ -1,9 +1,9 @@
 package facade
 
 import (
-	"engine/archive"
-	"engine/internal/contextx"
-	"engine/internal/sys"
+	"engine/v2/archive"
+	"engine/v2/internal/contextx"
+	"engine/v2/internal/sys"
 )
 
 func (e *Engine) Inspect(ctx contextx.Context, path string) (InspectReport, error) {

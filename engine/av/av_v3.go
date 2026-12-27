@@ -1,6 +1,6 @@
 package av
 
-import "engine/internal/fmtx"
+import "engine/v2/internal/fmtx"
 
 // avV3Analysis holds additive v3 static-analysis metadata. It never changes
 // the meaning of existing v2 fields; rule findings reference it via signals.

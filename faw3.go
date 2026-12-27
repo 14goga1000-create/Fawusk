@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"engine"
+	"engine/v2"
 )
 
 const faw3Window = 8 << 20

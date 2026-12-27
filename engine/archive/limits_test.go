@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	faweng "engine/internal/faweng"
+	faweng "engine/v2/internal/faweng"
 )
 
 func TestPackLimits(t *testing.T) {

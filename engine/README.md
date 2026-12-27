@@ -1,4 +1,4 @@
-# Engine 1.6.1 - own zero-dependency engine for Fawusk and CustomAV
+# Engine 2.0.0 - own zero-dependency engine for Fawusk and CustomAV
 
 This directory is the **engine/** module (`module engine`, Go 1.25 directive) used by Fawusk on the `main` branch. It is a single self-contained Go engine: **no external modules, no third-party libraries, no downloads**. The Go standard library is used only behind documented ABI boundary seams (`internal/iox`, `contextx`, `timex`, `sys`, `fmtx`) to keep `io`/`context`/`time`/`os` types in public Go signatures; production `av`, `archive`, `cmd/fawarc` and `facade` contain no direct stdlib imports and every codec/parser is implemented inside the module.
 
@@ -45,7 +45,7 @@ All external imports are forbidden in engine and Fawusk; `go list -deps ./...` c
 
 ## Roadmap
 
-See `ROADMAP.md`. Current milestone: **engine 1.5.0 / Fawusk Alpha 0.25 (pre-Beta 1)** - deflate CRC slicing-by-16, fuzz QA (engine 8 s/parser + FAW 4 native fuzz), pooled ZstdDecodeAll 3.2 GB/s / 12.2 GB/s @16, FE1 556 MB/s encode; FAW 4 v1 frozen, scrypt, fsync/locks, CLI, CustomAV v6, Inspect/Verify API. Next: Beta 1 final polish, long fuzz/race CI, external crypto audit.
+See `ROADMAP.md`. Current milestone: **engine 2.0.0 / Fawusk Beta 1** - module `engine/v2`, pattern/CRC64/MD5/Base64 optimizations, fuzz 7x30 s, FP audit 1200 clean = 0, Inspect/Verify API; FAW 4 v1 frozen, scrypt, fsync/locks, CLI, CustomAV v6. Next: external crypto audit, signing/SmartScreen, real Linux/clean VM, CI -race.
 
 ## E1-3 design (AV v3 / engine 1.0-dev, working tree, no release bump)
 
@@ -127,3 +127,15 @@ See `ROADMAP.md`. Current milestone: **engine 1.5.0 / Fawusk Alpha 0.25 (pre-Bet
 - Corrupted/accidental testdata deletions restored via git checkout; no code feature changes.
 - Edge regression checks: faweng DecodeBlock canonical empty/nonempty validation, sys/pathx parity, CustomAV v6 FP audit 450 clean = 0 findings, EICAR 100.
 - Short fuzz GOMAXPROCS=4 -parallel=2 -fuzzminimizetime=1s (10s each): FuzzLZMA2 427,987; FuzzLZMA1 342,371; FuzzNewReader 152,516; FuzzDecodeBlock 340,303; FuzzScanAVInput 229,163 execs — all PASS.
+
+## Fawusk Beta 1 / Engine 2.0.0 - final
+- Versions: Engine 2.0.0 / lawo-av/2.0.0 / appVersion beta 1; module path `engine/v2`.
+- Pattern leading-byte prefilter (`internal/pattern/lead.go`): `MatchLiteral64KiB` 620.3 -> 348.7 ns/op (115559 -> 205551 MB/s, ~1.78x); `MatchClass64KiB` 536845 -> 255947 ns/op (133.52 -> 280.06 MB/s, ~2.1x); 3 allocs/op.
+- CRC-64 ECMA slicing-by-16 (`internal/checksum/crc64.go`): 29,156 -> 21,032-21,067 ns/op (2247.78 -> 3110-3116 MB/s, ~1.38x), 0 allocs.
+- MD5 branchless four 16-round loops (`internal/checksum/md5.go`): 166,850 -> 139,198 ns/op (392.78 -> 470.81 MB/s, ~1.20x), 0 allocs.
+- Base64 12-bit pair tables (`internal/encode/base64.go`, `base64_table.go`): 71,244 -> 54,775-55,147 ns/op (919.88 -> 1188-1196 MB/s, ~1.3x), 2 allocs.
+- Fuzz 30 s each sequential (GOMAXPROCS=2, -parallel=2), 7 targets PASS: LZMA1 142,786 execs, LZMA2 121,492, xz 216,328, DecodeBlock 1,037,204, ScanAVInput 980,159, OpenIndexed 397,050, CompileMatch 1,563,873; no crashes.
+- Soak: `go test -count=2 archive/av/zip/zstd/xz/lzma/facade` PASS.
+- CustomAV v6: FP audit on 1200 clean local files (System32/GOROOT src/repo) -> 0 findings; EICAR 100 / FP clear 0 PASS.
+- Public API: `facade.Engine.Inspect/InspectWithOptions` and `Verify/VerifyWithOptions`; `DecodeBlock(0, data)` canonical-empty fix; CustomAV v6 detectors (wave1 scripts, wave2 PE/ELF/Office).
+- Build: `go vet ./...` = 0; `go test -p 1 -count=1 -timeout=600s ./...` PASS; `GOOS=linux go build ./...` = 0; zero-byte `.go` = 0.

@@ -1,13 +1,13 @@
 package av
 
 import (
-	"engine/av/internal/compat"
-	"engine/internal/contextx"
-	"engine/internal/fmtx"
-	"engine/internal/iox"
-	"engine/internal/pathx"
-	"engine/internal/strx"
-	"engine/internal/timex"
+	"engine/v2/av/internal/compat"
+	"engine/v2/internal/contextx"
+	"engine/v2/internal/fmtx"
+	"engine/v2/internal/iox"
+	"engine/v2/internal/pathx"
+	"engine/v2/internal/strx"
+	"engine/v2/internal/timex"
 )
 
 func (e *Engine) ScanReader(ctx contextx.Context, in InputReader) (Report, error) {

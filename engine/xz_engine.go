@@ -6,7 +6,7 @@ package engine
 import (
 	"io"
 
-	laxz "engine/internal/xz"
+	laxz "engine/v2/internal/xz"
 )
 
 // XZOptions bounds XZ decoder memory.

@@ -1,9 +1,9 @@
 package av
 
 import (
-	"engine/internal/bytex"
-	"engine/internal/fmtx"
-	"engine/internal/strx"
+	"engine/v2/internal/bytex"
+	"engine/v2/internal/fmtx"
+	"engine/v2/internal/strx"
 )
 
 var avV2OfficeAutoExec = []string{"autoopen", "auto_open", "autoexec", "workbook_open", "document_open", "workbook_activate", "document_new"}

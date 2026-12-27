@@ -1,128 +1,96 @@
-# Native archive formats (alpha 0.10)
+# Форматы архивов — Fawusk Beta 1 (Engine 2.0.0)
 
-Fawusk opens external archives **inside its own process**. It does not start
-WinRAR, 7-Zip, UnRAR, `tar`, `gzip` or any other helper program, and does not
-require them to be installed. External formats are read-only: Fawusk creates
-FAW and ZIP archives only.
+Fawusk открывает внешние архивы **внутри собственного процесса**. WinRAR, 7-Zip, UnRAR, `tar`, `gzip` и любые другие внешние программы не запускаются и не требуются. Внешние форматы доступны **только для чтения**: Fawusk создаёт архивы FAW (4 — по умолчанию, а также 3/2/1) и ZIP. Все читатели и кодеки реализованы в собственном движке Engine 2.0.0 (без сторонних Go-модулей).
 
-## Detection
+## Определение формата
 
-The format is detected by content (magic bytes / header checksum) first and by
-file extension as a fallback, so a damaged archive still opens as an archive
-and shows an honest read error instead of being treated as a plain file.
+Формат определяется по содержимому (сигнатура/заголовок), а расширение файла используется как запасной вариант. Поэтому повреждённый архив всё равно распознаётся как архив и показывает понятную ошибку чтения, а не открывается как обычный файл.
 
-| Format | Typical extensions | Detection |
+| Формат | Типичные расширения | Признак |
 |---|---|---|
-| FAW 1 / 2 / 3 | `.faw` | `FAWUSK\r\n` signature (unchanged) |
+| FAW 1 / 2 / 3 / 4 | `.faw` | сигнатура `FAWUSK\r\n` и версия формата 1–4 в заголовке |
 | ZIP | `.zip`, `.jar`, `.apk`, `.xpi`, … | `PK\x03\x04`, `PK\x05\x06`, `PK\x07\x08` |
 | RAR 1.5–4.x, RAR 5 | `.rar`, `.part1.rar`, `.part01.rar` | `Rar!\x1a\x07\x00` / `Rar!\x1a\x07\x01\x00` |
 | 7z | `.7z`, `.7z.001` | `7z\xbc\xaf\x27\x1c` |
-| ISO 9660 | `.iso` | `CD001` at sector 16 (offset 32769) |
-| TAR | `.tar` | `ustar` at offset 257 or valid TAR header checksum |
-| gzip / bzip2 / xz / zstd | `.gz`, `.tgz`, `.bz2`, `.tbz2`, `.xz`, `.txz`, `.zst`, `.tzst`, `.tar.gz`, … | compression magic bytes |
+| ISO 9660 | `.iso` | `CD001` в секторе 16 (смещение 32769) |
+| TAR | `.tar` | `ustar` со смещения 257 или корректная контрольная сумма заголовка TAR |
+| gzip / bzip2 / xz / zstd | `.gz`, `.tgz`, `.bz2`, `.tbz2`, `.xz`, `.txz`, `.zst`, `.tzst`, `.tar.gz`, … | магические байты сжатия |
 
-## What is supported
+## Что поддерживается
 
-### RAR (`github.com/nwaples/rardecode/v2`, pure Go)
-- RAR 1.5–4.x and RAR 5.x archives, stored and compressed entries (RAR 2.0 /
-  2.9 LZ / PPMd / RAR 5 LZ decoders), solid archives.
-- Multi-volume archives are followed automatically when the next volume uses
-  the usual `.partN.rar` / `.partNN.rar` (or `.rNN`) naming and is present
-  next to the opened volume. Opening a later volume directly fails.
-- Maximum RAR dictionary size accepted: 1 GiB (`MaxDictionarySize`).
-- Entry CRC is verified when the entry stream reaches its end.
-- Symlinks / junction / hard-link entries and other reparse entries are
-  rejected with an error; they are never extracted as regular files.
-- Password-protected archives (encrypted data or encrypted headers) are
-  rejected with a clear message; password decryption is not implemented.
+### FAW 4 (создание и чтение)
 
-### 7z (`github.com/bodgit/sevenzip`, pure Go)
-- Copy, LZMA, LZMA2, BCJ/BCJ2, Delta, PPMd, Deflate, BZip2, Brotli, LZ4 and
-  Zstandard coders supported by the library.
-- Multi-volume archives with the `.7z.001` suffix convention are followed.
-- Entry checksums are verified while reading.
-- Password-protected archives (encrypted headers or encrypted streams) are
-  rejected; password decryption is not implemented.
+- Кодеки: Zstd, LZMA2 (в контейнере XZ) или `auto` (каждый блок пробуется обоими кодеками, сохраняется меньший). Уровни 1 / 6 / 9.
+- Шифрование: scrypt (RFC 7914, `N=32768, r=8, p=1`) + AES-256-GCM; шифруются данные и каталог. Старые архивы с PBKDF2-HMAC-SHA256 (id 1 и legacy id 0) читаются.
+- Recovery: Reed–Solomon над GF(256), 1–5 %, срезы по 64 КиБ; тома `.faw.001`, `.002`, …; права (mode), mtime и символические ссылки.
+- Лимиты: 100 000 путей, 8 ГиБ на файл, 20 ГиБ распакованного итога, каталог до 64 МиБ, до 4096 томов. Подробности и спецификация — `docs/FAW4.md`.
+- FAW 3 / 2 / 1 создаются и читаются как legacy-форматы (без новых возможностей FAW 4).
 
-### ISO 9660 (own reader, `archive_iso.go`)
-- ISO 9660:1988 primary volume, including logical block sizes 512–32768.
-- Joliet supplementary volume (UCS-2 names, `%/@`, `%/C`, `%/E`) is used when
-  Rock Ridge is absent — this keeps long file names from Windows-made images.
-- Rock Ridge alternate names (`NM`, including continuation areas `CE`) are
-  used when the primary volume carries SUSP `SP` records.
-- Multi-extent files are reassembled from their consecutive extents.
-- Rock Ridge `SL`/symlink entries are rejected.
-- UDF-only images and UDF metadata (an ISO 9660/Joliet part is present in
-  ordinary Windows/Linux data ISOs) are not parsed; a pure UDF image fails with
-  an unsupported-image error.
+### ZIP (создание и чтение)
 
-### TAR and compressed streams
-- TAR (ustar, GNU, PAX; long names via PAX/GNU headers) with the standard
-  `archive/tar` reader. Symlinks, hard links and device/FIFO entries are
-  rejected.
-- `.tar.gz` / `.tgz` / `.tar.xz` / `.tar.bz2` / `.tar.zst` (compression is
-  detected from the payload, not from the name) are listed and unpacked as
-  the TAR inside.
-- gzip, bzip2, xz and zstd as well as their TAR payloads are decoded
-  natively (`compress/gzip`, `compress/bzip2`, `github.com/ulikunitz/xz`,
-  `github.com/klauspost/compress/zstd`).
-- A compressed non-TAR payload (for example `notes.txt.gz`) is exposed as one
-  entry named after the archive file without the compression suffix
-  (`notes.txt`). Its size is shown as `—` until unpacked because the gzip
-  trailer is not trusted as a catalogue size.
+- Чтение: Store, Deflate, BZip2 (method 12), Zstandard (method 20 и 93); ZIP64-структуры, Unicode/CP437-имена.
+- Создание: файлы — Deflate, каталоги — Store, имена в UTF-8. Шифрование ZIP не поддерживается.
+- Отклоняются: зашифрованные записи (флаг 0x41 или method 99/AES), Deflate64, ZIP-LZMA, многотомные ZIP, ссылки и специальные файлы.
+- Детали и тесты — `docs/ZIP_SUPPORT.md`.
 
-## Safety rules shared by all formats
+### RAR (только чтение, собственный декодер `engine/internal/rar`)
 
-Every entry goes through the same checks as ZIP/FAW before any byte reaches
-the destination or the scanner:
+- RAR 1.5–4.x (RAR3) и RAR 5.x: хранимые и сжатые записи (LZ), solid-архивы, многотомные наборы.
+- Многотомные архивы подхватываются автоматически, если следующий том лежит рядом и назван по обычной схеме `.partN.rar` / `.partNN.rar` (или `.rNN`). Открытие тома не с первым номером напрямую не поддерживается.
+- Максимальный принимаемый словарь RAR: 1 GiB (`MaxDictionarySize`).
+- CRC записи проверяется при достижении конца потока.
+- Симлинки/жёсткие ссылки и прочие специальные записи отклоняются с ошибкой; обычными файлами они не распаковываются.
+- Зашифрованные RAR (данные или заголовки) отклоняются с понятным сообщением.
+- **Не поддерживается:** RAR3 PPMd и RAR3 custom filter VM — такие записи дают явную ошибку `unsupported`, а не тихое искажение данных.
 
-- Path normalisation: backslashes become `/`, `.`/empty segments are dropped;
-  absolute paths (`/…`), `..` traversal and drive/colon names are rejected by
-  `safeName`. Windows reserved names (`CON`, `NUL`, `COM1`, …), trailing dots
-  or spaces, control characters and over-long paths are rejected.
-- Duplicate or case-conflicting names, a file used as a folder, links and
-  special files are rejected.
-- Quotas: at most 100,000 entries, 8 GiB per file, 20 GiB uncompressed total,
-  bounded directory metadata (64 MiB) and catalogue name budgets.
-- Streams whose declared size is unknown are limited to 8 GiB while reading;
-  declared sizes are counted against the total before extraction.
-- Declared-size formats verify the number of produced bytes against the
-  catalogue; a mismatch is an error, not a silently truncated file.
-- Extraction is staged in a temporary directory and published only after
-  every entry has been decoded and CustomAV has permitted the operation.
-- CustomAV scans external archives through the same extraction sink as
-  FAW/ZIP, so every entry of a RAR/7z/ISO/TAR/gzip/bzip2/xz/zstd archive is
-  analysed by the same rules, quotas and `coverage` accounting. The report's
-  `container_format` is `rar`, `7z`, `iso`, `tar`, `gzip`, `bzip2`, `xz` or
-  `zstd` accordingly.
-- Selective extraction and selected-entry preview work for external
-  formats: only the chosen entry is written, while sequential formats
-  (RAR/TAR/compressed streams) are still decoded in order so solid archives
-  and checksums stay correct.
+### 7z (только чтение, собственный декодер `engine/internal/sevenzip`)
 
-## Limits and known gaps
+- Поддерживаемые кодеки: Copy, LZMA, LZMA2, BCJ (x86), BCJ2, Delta, Deflate, BZip2, Zstd.
+- Многотомные архивы с суффиксом `.7z.001` подхватываются автоматически.
+- Контрольные суммы записей проверяются при чтении.
+- Зашифрованные 7z (заголовки или потоки) распознаются как зашифрованные и отклоняются.
+- **Не поддерживается:** PPMd, Brotli, LZ4 и неизвестные кодеки — явная ошибка `unsupported`.
 
-- **Read-only**: RAR, 7z and ISO cannot be created or modified by Fawusk.
-- **Passwords**: encrypted RAR/7z archives and encrypted ZIP entries are
-  rejected. Archive encryption is planned for a later version.
-- **Nested archives in CustomAV**: archives *inside* a ZIP/FAW (and inside
-  other archives) are still limited by the CustomAV engine: nested RAR/7z/
-  TAR/gzip/bzip2/xz are reported as `nested_container_unsupported`, nested
-  ZIP/FAW over 16 MiB as `nested_archive_over_limit`. Opening such an archive
-  directly (top level) does scan its contents natively.
-- **RAR multi-volume** requires the volumes to follow the standard naming
-  convention and be present; missing or renamed volumes fail with a read
-  error.
-- **ISO/UDF**: audio/video ISOs with only a UDF filesystem are not parsed.
-- **Preview**: the safe preview list (images, media, text, PDF, Office
-  documents) and its restrictions are unchanged; other entries must be
-  extracted to the new folder first. Files are never executed automatically.
-- **Damaged data** (CRC mismatch, truncated stream, corrupt catalogue)
-  produces an explicit error and makes the CustomAV scan incomplete; such an
-  archive never becomes green.
+### ISO 9660 (только чтение, собственный читатель `archive_iso.go`)
 
-## Third-party components
+- ISO 9660:1988, основной том; размеры логических блоков 512–32768 байт.
+- Joliet (UCS-2 имена, `%/@`, `%/C`, `%/E`) используется, когда нет Rock Ridge — так сохраняются длинные имена из образов, сделанных в Windows.
+- Rock Ridge (`NM`, включая continuation-записи `CE`) применяется, если в основном томе есть SUSP `SP`.
+- Файлы из нескольких экстентов собираются из последовательных экстентов.
+- Rock Ridge `SL`/симлинки отклоняются.
+- Образы только с UDF и метаданные UDF не разбираются (в обычных Windows/Linux data-ISO есть часть ISO 9660/Joliet); чистый UDF-образ даёт ошибку неподдерживаемого образа.
 
-See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) and `docs/licenses/`
-for the licences of the pure-Go readers. They are statically linked into the
-EXE; no external executable or DLL from WinRAR/7-Zip is used or redistributed.
+### TAR и сжатые потоки
+
+- TAR (ustar, GNU, PAX; длинные имена через PAX/GNU-заголовки). Симлинки, жёсткие ссылки и устройства/FIFO отклоняются.
+- `.tar.gz` / `.tgz` / `.tar.xz` / `.tar.bz2` / `.tar.zst`: сжатие определяется по содержимому, а не по имени; архив показывается и распаковывается как TAR внутри.
+- gzip и bzip2 декодируются стандартной библиотекой Go (`compress/gzip`, `compress/bzip2`), xz и zstd — собственными декодерами движка (`engine/internal/xz`, `engine/internal/zstd`). Окно/память zstd ограничены (`MaxWindow`/`MaxMemory`).
+- Сжатый не-TAR поток (например, `notes.txt.gz`) показывается одной записью с именем без суффикса сжатия (`notes.txt`). Размер до распаковки отображается как `—`, потому что трейлер gzip не считается доверенным источником размера.
+
+## Общие правила безопасности
+
+Каждая запись проходит одни и те же проверки, что ZIP/FAW, до попадания байтов в каталог назначения или сканер:
+
+- **Пути:** обратные слэши становятся `/`, `.`/пустые сегменты отбрасываются; абсолютные пути (`/…`), `..`, имена с диском/двоеточием отклоняются `safeName`. Зарезервированные имена Windows (`CON`, `NUL`, `COM1`, …), хвостовые точки/пробелы, управляющие символы и слишком длинные пути отклоняются.
+- **Дубликаты и коллизии:** дублирующиеся/конфликтующие по регистру имена, файл на месте каталога, ссылки и специальные файлы отклоняются.
+- **Квоты:** не более 100 000 записей, 8 ГиБ на файл, 20 ГиБ распакованного итога, ограниченные метаданные каталога (64 МиБ) и бюджеты имён.
+- **Потоки с неизвестным размером** ограничены 8 ГиБ при чтении; заявленные размеры учитываются в общем лимите до распаковки.
+- **Заявленный размер** сверяется с числом реально прочитанных байтов; расхождение — ошибка, а не молча усечённый файл.
+- **Staging:** распаковка идёт во временный каталог и публикуется только после декодирования всех записей и разрешения CustomAV.
+- **CustomAV** сканирует внешние архивы через тот же приёмник извлечения, что FAW/ZIP: каждая запись RAR/7z/ISO/TAR/gzip/bzip2/xz/zstd анализируется по тем же правилам, квотам и учёту `coverage`. `container_format` в отчёте — `rar`, `7z`, `iso`, `tar`, `gzip`, `bzip2`, `xz` или `zstd`.
+- **Выборочная распаковка и предпросмотр выбранных записей** работают и для внешних форматов: записывается только выбранная запись, но последовательные форматы (RAR/TAR/сжатые потоки) всё равно декодируются по порядку, чтобы сохранялась корректность solid-архивов и контрольных сумм.
+- **Вложенные контейнеры:** CustomAV сканирует вложенные ZIP/FAW и внешние RAR/7z/ISO/TAR/gzip/bzip2/xz/zstd нативно до глубины 3, с лимитом 1 ГиБ распакованных вложенных данных и 1 ГиБ сырого spool-лимита; зашифрованные/неподдерживаемые/повреждённые/превысившие лимит вложенные контейнеры помечают скан как неполный.
+
+## Ограничения и известные пробелы
+
+- **Только чтение:** RAR, 7z и ISO нельзя создать или изменить в Fawusk.
+- **Пароли внешних форматов:** зашифрованные RAR/7z и зашифрованные записи ZIP отклоняются. Шифрование есть только у собственного формата FAW 4.
+- **RAR:** PPMd и custom filter VM (RAR3) не поддерживаются; многотомный архив требует наличия всех томов с обычными именами — отсутствующие/переименованные тома дают ошибку чтения.
+- **7z:** PPMd, Brotli, LZ4 и неизвестные кодеки — `unsupported`.
+- **ISO/UDF:** образы только с UDF (аудио/видео) не разбираются.
+- **Предпросмотр:** список безопасного предпросмотра (изображения, медиа, текст, PDF, офисные документы) и его ограничения прежние; остальное нужно сначала распаковать в новый каталог. Файлы никогда не исполняются автоматически.
+- **Повреждённые данные** (несовпадение CRC, усечённый поток, битый каталог) дают явную ошибку и делают скан CustomAV неполным; такой архив никогда не становится «зелёным».
+
+## Зависимости
+
+Runtime-зависимостей и сторонних библиотек нет: `go.mod` корня ссылается только на локальный модуль `engine`, у `engine` нет внешних `require`, `go.sum` отсутствует. Кодеки и читатели — собственные (`engine/internal/{zstd,lzma,xz,sevenzip,rar,deflate,checksum,zip,…}`), стандартная библиотека Go используется только на границах ABI (`io`, `context`, `time`, `os` и т. п.). См. `THIRD_PARTY_NOTICES.md`.

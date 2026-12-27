@@ -1,10 +1,10 @@
 package archive
 
 import (
-	"engine/internal/fmtx"
-	"engine/internal/pathx"
-	"engine/internal/strx"
-	"engine/internal/sys"
+	"engine/v2/internal/fmtx"
+	"engine/v2/internal/pathx"
+	"engine/v2/internal/strx"
+	"engine/v2/internal/sys"
 )
 
 type packItem struct {

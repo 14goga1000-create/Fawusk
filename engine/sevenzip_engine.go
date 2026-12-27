@@ -5,7 +5,7 @@ package engine
 import (
 	"io"
 
-	laseven "engine/internal/sevenzip"
+	laseven "engine/v2/internal/sevenzip"
 )
 
 type (

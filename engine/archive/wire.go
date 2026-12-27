@@ -1,9 +1,9 @@
 package archive
 
 import (
-	"engine/archive/internal/compat"
+	"engine/v2/archive/internal/compat"
 
-	faweng "engine/internal/faweng"
+	faweng "engine/v2/internal/faweng"
 )
 
 func encodeHeader(blockSize uint32, level faweng.Level) [HeaderSize]byte {

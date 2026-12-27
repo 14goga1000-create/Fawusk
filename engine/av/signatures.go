@@ -1,12 +1,12 @@
 package av
 
 import (
-	"engine/av/internal/compat"
-	"engine/internal/bytex"
-	"engine/internal/errcore"
-	"engine/internal/fmtx"
-	"engine/internal/json"
-	"engine/internal/strx"
+	"engine/v2/av/internal/compat"
+	"engine/v2/internal/bytex"
+	"engine/v2/internal/errcore"
+	"engine/v2/internal/fmtx"
+	"engine/v2/internal/json"
+	"engine/v2/internal/strx"
 )
 
 var (

@@ -1,10 +1,10 @@
 package av
 
 import (
-	"engine/internal/bytex"
-	"engine/internal/fmtx"
-	"engine/internal/pefmt"
-	"engine/internal/strx"
+	"engine/v2/internal/bytex"
+	"engine/v2/internal/fmtx"
+	"engine/v2/internal/pefmt"
+	"engine/v2/internal/strx"
 )
 
 func avPEMachine(m uint16) string {

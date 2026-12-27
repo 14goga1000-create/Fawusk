@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"io"
 
-	"engine/internal/checksum"
-	"engine/internal/deflate"
-	"engine/internal/encode"
+	"engine/v2/internal/checksum"
+	"engine/v2/internal/deflate"
+	"engine/v2/internal/encode"
 )
 
 // maxZeroReads bounds consecutive (0, nil) reads from the decompression

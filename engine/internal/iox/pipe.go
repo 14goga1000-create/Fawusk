@@ -1,6 +1,6 @@
 package iox
 
-import "engine/internal/syncx"
+import "engine/v2/internal/syncx"
 
 // Zero-stdlib in-memory pipe with io.Pipe semantics for engine consumers:
 // Write blocks until all bytes are consumed by Read or the reader is closed.

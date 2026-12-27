@@ -1,6 +1,6 @@
 package av
 
-import "engine/internal/bytex"
+import "engine/v2/internal/bytex"
 
 // avV2StageStrong examines one decoded stage with the same contextual command
 // rules and script download+URL logic used for top-level files, plus an

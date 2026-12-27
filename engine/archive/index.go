@@ -1,9 +1,9 @@
 package archive
 
 import (
-	"engine/archive/internal/compat"
-	"engine/internal/bytex"
-	"engine/internal/sys"
+	"engine/v2/archive/internal/compat"
+	"engine/v2/internal/bytex"
+	"engine/v2/internal/sys"
 )
 
 func encodeIndex(entries []Entry) ([]byte, error) {

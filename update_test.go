@@ -43,6 +43,11 @@ func TestUpdateVersionParseAndChannel(t *testing.T) {
 func TestUpdateCheckAgainstMockAPI(t *testing.T) {
 	curMaj, curMin := currentUpdateVersion()
 	next := fmt.Sprintf("alpha-0.%d", curMin+1)
+	nextLabel := fmt.Sprintf("alpha 0.%d", curMin+1)
+	if curMaj >= 1000 {
+		next = fmt.Sprintf("beta-%d", curMaj-1000+1)
+		nextLabel = fmt.Sprintf("Beta %d", curMaj-1000+1)
+	}
 	nextMain := next + "-main"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -51,7 +56,7 @@ func TestUpdateCheckAgainstMockAPI(t *testing.T) {
 			{"tag_name": %q, "name": "next engine", "html_url": "https://example.invalid/engine", "draft": false, "prerelease": true},
 			{"tag_name": "alpha0.%d", "name": "old", "html_url": "https://example.invalid/old", "draft": false, "prerelease": true},
 			{"tag_name": %q, "name": "draft", "html_url": "https://example.invalid/draft", "draft": true, "prerelease": true}
-		]`, nextMain, next, curMin, next)
+		]`, nextMain, next, curMin, nextMain)
 	}))
 	defer srv.Close()
 	oldURL, oldClient := updateAPIURL, updateHTTPClient
@@ -66,8 +71,8 @@ func TestUpdateCheckAgainstMockAPI(t *testing.T) {
 	if err != nil || !ok || info.Tag != next || info.URL != "https://example.invalid/engine" {
 		t.Fatalf("new-engine check: %+v ok=%v err=%v", info, ok, err)
 	}
-	if info.Label != fmt.Sprintf("alpha 0.%d", curMin+1) {
-		t.Fatalf("label %q", info.Label)
+	if info.Label != nextLabel {
+		t.Fatalf("label %q, want %q", info.Label, nextLabel)
 	}
 	updateChannel = "main"
 	info, ok, err = checkLatestUpdate(context.Background())

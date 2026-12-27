@@ -1,7 +1,7 @@
 package sys
 
 import (
-	"engine/internal/errcore"
+	"engine/v2/internal/errcore"
 	"testing"
 	"time"
 )

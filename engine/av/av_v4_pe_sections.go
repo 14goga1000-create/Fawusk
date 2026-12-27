@@ -1,6 +1,6 @@
 package av
 
-import "engine/internal/pefmt"
+import "engine/v2/internal/pefmt"
 
 func avV4InspectSections(in *avV3PEInspectInfo, f *pefmt.File, size int) {
 	for _, s := range f.Sections {

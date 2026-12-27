@@ -1,10 +1,10 @@
 package av
 
 import (
-	"engine/av/internal/compat"
-	"engine/internal/strconvx"
-	"engine/internal/strx"
-	"engine/internal/unicodepoint"
+	"engine/v2/av/internal/compat"
+	"engine/v2/internal/strconvx"
+	"engine/v2/internal/strx"
+	"engine/v2/internal/unicodepoint"
 )
 
 type avV2Cand struct {

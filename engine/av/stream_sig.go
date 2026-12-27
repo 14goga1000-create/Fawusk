@@ -1,6 +1,6 @@
 package av
 
-import "engine/internal/bytex"
+import "engine/v2/internal/bytex"
 
 type sigStreamState struct {
 	hits    []bool

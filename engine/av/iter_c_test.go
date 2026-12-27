@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"engine/archive"
+	"engine/v2/archive"
 )
 
 func TestIterCFAWARCScan(t *testing.T) {

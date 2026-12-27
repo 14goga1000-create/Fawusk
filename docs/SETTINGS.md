@@ -1,11 +1,41 @@
-# Settings (current in Alpha 0.26; older alpha 0.8 notes below are historical)
+# Settings — Fawusk Beta 1 (Engine 2.0.0)
 
-CPU values: Auto (all available logical cores), 1, 2, 4. Applied via Go GOMAXPROCS and bounded by the startup CPU budget; Auto uses every logical core, codec scheduling reserves one CPU slot for I/O/hash, allows up to 8 codec workers and avoids idle workers for small archives.
+Настройки общие для Windows GUI и локального веб-интерфейса Linux. В Beta 1 действуют значения по умолчанию: **CPU — Auto (все доступные логические ядра)**, **память — 1024 MiB**, язык — RU. Старые заметки об alpha 0.8 (другие значения по умолчанию, ограниченный список CPU) историчны и к Beta 1 не относятся.
 
-Memory values: 256, 512, 1024, 2048 MiB; default 1024. Applied via runtime/debug.SetMemoryLimit and conservative scheduling (worker budget derives from available memory). This is a soft Go-memory target, not an OS RSS cap. Windows Settings has "Основные" (language, CPU, memory) and "Проверить на наличие обновлений" tabs with Defaults/Save/Cancel and Close; Tests `TestResourceBudget08` cover budgets.
+## CPU
 
-Windows preferences normally use %APPDATA%\Fawusk\settings.json. JSON schema version 1: version, language, cpu_threads, memory_mib only. Bound to 4096 bytes, regular files; invalid values/version/unknown fields/extra JSON fall back to defaults with a GUI warning. Save uses a temporary file, flush/close and rename; save failure does not apply values. Passwords, archive data and AV consent are not persisted. Defaults resets resources and preserves language; Cancel/Escape discards changes. Other already-open windows retain their loaded preferences. Settings and language are disabled during work.
+Значения: `Auto` (`cpu_threads: 0`), `1`, `2`, `4`. Применяется через Go `GOMAXPROCS` и ограничивается стартовым CPU-бюджетом. `Auto` использует все доступные логические ядра; планировщик кодеков резервирует один CPU-слот на I/O/хэширование, допускает до 8 воркеров кодеков и не держит лишние воркеры на маленьких архивах.
 
-Language changes are deferred until combo selection completion to avoid rebuilding controls while the native dropdown tracks selection. Current path, format/level and AV state/consent remain. Names/content are not translated. Existing technical finding detail may retain its original language; machine report keys/rule IDs are unchanged. Switching does not rescan or rewrite a saved report. Decimal separator follows RU/EN; size units use 1024 bytes.
+## Память
 
-Security checks, quotas, archive format/window size, decoder bounds, no-executable-preview and owned Temp cleanup are unchanged. FAWUSK_CONFIG_DIR is available for isolated test profiles; no remote config/telemetry/updater was added.
+Значения: `256`, `512`, `1024`, `2048` MiB; по умолчанию **1024**. Применяется через `runtime/debug.SetMemoryLimit` и консервативное планирование (бюджет воркеров выводится из доступной памяти). Это **мягкая цель для памяти Go-рантайма, а не жёсткий лимит RSS**: декодеры и нативные буферы могут превышать её.
+
+## Где лежит файл
+
+| Система | Путь |
+|---|---|
+| Windows | `%APPDATA%\Fawusk\settings.json` (обычно `C:\Users\<имя>\AppData\Roaming\Fawusk\settings.json`) |
+| Linux | `~/.config/Fawusk/settings.json` (или `$XDG_CONFIG_HOME/Fawusk/settings.json`) |
+| Любая (изолированный профиль/тесты) | каталог из переменной `FAWUSK_CONFIG_DIR`; там же `settings.json` и `update-state.json` |
+
+Файл создаётся/перезаписывается при сохранении настроек; если его нет, применяются значения по умолчанию.
+
+## Формат и проверка
+
+- JSON, схема версии 1: только `version`, `language` (`RU`/`EN`), `cpu_threads` (`0`/`1`/`2`/`4`), `memory_mib` (`256`/`512`/`1024`/`2048`).
+- Размер ограничен 4096 байтами, файл должен быть обычным (не ссылкой/каталогом).
+- Неизвестные поля, неверная версия/значения, лишние данные после JSON или битый JSON приводят к откату на значения по умолчанию с предупреждением в GUI; файл не перезаписывается молча.
+- Сохранение идёт через временный файл, сброс/закрытие и переименование; ошибка сохранения не применяет новые значения.
+- Пароли, содержимое архивов и согласие CustomAV в настройках **не хранятся**. Согласие «Всё равно» привязано к конкретному архиву (SHA-256 и размеру) и не переживает перезапуск.
+
+## Поведение интерфейса
+
+- **Windows:** окно «Настройки» с вкладками «Основные» (язык, CPU, память) и «Проверить на наличие обновлений». Кнопки «По умолчанию», «Сохранить», «Отмена» и «Закрыть»; Esc/IDCANCEL закрывает окно без сохранения, Enter подтверждает.
+- «По умолчанию» сбрасывает CPU/память (Auto / 1024 MiB) и **сохраняет язык**. «Отмена»/закрытие без сохранения отбрасывает изменения.
+- Настройки и язык блокируются на время операции (упаковка/распаковка/скан); уже открытые окна сохраняют свои загруженные настройки.
+- Смена языка RU↔EN применяется к новым строкам интерфейса; имена файлов и содержимое архивов не переводятся. Детали уже сохранённого отчёта CustomAV могут остаться на прежнем языке; машинные ключи/ID правил отчёта не меняются. Переключение языка не пересканирует архив и не перезаписывает отчёт.
+- Разделитель дробной части следует RU/EN; единицы размера — 1024 байта.
+
+## Что не изменилось
+
+Проверки безопасности, квоты, формат/окно архива, границы декодеров, запрет запуска/предпросмотра исполняемых файлов и очистка собственных Temp-каталогов остаются прежними. `FAWUSK_CONFIG_DIR` доступен для изолированных профилей/тестов. Удалённой конфигурации, телеметрии и автообновления нет — только проверка обновлений через GitHub API (см. `docs/SECURITY.md`).

@@ -1,11 +1,11 @@
 package av
 
 import (
-	"engine/internal/bytex"
-	"engine/internal/contextx"
-	"engine/internal/iox"
-	"engine/internal/pathx"
-	"engine/internal/strx"
+	"engine/v2/internal/bytex"
+	"engine/v2/internal/contextx"
+	"engine/v2/internal/iox"
+	"engine/v2/internal/pathx"
+	"engine/v2/internal/strx"
 )
 
 type Options struct {

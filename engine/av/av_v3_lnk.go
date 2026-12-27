@@ -1,9 +1,9 @@
 package av
 
 import (
-	"engine/internal/bytex"
-	"engine/internal/pathx"
-	"engine/internal/strx"
+	"engine/v2/internal/bytex"
+	"engine/v2/internal/pathx"
+	"engine/v2/internal/strx"
 )
 
 var avLNKCLSID = [16]byte{0x01, 0x14, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46}

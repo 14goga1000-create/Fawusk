@@ -1,83 +1,117 @@
-# Fawusk for Linux (alpha 0.17)
+# Fawusk для Linux (Beta 1 / Engine 2.0.0)
 
-Fawusk for Linux uses the **same native Go core** as the Windows build: FAW 1/2/3, ZIP, RAR 1.5–5.x, 7z, ISO 9660 (Joliet/Rock Ridge), TAR and gzip/bzip2/xz/zstd readers, staged extraction, selective extraction and the CustomAV scanner. It never starts WinRAR, 7-Zip, UnRAR or other external programs and does not need them.
+Fawusk для Linux использует **то же нативное Go-ядро**, что и Windows-сборка: создание FAW 4 (Zstd/LZMA2/auto, scrypt + AES-256-GCM, recovery, тома), создание FAW 3/2/1 и ZIP, чтение FAW 1–4, ZIP, RAR 1.5–5.x, 7z (`.7z.001`), ISO 9660 (Joliet/Rock Ridge), TAR и потоков gzip/bzip2/xz/zstd, поэтапную распаковку (staging, без перезаписи), выборочную распаковку, CLI и сканер CustomAV. Движок собственный (Engine 2.0.0), без сторонних библиотек; WinRAR, 7-Zip, UnRAR и другие внешние программы не запускаются и не нужны.
 
-The user interface is a **local web application** served by the `fawusk` binary itself on `127.0.0.1`. No GTK/Qt/Electron runtime is required: the binary is a pure-Go static executable (no CGO), and the UI is embedded into it (`linuxui/index.html`, `app.js`, `style.css`).
+Интерфейс — **локальное веб-приложение**, которое поднимает сам бинарник `fawusk` на `127.0.0.1`. GTK/Qt/Electron не требуются: бинарник чистый Go (без CGO), а UI встроен в него (`linuxui/index.html`, `app.js`, `style.css`).
 
-## Release files
+## Файлы релиза Beta 1
 
-| File | Purpose |
+| Файл | Назначение |
 |---|---|
-| `Fawusk-alpha-0.18-linux-x64.tar.gz` | Portable build: extract and run `./fawusk`. Contains `fawusk`, `fawusk.desktop`, `fawusk.png`, `README.txt`. |
-| `Fawusk-alpha-0.18-linux-x64-installer.run` | Self-extracting installer (POSIX `sh`, colored output, RU/EN). |
-| `Fawusk-alpha-0.18.exe` | Windows portable build. |
-| `Fawusk-alpha-0.18-setup.exe` | Windows installer (per-user, NSIS Modern UI 2, RU/EN). |
-| `SHA256SUMS.txt` | SHA-256 of all four artifacts. |
+| `Fawusk-beta1-linux-x64.tar.gz` | Портативная сборка: распакуйте и запустите `./fawusk`. Внутри `fawusk`, `README.txt`, `fawusk.desktop`, `fawusk.png`. |
+| `Fawusk-beta1-linux-x64-installer.run` | Самораспаковывающийся установщик (POSIX `sh`, цветной вывод, RU/EN). |
+| `Fawusk-beta1.exe` | Портативная сборка Windows x64. |
+| `Fawusk-beta1-setup.exe` | Установщик Windows (per-user, NSIS Modern UI 2, RU/EN). |
+| `SHA256SUMS.txt` | SHA-256 всех четырёх артефактов (сам файл в список не входит). |
 
-## Portable use
+Проверка сумм на Linux:
 
 ```sh
-tar -xzf Fawusk-alpha-0.18-linux-x64.tar.gz
-cd Fawusk-alpha-0.18-linux-x64
-./fawusk                     # starts the local interface and opens the browser
-./fawusk --no-browser        # print the URL only
+sha256sum -c SHA256SUMS.txt
+```
+
+## Портативный запуск
+
+```sh
+tar -xzf Fawusk-beta1-linux-x64.tar.gz
+cd Fawusk-beta1-linux-x64
+./fawusk --version            # Fawusk beta 1 (engine 2.0.0; linux/amd64)
+./fawusk                      # локальный веб-интерфейс, браузер откроется сам
+./fawusk --no-browser         # только напечатать URL с токеном
 ./fawusk --port 8765 ~/Downloads/archive.rar
 ./fawusk --help
 ```
 
-Command-line tools from the Windows build work unchanged:
+CLI из Windows-сборки работает на Linux без изменений (тот же бинарник):
 
 ```sh
+./fawusk pack --codec auto --recovery 3 --volume-mb 64 -o backup/docs.faw ~/docs
+./fawusk list backup/docs.faw
+./fawusk verify backup/docs.faw
+./fawusk unpack -d restored backup/docs.faw
 ./fawusk --scan-customav archive.faw --report report.json
 ./fawusk --scan-customav archive.faw --report report.fawsec --report-encrypted   # FAWUSK_REPORT_PASSWORD
 ./fawusk --decrypt-report report.fawsec --report plain.json
 ```
 
-## Installer
+Подробности по командам, кодам выхода и паролю — в `docs/CLI.md`.
+
+## Установщик
 
 ```sh
-chmod +x Fawusk-alpha-0.18-linux-x64-installer.run
-./Fawusk-alpha-0.18-linux-x64-installer.run                 # per-user install
-./Fawusk-alpha-0.18-linux-x64-installer.run --yes           # without questions
-sudo ./Fawusk-alpha-0.18-linux-x64-installer.run --system   # all users (/opt/fawusk)
-./Fawusk-alpha-0.18-linux-x64-installer.run --prefix ~/apps/fawusk
-./Fawusk-alpha-0.18-linux-x64-installer.run --uninstall
+chmod +x Fawusk-beta1-linux-x64-installer.run
+./Fawusk-beta1-linux-x64-installer.run                 # per-user установка
+./Fawusk-beta1-linux-x64-installer.run --yes           # без вопросов
+sudo ./Fawusk-beta1-linux-x64-installer.run --system   # для всех (/opt/fawusk)
+./Fawusk-beta1-linux-x64-installer.run --prefix ~/apps/fawusk
+./Fawusk-beta1-linux-x64-installer.run --uninstall
 ```
 
-Default per-user installation:
+Установка по умолчанию (per-user):
 
-- program: `~/.local/opt/fawusk/fawusk` (plus `README.txt`, `uninstall.sh`);
-- command: `~/.local/bin/fawusk` symlink (add `~/.local/bin` to `PATH` if your distribution does not);
-- menu entry: `~/.local/share/applications/fawusk.desktop`;
-- desktop shortcut: `~/Desktop/Fawusk.desktop` when a desktop folder exists (resolved via `xdg-user-dir DESKTOP`, falling back to `~/Desktop`);
-- icon: `~/.local/share/icons/hicolor/256x256/apps/fawusk.png`.
+- программа: `~/.local/opt/fawusk/fawusk` (плюс `README.txt`, `uninstall.sh`);
+- команда: симлинк `~/.local/bin/fawusk` (добавьте `~/.local/bin` в `PATH`, если его там нет);
+- пункт меню: `~/.local/share/applications/fawusk.desktop`;
+- ярлык на рабочем столе: `~/Desktop/Fawusk.desktop`, если каталог рабочего стола существует (`xdg-user-dir DESKTOP`, иначе `~/Desktop`);
+- значок: `~/.local/share/icons/hicolor/256x256/apps/fawusk.png`.
 
-`--system` installs to `/opt/fawusk`, `/usr/local/bin/fawusk`, `/usr/share/applications/fawusk.desktop` and `/usr/share/icons/hicolor/256x256/apps/fawusk.png`. Uninstall with `~/.local/opt/fawusk/uninstall.sh` (or `/opt/fawusk/uninstall.sh`), which removes the program, symlink, desktop entry, optional desktop shortcut and icon. User archives and settings (`~/.config/Fawusk/settings.json`) are never touched.
+`--system` ставит в `/opt/fawusk`, `/usr/local/bin/fawusk`, `/usr/share/applications/fawusk.desktop` и `/usr/share/icons/hicolor/256x256/apps/fawusk.png`. Удаление — `~/.local/opt/fawusk/uninstall.sh` (или `/opt/fawusk/uninstall.sh`): удаляются программа, симлинк, пункт меню, необязательный ярлык и значок. Пользовательские архивы и настройки (`~/.config/Fawusk/settings.json`, `update-state.json`) не трогаются.
 
-## Local web interface
+## Локальный веб-интерфейс
 
-- The server binds only to `127.0.0.1` on a random free port (override with `--port`).
-- Every API call requires a random per-launch token (`X-Fawusk-Token`), and the page URL carries it as `?t=…`. Other local users/websites cannot call the API without the token; the page is protected by a restrictive Content-Security-Policy.
-- The page is served from embedded assets; it has no CDN, fonts, analytics or network requests outside `127.0.0.1`.
-- What the interface can do: open a file, folder or archive via the built-in path/file browser; list folders and archive entries (sort, navigate nested archive folders); see the CustomAV verdict, coverage and full report (findings, per-file states, JSON download); pack the current folder/file or selected items into FAW 3/2/1 or ZIP with Fast/Good/Maximum compression and an explicit "Skip CustomAV scan when creating this archive" checkbox (unchecked by default, with a risk warning; opening and extraction later still scan); extract everything or only selected entries into a new folder; preview permitted media/text/PDF entries in the browser (extracted to a private temp dir, validated by the safe-preview policy, blocked types and executable signatures refused); switch RU/EN; edit CPU/memory budgets and language in Settings; stop the server with Quit.
+- Сервер слушает **только `127.0.0.1`** на случайном свободном порту (переопределяется `--port`).
+- Каждый вызов API требует случайный токен запуска (`X-Fawusk-Token`), который передаётся в URL как `?t=…`. Без токена — 403. Страница отдаётся с ограничивающим CSP; сторонних CDN, шрифтов и сетевых запросов вне `127.0.0.1` нет.
+- Что умеет Beta 1: открыть файл/папку/архив через встроенный обозреватель путей; список файлов и записей архива (сортировка, навигация по вложенным папкам); вердикт CustomAV, покрытие и полный отчёт (срабатывания, состояния файлов, скачивание JSON); упаковать текущую папку/файл или выбранное в **FAW 4** (кодек auto/zstd/lzma2, пароль, recovery 0–5 %, размер тома) либо в FAW 3/2/1 или ZIP с уровнями Fast/Good/Maximum; чекбокс «Skip CustomAV scan when creating this archive» снят по умолчанию и требует подтверждения риска; распаковать всё или только выбранные записи в новый каталог; предпросмотр разрешённых медиа/текста/PDF в браузере (во временном каталоге, после проверки безопасного предпросмотра; исполняемые типы и опасные сигнатуры отклоняются); переключение RU/EN; настройки CPU/памяти/языка; проверку обновлений; выход из приложения.
+- **Прогресс и отмена:** во время open/pack/unpack WEB UI опрашивает `GET /api/progress` (интерфейс — около 450 мс), показывает полосу прогресса, процент, фазу, скорость/ETA (если есть), поддерживает отмену операции (`AbortController`) и не даёт устаревшим ответам прогресса перезаписать новый запуск.
+- **Доступность и клавиатура:** ARIA-роли (включая `progressbar` у полосы занятости), подписи/aria-label, модальные окна с фокусом, видимый контраст, горячие клавиши (в подсказках: Ctrl+O — открыть, Ctrl+P — упаковать, F5 — обновить, Esc — закрыть модальное окно).
+- Баннер Beta 1 на странице — информационный (рассказывает, что вошло в Beta 1, и закрывается).
+- Правила безопасности зеркалят Windows: архив, результат CustomAV которого не разрешён (блок/тест/неполное сканирование), нельзя распаковать или показать без явного согласия; назначение — всегда новый каталог; файлы никогда не исполняются; байты предпросмотра отдаются браузеру только после проверки архива и записи.
 
-UI safety rules mirror the Windows build: an archive whose CustomAV result is not permitted (blocked/test, incomplete, review without confirmation) cannot be unpacked or previewed; destinations must be new folders; no file is ever executed on the machine; preview bytes are handed to the browser for inline viewing or download only after the archive passes CustomAV and the entry passes `validatePreview`.
+## Сборка
 
-## Building
-
-From the repository root (Windows or Linux, Go 1.25+):
+Из корня репозитория (Windows или Linux, Go 1.25+):
 
 ```sh
 GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o dist/fawusk .
-python3 installer/build_linux.py          # builds the Linux binary (if needed) + tar.gz + .run installer
+python3 installer/build_linux.py          # Linux-бинарник (если нужно) + tar.gz + .run установщик
 ```
 
-`installer/build_linux.py` can also pack an existing binary with `--binary PATH`. `build.sh` runs the Windows cross-build, the Linux artifacts and writes `SHA256SUMS.txt` (requires `python3`).
+`installer/build_linux.py` умеет упаковывать готовый бинарник (`--binary PATH`); `build.sh` делает Windows-кросс-сборку, Linux-артефакты и `SHA256SUMS.txt` (нужны Go и Python 3). Имена артефактов в Beta 1: `Fawusk-beta1.exe`, `Fawusk-beta1-setup.exe`, `Fawusk-beta1-linux-x64.tar.gz`, `Fawusk-beta1-linux-x64-installer.run`.
 
-The Linux installer is a POSIX `sh` script with a `tar.gz` payload appended after the `__FAWUSK_PAYLOAD_BELOW__` marker. Tests in `uisrv_test.go` run the HTTP handlers (authentication, listing, pack, unpack, selective unpack, preview, blocked EICAR archive, settings) on any platform.
+## Проверка на Linux
 
-## Verification status (alpha 0.17)
+### Автотесты и self-test
 
-- The Linux binary is cross-compiled on Windows with `GOOS=linux GOARCH=amd64 CGO_ENABLED=0` and the same `go test ./...` suite (including `uisrv_test.go`) passes on the Windows host. The embedded web interface was exercised in a real Chromium browser against the UI server in alpha 0.12 (folder view, pack with automatic listing refresh + output reset, open a ZIP with the CustomAV clear card, report modal, Escape closes it; saving inside the source folder rejected with the expected validation toast/HTTP 400 and no uncaught JS errors). In alpha 0.17 the web UI gained optional rendering of CustomAV v2 report/analysis/finding metadata while ignoring unknown fields and preserving v2 fields in downloaded JSON; this is covered by `v2_compat_test.go`, `node --check linuxui/app.js` and the existing handler tests (a full Chromium run was not repeated in 0.15).
-- The Linux installer payload/offset (`PAYLOAD_LINE=255`) and embedded ELF binary (10 109 088 bytes, mode 0755) are validated at build time; the generated desktop-shortcut block is present in the script, and `gtk-update-icon-cache` targets the actual installed icon directory (`ICON_DIR`) for both user and `--system`/custom-prefix installs. A manual run on a real Linux distribution (desktop menu integration, `xdg-user-dir`, `xdg-open`, path conventions) has **not** been performed in this alpha and should be checked on your distribution. Report issues and try the portable `tar.gz` if the installer misbehaves.
-- The Windows installer and uninstaller (alpha 0.17) were tested silently (`/S`): fresh install, second install as an upgrade, Start menu/desktop shortcuts, uninstall registry entry (DisplayName `Fawusk alpha 0.17`, DisplayVersion `0.15`, EstimatedSize `8659`), removal and cleanup all worked; the MIT license page and updated welcome text are part of the wizard, which was also checked visually. The running-app check now matches the stable window classes (`FawuskMainWindow`, `FawuskSettingsWindow`, `FawuskPackReviewWindow`, `FawuskReportPasswordWindow`) instead of the versioned title; a silent run with a running Fawusk window aborts without installing, and succeeds after the app is closed.
+```sh
+# из корня репозитория (Linux x64)
+cd engine && go vet ./... && go test -count=1 -timeout=300s ./... && cd ..
+go vet ./...
+go test -count=1 -timeout=300s ./...
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o fawusk .
+bash scripts/linux_selftest.sh ./fawusk
+```
+
+`scripts/linux_selftest.sh` — реальный CLI-прогон на Linux: `--version` и `--help`; упаковка `--level 1 --codec auto` с паролем (scrypt), recovery 2 %, томами по 1 MiB; `list` с верным паролем и отказ при неверном; `verify`; `unpack` с побайтовым сравнением файлов и проверкой сохранённой символической ссылки. Ожидаемый вывод: `PASS linux selftest: CLI roundtrip with password, recovery, volumes and symlink`.
+
+CI (`.github/workflows/build.yml`): джоба `core-tests` на `ubuntu-latest` и `windows-latest` выполняет `go vet`/`go test` для `engine` и корня, нативную сборку и `scripts/linux_selftest.sh` на Ubuntu; отдельная `race-advisory` (`continue-on-error: true`) гоняет `go test -race`; `release-artifacts` на Windows собирает Windows- и Linux-артефакты. (!) В текущем workflow имена артефактов/upload-artifact ещё содержат `alpha` — это несостыковка сборки, которую нужно поправить при выпуске Beta 1 (см. `docs/QA_CHECKLIST.md`, раздел 8).
+
+### Что проверено, а что нет (честно)
+
+- CI `core-tests` на реальном Ubuntu-раннере проходит `scripts/linux_selftest.sh` (CLI-раундтрип с паролем/scrypt, recovery, томами и symlink). Локально на Windows Linux-бинарник кросс-компилируется (`CGO_ENABLED=0`), а `go test ./...` (включая `uisrv_test.go` — HTTP-хендлеры, токен, pack/unpack, выборка, предпросмотр, блокировка EICAR, настройки) проходит на Windows-хосте.
+- Headless-прогоны веб-интерфейса в alpha 0.21–0.27 давали 126/126, 24/24, 17/17, 277 и 15/15 проверок (разные наборы), но их harness не входит в репозиторий; `node --check linuxui/app.js` и Go-тесты UI-сервера в репозитории есть.
+- **Ручной прогон на реальном дистрибутиве** (Firefox и Chromium, установщик без флагов, `--system`/`--uninstall`, разные локали/пути, `xdg-open`) в рамках документированных проверок **не завершён** и остаётся открытым пунктом `docs/QA_CHECKLIST.md`. Если установщик ведёт себя странно — используйте портативный `tar.gz` и сообщите о проблеме.
+- Бинарники и установщики **не подписаны**; SHA-256 защищает от случайного повреждения при скачивании с доверенного HTTPS-канала, но `SHA256SUMS.txt` не подписан.
+
+## См. также
+
+`docs/CLI.md`, `docs/USER_GUIDE.md`, `docs/ARCHIVE_FORMATS.md`, `docs/FAQ.md`, `docs/UPGRADING.md`, `docs/QA_CHECKLIST.md`.

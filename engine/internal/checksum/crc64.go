@@ -13,7 +13,7 @@ const crc64PolyECMA uint64 = 0xc96c5795d7870f42
 
 // crc64Tables holds slicing-by-8 lookup tables. t[0] applies one zero step;
 // t[k] = T^(k+1), so eight input bytes folded into a word need t[7] down to t[0].
-type crc64Tables [8][256]uint64
+type crc64Tables [16][256]uint64
 
 var crc64ECMATables = makeCRC64Tables(crc64PolyECMA)
 
@@ -30,7 +30,7 @@ func makeCRC64Tables(poly uint64) *crc64Tables {
 		}
 		t[0][i] = c
 	}
-	for k := 1; k < 8; k++ {
+	for k := 1; k < 16; k++ {
 		for i := 0; i < 256; i++ {
 			c := t[k-1][i]
 			t[k][i] = t[0][byte(c)] ^ (c >> 8)
@@ -40,6 +40,29 @@ func makeCRC64Tables(poly uint64) *crc64Tables {
 }
 
 func crc64Update(crc uint64, t *crc64Tables, p []byte) uint64 {
+	for len(p) >= 16 {
+		x0 := crc ^ (uint64(p[0]) | uint64(p[1])<<8 | uint64(p[2])<<16 | uint64(p[3])<<24 |
+			uint64(p[4])<<32 | uint64(p[5])<<40 | uint64(p[6])<<48 | uint64(p[7])<<56)
+		x1 := uint64(p[8]) | uint64(p[9])<<8 | uint64(p[10])<<16 | uint64(p[11])<<24 |
+			uint64(p[12])<<32 | uint64(p[13])<<40 | uint64(p[14])<<48 | uint64(p[15])<<56
+		crc = t[15][byte(x0)] ^
+			t[14][byte(x0>>8)] ^
+			t[13][byte(x0>>16)] ^
+			t[12][byte(x0>>24)] ^
+			t[11][byte(x0>>32)] ^
+			t[10][byte(x0>>40)] ^
+			t[9][byte(x0>>48)] ^
+			t[8][byte(x0>>56)] ^
+			t[7][byte(x1)] ^
+			t[6][byte(x1>>8)] ^
+			t[5][byte(x1>>16)] ^
+			t[4][byte(x1>>24)] ^
+			t[3][byte(x1>>32)] ^
+			t[2][byte(x1>>40)] ^
+			t[1][byte(x1>>48)] ^
+			t[0][byte(x1>>56)]
+		p = p[16:]
+	}
 	for len(p) >= 8 {
 		x := crc ^ (uint64(p[0]) | uint64(p[1])<<8 | uint64(p[2])<<16 | uint64(p[3])<<24 |
 			uint64(p[4])<<32 | uint64(p[5])<<40 | uint64(p[6])<<48 | uint64(p[7])<<56)

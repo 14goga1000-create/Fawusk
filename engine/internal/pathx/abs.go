@@ -1,6 +1,6 @@
 package pathx
 
-import "engine/internal/sys"
+import "engine/v2/internal/sys"
 
 // Abs returns an absolute representation of path.
 func Abs(path string) (string, error) {

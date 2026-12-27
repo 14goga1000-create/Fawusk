@@ -1,6 +1,6 @@
 package pefmt
 
-import "engine/internal/encode"
+import "engine/v2/internal/encode"
 
 type importDesc struct {
 	origThunk  uint32

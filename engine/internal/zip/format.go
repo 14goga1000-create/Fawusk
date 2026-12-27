@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"engine/internal/encode"
+	"engine/v2/internal/encode"
 )
 
 // On-disk format constants (PKWARE APPNOTE).

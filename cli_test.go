@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"engine"
+	"engine/v2"
 )
 
 func cliTestRun(args ...string) (int, string, string) {

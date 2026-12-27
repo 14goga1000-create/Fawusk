@@ -46,7 +46,7 @@ func TestFAW4SoakLargeStreaming(t *testing.T) {
 	if e := os.MkdirAll(src, 0700); e != nil {
 		t.Fatal(e)
 	}
-	const size = int64(128 << 20)
+	const size = int64(256 << 20)
 	f, e := os.Create(filepath.Join(src, "zeros.bin"))
 	if e != nil {
 		t.Fatal(e)
@@ -100,7 +100,7 @@ func TestFAW4SoakLargeStreaming(t *testing.T) {
 	if e != nil || st.Size() != size {
 		t.Fatalf("large unpack size: %v err=%v", st, e)
 	}
-	t.Logf("SOAK large 128MiB pack=%v unpack=%v archive=%d", packTime, unpackTime, fileSize(out))
+	t.Logf("SOAK large 256MiB pack=%v unpack=%v archive=%d", packTime, unpackTime, fileSize(out))
 }
 
 func fileSize(p string) int64 {
@@ -116,13 +116,13 @@ func TestFAW4SoakManyVolumes(t *testing.T) {
 	root := t.TempDir()
 	src, data := faw4SoakSource(t, root, 2<<20, 0x51a7)
 	out := filepath.Join(root, "many.faw")
-	ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd", VolumeSize: 32 << 10, NoSync: true})
+	ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd", VolumeSize: 16 << 10, NoSync: true})
 	if e := packFAW4(ctx, []string{src}, out, 1, nil); e != nil {
 		t.Fatal(e)
 	}
 	vols, _ := filepath.Glob(out + ".[0-9][0-9][0-9]")
-	if len(vols) < 50 {
-		t.Fatalf("expected many volumes, got %d", len(vols))
+	if len(vols) < 128 {
+		t.Fatalf("expected at least 128 volumes, got %d", len(vols))
 	}
 	list, e := scanArchive(ctx, out, nil)
 	if e != nil || len(list) != 3 {

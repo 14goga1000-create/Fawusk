@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"engine"
+	"engine/v2"
 )
 
 func extFixture(t *testing.T, dir, name, b64 string) string {

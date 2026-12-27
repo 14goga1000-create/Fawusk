@@ -47,12 +47,18 @@ func appendBase64Encode(dst, src []byte, alphabet string, padded bool) []byte {
 	out := dst[:len(dst)+outLen]
 	di := len(dst)
 	si := 0
+	table := &base64StdPair
+	if alphabet == base64AlphabetURL {
+		table = &base64URLPair
+	}
 	for si+3 <= n {
 		v := uint32(src[si])<<16 | uint32(src[si+1])<<8 | uint32(src[si+2])
-		out[di] = alphabet[v>>18&0x3f]
-		out[di+1] = alphabet[v>>12&0x3f]
-		out[di+2] = alphabet[v>>6&0x3f]
-		out[di+3] = alphabet[v&0x3f]
+		p := table[v>>12]
+		q := table[v&0xfff]
+		out[di] = byte(p >> 8)
+		out[di+1] = byte(p)
+		out[di+2] = byte(q >> 8)
+		out[di+3] = byte(q)
 		si += 3
 		di += 4
 	}

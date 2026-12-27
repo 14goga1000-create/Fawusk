@@ -1,6 +1,6 @@
 package pathx
 
-import "engine/internal/errcore"
+import "engine/v2/internal/errcore"
 
 func sameWord(a, b string) bool {
 	if len(a) != len(b) {

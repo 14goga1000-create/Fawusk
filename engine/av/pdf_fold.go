@@ -1,6 +1,6 @@
 package av
 
-import "engine/internal/bytex"
+import "engine/v2/internal/bytex"
 
 func avV2LocalLower(c byte) byte {
 	if c >= 'A' && c <= 'Z' {

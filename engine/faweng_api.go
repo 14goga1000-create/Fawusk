@@ -10,11 +10,11 @@ import (
 	"context"
 	"io"
 
-	"engine/internal/faweng"
+	"engine/v2/internal/faweng"
 )
 
 // Version is the shared Lawo library prototype version.
-const Version = "1.6.1"
+const Version = "2.0.0"
 
 // ErrCorrupt reports malformed, truncated or checksum-mismatched Lawo data.
 var ErrCorrupt = faweng.ErrCorrupt

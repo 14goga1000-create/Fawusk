@@ -1,6 +1,6 @@
 package facade
 
-import "engine/internal/errcore"
+import "engine/v2/internal/errcore"
 
 // ErrNotArchiveContainer is returned by Verify for files that are not a
 // FAWARC archive container.

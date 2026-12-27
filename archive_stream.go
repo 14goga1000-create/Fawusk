@@ -15,7 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"engine"
+	"engine/v2"
 )
 
 type closerList []io.Closer

@@ -1,8 +1,8 @@
 package archive
 
 import (
-	"engine/internal/pathx"
-	"engine/internal/strx"
+	"engine/v2/internal/pathx"
+	"engine/v2/internal/strx"
 )
 
 func trimSlash(p string) string {
