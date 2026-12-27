@@ -2,6 +2,6 @@ module fawusk
 
 go 1.25.0
 
-require engine v1.6.0
+require engine v1.6.1
 
 replace engine => ./engine

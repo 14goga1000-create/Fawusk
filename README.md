@@ -1,6 +1,6 @@
-# Fawusk — alpha 0.26 (Pre-Beta 2)
+# Fawusk — alpha 0.27 (Pre-Beta 3 — farewell alpha)
 
-> **Pre-Beta 2 / пред-бета 2:** alpha 0.26 finishes what was still missing for Beta 1 — faster scrypt and encrypted FAW 4, extended fuzz/soak QA, automated Windows GUI smoke, full user/CLI/security/QA/perf docs. Remaining before Beta 1: external crypto audit, signing/SmartScreen policy, real Linux/clean-VM checks. See [docs/BETA1.md](docs/BETA1.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+> **Pre-Beta 3 / прощальная альфа:** alpha 0.27 is the last alpha — bug fixes and interface fixes only, no new features. Next stop: **Beta 1**. Remaining before it: external crypto audit, signing/SmartScreen policy, real Linux/clean-VM checks, CI `-race`. See [docs/BETA1.md](docs/BETA1.md).
 
 **A minimal local Windows/Linux archiver being developed as a competitor to WinRAR and 7-Zip.** Early alpha; no demonstrated speed/compression/security superiority. Test on copies of important files.
 
@@ -9,7 +9,14 @@
 
 ## English
 
-### New in alpha 0.26 (main) - Pre-Beta 2: everything still missing for Beta 1 (Engine 1.6.0)
+### New in alpha 0.27 (main) - Pre-Beta 3 / farewell alpha: bugfixes and UI fixes only (Engine 1.6.1)
+- **Windows UI:** Esc/IDCANCEL now closes Settings, pack review, update prompt (Later) and FAW 4 options/password dialogs; only OK/Update/Save are default buttons (Enter confirms, Esc cancels); GUI smoke covers Settings open → Esc → reopen → WM_CLOSE → graceful exit.
+- **Web UI:** next archive name after successful pack (-2/-3), toast stack max 3, busy overlay ARIA roles (dialog + polite status, timer hidden from screen readers), improved muted contrast; farewell banner/modal "alpha 0.27 — pre-Beta 3" (6 done / 4 left, 15/15 headless checks).
+- **FAW 4:** 32-bit volume-count overflow fixed (int64 math, early error, test), Windows `LockFileEx` no longer reports non-busy errors as busy; audit found no other bugs.
+- **Engine 1.6.1:** short fuzz 10 s × 5 PASS, FP audit 450 clean → 0, EICAR 100; original v01 test fixtures restored/verified.
+- **Next stop: Beta 1** (external crypto audit, signing/SmartScreen, real Linux/clean VM checks, CI `-race`).
+
+### Retained from alpha 0.26 (main) - Pre-Beta 2: everything still missing for Beta 1 (Engine 1.6.0)
 - **FAW 4 speed (format v1 unchanged):** optimized own Salsa20/8 scrypt core — KDF ~57 ms (was ~70–90); encrypted pack 72–98 ms / **340–465 MB/s**, encrypted unpack 117–136 ms / **246–286 MB/s**; unencrypted pack ~861, cached unpack ~492, streaming ~459–490, large-file ~592 MB/s; default fsync kept.
 - **Fuzz/soak QA:** 6 native fuzz targets in `internal/faw4` (Catalogue 703k, Password 73k, ReadArchive 24k, RecoveryRecord 1.31M, NamesPaths 1.55M, KDFParams 252k execs — zero panics/OOM/hangs); engine fuzz 25 s × 5 parsers PASS; soak 128 MiB / 65 volumes / 5 encrypted+recovery+volume cycles PASS.
 - **QA automation:** `scripts/windows_gui_smoke.ps1` (window → settings → graceful close) PASS locally; `scripts/linux_selftest.sh` wired into Ubuntu CI; full `./...` tests both OS; race/GUI smoke advisory.
@@ -193,7 +200,14 @@ MIT source; [third-party licences](THIRD_PARTY_NOTICES.md). [Indexed FAW 3 speci
 
 **Fawusk — минималистичный архиватор для Windows и Linux, который мы развиваем как конкурента WinRAR и 7-Zip.** Пока это альфа; превосходство не заявляем.
 
-### Новое в alpha 0.26 (main) — пре-бета 2: всё, чего не хватало для Beta 1 (Engine 1.6.0)
+### Новое в alpha 0.27 (main) — пре-бета 3, прощальная альфа: только багфиксы и интерфейс (Engine 1.6.1)
+- **Windows UI:** Esc/IDCANCEL теперь закрывает настройки, подтверждение упаковки, промпт обновления («Позже») и диалоги параметров/пароля FAW 4; default-кнопки только OK/Обновить/Сохранить (Enter подтверждает, Esc отменяет); GUI smoke покрывает настройки → Esc → повторное открытие → WM_CLOSE → корректный выход.
+- **Web UI:** следующее имя архива после успешной упаковки (-2/-3), стек тостов ≤3, ARIA-роли оверлея занятости (dialog + polite status, таймер скрыт от скринридеров), контраст `--muted`; прощальный баннер/модалка «alpha 0.27 — пре-бета 3» (6 готово / 4 осталось, 15/15 headless).
+- **FAW 4:** исправлено 32-битное переполнение счётчика томов (int64, ранняя ошибка, тест) и Windows `LockFileEx` (не-busy ошибки больше не выдают за занятость); других багов аудит не нашёл.
+- **Engine 1.6.1:** короткий fuzz 10 с × 5 PASS, FP-аудит 450 чистых → 0, EICAR 100; оригинальные фикстуры v01 восстановлены/проверены.
+- **Следующий шаг — Beta 1** (внешний криптоаудит, подпись/SmartScreen, реальные Linux/чистая VM, CI `-race`).
+
+### Сохранено из alpha 0.26 (main) — пре-бета 2: всё, чего не хватало для Beta 1 (Engine 1.6.0)
 - **Скорость FAW 4 (формат v1 не менялся):** оптимизированный свой Salsa20/8 scrypt — KDF ~57 мс (было ~70–90); encrypted pack 72–98 мс / **340–465 МБ/с**, encrypted unpack 117–136 мс / **246–286 МБ/с**; unencrypted pack ~861, cached unpack ~492, streaming ~459–490, large-file ~592 МБ/с; fsync по умолчанию сохранён.
 - **Fuzz/soak QA:** 6 native fuzz-целей `internal/faw4` (Catalogue 703k, Password 73k, ReadArchive 24k, RecoveryRecord 1,31 млн, NamesPaths 1,55 млн, KDFParams 252k execs — без паник/OOM/hang); engine fuzz 25 с × 5 парсеров PASS; soak 128 МиБ / 65 томов / 5 циклов encrypted+recovery+volumes PASS.
 - **QA-автоматизация:** `scripts/windows_gui_smoke.ps1` (окно → настройки → корректное закрытие) PASS локально; `scripts/linux_selftest.sh` подключён в Ubuntu CI; полный `./...` тест на обеих ОС; race/GUI smoke — advisory.

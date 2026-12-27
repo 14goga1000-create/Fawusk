@@ -90,3 +90,8 @@
 - E2 cleanup: sys/sys.go no longer imports io/fs; aliases FileMode/FileInfo/DirEntry and ModePerm now come directly from os (ABI identical).
 - Deflate crc32Update continues via checksum.CRC32IEEEUpdate slicing-by-16.
 - FP audit baseline 450 clean files = 0 findings; EICAR 100; robustness mutation/fuzz tests remain green.
+
+## Alpha 0.27 / Engine 1.6.1 (Pre-Beta 3, bugfix-only working tree)
+- Corrupted/accidental testdata deletions restored via git checkout; no code feature changes.
+- Edge regression checks: faweng DecodeBlock canonical empty/nonempty validation, sys/pathx parity, CustomAV v6 FP audit 450 clean = 0 findings, EICAR 100.
+- Short fuzz GOMAXPROCS=4 -parallel=2 -fuzzminimizetime=1s (10s each): FuzzLZMA2 427,987; FuzzLZMA1 342,371; FuzzNewReader 152,516; FuzzDecodeBlock 340,303; FuzzScanAVInput 229,163 execs — all PASS.

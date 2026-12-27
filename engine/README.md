@@ -1,4 +1,4 @@
-# Engine 1.6.0 - own zero-dependency engine for Fawusk and CustomAV
+# Engine 1.6.1 - own zero-dependency engine for Fawusk and CustomAV
 
 This directory is the **engine/** module (`module engine`, Go 1.25 directive) used by Fawusk on the `main` branch. It is a single self-contained Go engine: **no external modules, no third-party libraries, no downloads**. The Go standard library is used only behind documented ABI boundary seams (`internal/iox`, `contextx`, `timex`, `sys`, `fmtx`) to keep `io`/`context`/`time`/`os` types in public Go signatures; production `av`, `archive`, `cmd/fawarc` and `facade` contain no direct stdlib imports and every codec/parser is implemented inside the module.
 
@@ -16,7 +16,7 @@ This directory is the **engine/** module (`module engine`, Go 1.25 directive) us
   - `NewXZReader`, `NewXZReaderOptions`, `NewXZWriter`;
   - `OpenRARReader`, `NewRARReader`, `RARFileHeader`, `RAROptions`, `RARLink*`, `ErrRAR*`;
   - `OpenSevenZip`, `NewSevenZipReader`, `SevenZipFile`, `SevenZipReader`, `SevenZipReadCloser`, `SevenZipReadError`, `ErrSevenZipUnsupported`;
-  - `Version = "1.6.0"`.
+  - `Version = "1.6.1"`.
 - **Subpackages of the same module:** `engine/archive` (FAWARC01 archive layer + context-aware APIs, `cmd/fawarc`), `engine/av` (library-free CustomAV v2 static antivirus engine: streaming `Scan`/`ScanReader`, `SignatureDB` v1/v2, report v2, PE/ELF/PDF/Office/CFB/MS-OVBA detectors, `ScanFAWARC`/`ScanFAWENG`), `engine/cmd/engine` CLI.
 
 ## Usage
@@ -24,7 +24,7 @@ This directory is the **engine/** module (`module engine`, Go 1.25 directive) us
 From the Fawusk repository root, `Fawusk/go.mod` contains only a local module reference — no external `require`, no `go.sum`:
 
 ```go
-require engine v1.6.0
+require engine v1.6.1
 replace engine => ./engine
 ```
 
@@ -122,3 +122,8 @@ See `ROADMAP.md`. Current milestone: **engine 1.5.0 / Fawusk Alpha 0.25 (pre-Bet
 - E2 cleanup: sys/sys.go no longer imports io/fs; aliases FileMode/FileInfo/DirEntry and ModePerm now come directly from os (ABI identical).
 - Deflate crc32Update continues via checksum.CRC32IEEEUpdate slicing-by-16.
 - FP audit baseline 450 clean files = 0 findings; EICAR 100; robustness mutation/fuzz tests remain green.
+
+## Alpha 0.27 / Engine 1.6.1 (Pre-Beta 3, bugfix-only working tree)
+- Corrupted/accidental testdata deletions restored via git checkout; no code feature changes.
+- Edge regression checks: faweng DecodeBlock canonical empty/nonempty validation, sys/pathx parity, CustomAV v6 FP audit 450 clean = 0 findings, EICAR 100.
+- Short fuzz GOMAXPROCS=4 -parallel=2 -fuzzminimizetime=1s (10s each): FuzzLZMA2 427,987; FuzzLZMA1 342,371; FuzzNewReader 152,516; FuzzDecodeBlock 340,303; FuzzScanAVInput 229,163 execs — all PASS.

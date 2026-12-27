@@ -39,7 +39,7 @@ func reviewProc(h uintptr, m uint32, w, l uintptr) uintptr {
 		return 0
 	case 0x111:
 		switch int(w & 0xffff) {
-		case packReviewCancel:
+		case packReviewCancel, 2:
 			proc(user, "DestroyWindow").Call(h)
 		case packReviewSave:
 			skip, _, _ := send.Call(packReviewControls[packReviewSkip], 0xf0, 0, 0)

@@ -56,13 +56,22 @@ try {
   $cfg = Wait-Window ([uint32]$p.Id) 'FawuskSettingsWindow' 6000
   if ($cfg -eq [IntPtr]::Zero) { throw 'settings window did not appear on WM_COMMAND 1014' }
   Start-Sleep -Milliseconds 400
+  # Esc / IDCANCEL path: IsDialogMessageW sends WM_COMMAND 2
+  [void][W]::PostMessage($cfg, 0x111, [IntPtr]2, [IntPtr]::Zero)
+  Start-Sleep -Milliseconds 500
+  if ([W]::IsWindow($cfg)) { throw 'settings window did not close on IDCANCEL (Esc)' }
+  # reopen and close via window X (WM_CLOSE)
+  [void][W]::PostMessage($main, 0x111, [IntPtr]1014, [IntPtr]::Zero)
+  $cfg = Wait-Window ([uint32]$p.Id) 'FawuskSettingsWindow' 6000
+  if ($cfg -eq [IntPtr]::Zero) { throw 'settings window did not reopen' }
+  Start-Sleep -Milliseconds 300
   [void][W]::PostMessage($cfg, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)  # WM_CLOSE
   Start-Sleep -Milliseconds 500
   if ([W]::IsWindow($cfg)) { throw 'settings window did not close on WM_CLOSE' }
   [void][W]::PostMessage($main, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)  # WM_CLOSE main
   if (-not $p.WaitForExit(6000)) { throw 'main process did not exit after WM_CLOSE' }
   if ($p.ExitCode -ne 0) { throw "unexpected exit code $($p.ExitCode)" }
-  Write-Host 'PASS windows GUI smoke: main window, settings dialog open/close, graceful exit'
+  Write-Host 'PASS windows GUI smoke: main window, settings open/Esc/WM_CLOSE, graceful exit'
 } finally {
   if (-not $p.HasExited) { try { $p.Kill() } catch {} }
   Remove-Item -Recurse -Force $tmpDir -ErrorAction SilentlyContinue

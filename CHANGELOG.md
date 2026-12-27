@@ -1,5 +1,15 @@
 # Changelog
 
+## Alpha 0.27 (main) - Pre-Beta 3: farewell alpha - bugfixes and UI fixes only (Engine 1.6.1)
+
+**Pre-Beta 3 — farewell alpha.** No new features: only bug fixes and interface fixes. Next step: Beta 1 (remaining: external crypto audit, signing/SmartScreen, real Linux/clean VM checks, CI -race).
+
+- **Windows UI fixes.** Esc/IDCANCEL now closes Settings, pack review, update prompt (Esc = Later) and FAW 4 options/password dialogs; Cancel/X no longer BS_DEFPUSHBUTTON (only OK/Update/Save are default: Enter confirms, Esc cancels); faw4 dialog handles IDCANCEL. GUI smoke extended: open Settings -> close via IDCANCEL -> reopen -> WM_CLOSE -> graceful exit (PASS on release exe).
+- **Web UI fixes.** Re-pack after success suggests next archive name (-2, -3); toast stack max 3; busy overlay a11y (dialog + polite status, timer aria-hidden); muted contrast improved; banner/modal "alpha 0.27 — pre-Beta 3, farewell alpha" (10 items: 6 done / 4 left; 283 RU/EN keys; 15/15 headless checks).
+- **FAW 4 fixes.** 32-bit volume-count overflow before limit check -> int64 `(total-1)/volumeSize+1` with early error and no files (`TestFAW4VolumeCountLimitNoIntOverflow`). Windows `LockFileEx`: only ERROR_LOCK_VIOLATION(33)/errno 0 treated as busy; other errors returned immediately. Audit of rollback/fsync/lock/KDF/catalogue found no other bugs.
+- **Engine 1.6.1.** Short fuzz 10 s x5 (LZMA2 427 987, LZMA1 342 371, xz 152 516, FuzzDecodeBlock 340 303, FuzzScanAVInput 229 163 execs) PASS; no new engine bugs; FP audit 450 clean files 0, EICAR 100; original test fixtures restored/verified (`engine/testdata/v01_*` 30 720 / 2 159 B, `TestV01GoldenCompatibility` PASS).
+- **Checks.** Engine vet 0 / tests PASS / Linux build OK; Fawusk vet 0 / tests PASS (`fawusk` 18.9 s, `internal/faw4` 11.2 s, `internal/l10n`, `security`; GOMAXPROCS=4, `-p 1`) / Linux build OK; fpCheck on release EXE: 737 files, raw 14 759 427 B, zip 8 393 691 B, 817/817 non-clean 0, score 0, EICAR 100; Windows GUI smoke PASS.
+
 ## Alpha 0.26 (main) - Pre-Beta 2: everything still missing for Beta 1 (Engine 1.6.0)
 
 **Pre-Beta 2.** Closes the remaining Beta 1 gaps: faster scrypt/encrypted FAW 4, extended fuzz/soak QA, automated Windows GUI smoke, Linux real-binary selftest (CI), full user/CLI/security/QA/perf docs.

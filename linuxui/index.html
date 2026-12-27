@@ -55,8 +55,8 @@
 </header>
 
 <main class="wrap">
-  <aside id="betaNotice" class="beta-notice hidden" role="note" aria-label="alpha 0.26">
-    <span class="beta-pill" aria-hidden="true">alpha 0.26</span>
+  <aside id="betaNotice" class="beta-notice hidden" role="note" aria-label="alpha 0.27">
+    <span class="beta-pill" aria-hidden="true">alpha 0.27</span>
     <p class="beta-copy" data-i18n="betaBannerText"></p>
     <div class="beta-actions">
       <button id="betaDetails" class="btn ghost" type="button" data-i18n="betaMore" aria-haspopup="dialog"></button>
@@ -245,13 +245,13 @@
   </div>
 </div>
 
-<div id="busy" class="busy hidden" role="status" aria-live="assertive" tabindex="-1">
+<div id="busy" class="busy hidden" role="dialog" aria-modal="true" aria-labelledby="busyText" tabindex="-1">
   <div class="busy-card">
     <div class="spinner" aria-hidden="true"></div>
-    <div id="busyText" class="busy-txt"></div>
+    <div id="busyText" class="busy-txt" role="status" aria-live="polite"></div>
     <div id="busyBar" class="busy-bar" role="progressbar" aria-labelledby="busyText" aria-valuemin="0" aria-valuemax="100"><div id="busyBarFill" class="busy-bar-fill"></div></div>
     <div id="busyDetail" class="busy-detail hidden"></div>
-    <div class="busy-meta"><span id="busyTime" class="busy-time">00:00</span><span id="busyNote" class="busy-note" data-i18n="elapsedOnly"></span></div>
+    <div class="busy-meta"><span id="busyTime" class="busy-time" aria-hidden="true">00:00</span><span id="busyNote" class="busy-note" data-i18n="elapsedOnly"></span></div>
     <button id="busyCancel" class="btn ghost hidden" type="button" data-i18n="cancelOp"></button>
   </div>
 </div>

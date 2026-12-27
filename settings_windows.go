@@ -149,7 +149,7 @@ func cfgProc(h uintptr, m uint32, w, l uintptr) uintptr {
 			}
 			proc(user, "DestroyWindow").Call(h)
 			status(resourceSummary())
-		case int(cfgCancel):
+		case int(cfgCancel), 2:
 			proc(user, "DestroyWindow").Call(h)
 		case int(cfgClose):
 			proc(user, "DestroyWindow").Call(h)

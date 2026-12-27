@@ -24,7 +24,7 @@ func faw4AcquireFileLock(path string, timeout time.Duration) (func(), error) {
 	ov := &syscall.Overlapped{}
 	deadline := time.Now().Add(timeout)
 	for {
-		r, _, _ := faw4ProcLockFileEx.Call(
+		r, _, callErr := faw4ProcLockFileEx.Call(
 			f.Fd(),
 			uintptr(0x1|0x2), // LOCKFILE_FAIL_IMMEDIATELY | LOCKFILE_EXCLUSIVE_LOCK
 			0, 1, 0,
@@ -40,6 +40,10 @@ func faw4AcquireFileLock(path string, timeout time.Duration) (func(), error) {
 				faw4ProcUnlockFile.Call(f.Fd(), 0, 1, 0, uintptr(unsafe.Pointer(ov)))
 				f.Close()
 			}, nil
+		}
+		if callErr != syscall.Errno(0) && callErr != syscall.Errno(33) { // 0 = success, 33 = ERROR_LOCK_VIOLATION
+			f.Close()
+			return nil, callErr
 		}
 		if time.Now().After(deadline) {
 			f.Close()

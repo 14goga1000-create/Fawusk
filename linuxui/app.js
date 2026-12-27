@@ -208,24 +208,25 @@
     brFilterPh: 'Фильтр по имени в папке…',
     brNoMatch: 'В этой папке нет совпадений',
     brFallback: 'Не удалось открыть папку ({e}). Открываю {path}.',
-    betaBannerText: 'alpha 0.26 — пре-бета 2: всё необходимое для Beta 1 готово, идёт финальная проверка и внешний аудит.',
+    betaBannerText: 'alpha 0.27 — пре-бета 3, прощальная альфа: только исправления багов и интерфейса; Beta 1 — следующий шаг.',
     betaMore: 'Подробнее',
-    betaDismissAria: 'Скрыть объявление об alpha 0.26',
-    betaModalTitle: 'alpha 0.26 — пре-бета 2',
-    betaLead: 'alpha 0.26 — пре-бета 2: всё необходимое для Beta 1 готово, идёт финальная проверка и внешний аудит. Вот что уже сделано и что осталось.',
+    betaDismissAria: 'Скрыть объявление об alpha 0.27',
+    betaModalTitle: 'alpha 0.27 — прощальная альфа',
+    betaLead: 'alpha 0.27 — пре-бета 3, прощальная альфа: только исправления багов и интерфейса, без новых функций. Вот что уже готово и что осталось до Beta 1.',
     betaTagDone: 'Готово',
     betaTagWip: 'В работе',
     betaTagTodo: 'Осталось',
-    betaItemFaw: 'FAW 4 v1 — формат заморожен: Zstd/LZMA2/auto, scrypt и PBKDF2-совместимость, AES-256-GCM, Reed–Solomon 1–5%, тома, fsync и блокировки; ускорение KDF-overlap.',
-    betaItemPerf: 'Скорость FAW 4 и движка — конвейерная упаковка и распаковка, кэш и streaming, движок 1.6.0 (zstd/xz/LZMA2, CRC32, hex).',
+    betaItemFaw: 'FAW 4 v1 — формат заморожен: Zstd/LZMA2/auto, scrypt и PBKDF2, AES-256-GCM, Reed–Solomon 1–5%, тома, fsync и блокировки.',
+    betaItemPerf: 'Скорость FAW 4 и движка — конвейерная упаковка и распаковка, кэш и streaming, ускоренный scrypt (KDF-overlap), движок 1.6.1.',
     betaItemAv: 'CustomAV v6 — 15 новых детекторов, FP-аудит на чистой коллекции, EICAR и длинные fuzz/soak-кампании без падений.',
     betaItemCli: 'CLI — pack, unpack, list, verify и repair с --help/--version работают на Linux и Windows.',
-    betaItemQa: 'Архитектура и CI — facade Inspect/Verify, рефакторинг internal/faw4 и internal/l10n, CI-матрица Windows/Linux.',
+    betaItemQa: 'Архитектура и QA — facade Inspect/Verify, рефакторинг internal/faw4 и internal/l10n, CI-матрица Windows/Linux, Windows GUI smoke.',
     betaItemDocs: 'Документация — руководство пользователя, security/threat model, CLI-справка, QA и производительность.',
     betaItemAudit: 'Внешний криптоаудит — независимая проверка FAW 4 v1, scrypt, recovery и AES-256-GCM.',
-    betaItemReal: 'Финальная проверка — реальные Linux-дистрибутивы, чистая Windows VM, Windows GUI smoke/чеклист и CI с -race.',
     betaItemSign: 'Подпись сборок — подписи релизов и политика SmartScreen.',
-    betaOutro: 'Beta 1 — следующий шаг: выйдет после финальной проверки и внешнего аудита.'
+    betaItemReal: 'Реальные проверки — запуск на Linux-дистрибутивах, чистая Windows VM и Windows GUI-чеклист.',
+    betaItemRace: 'CI с -race — проверка гонок и длительные стресс-прогоны в CI.',
+    betaOutro: 'Beta 1 — следующий шаг: выйдет после внешнего аудита, подписи и финальных проверок.'
   });
 
   Object.assign(I18N.en, {
@@ -312,30 +313,31 @@
     brFilterPh: 'Filter names in this folder…',
     brNoMatch: 'No matches in this folder',
     brFallback: 'Could not open the folder ({e}). Trying {path}.',
-    betaBannerText: 'alpha 0.26 is pre-beta 2: everything needed for Beta 1 is ready, final verification and external audit are in progress.',
+    betaBannerText: 'alpha 0.27 is pre-Beta 3, the farewell alpha: bugfixes and UI fixes only; Beta 1 is the next step.',
     betaMore: 'Details',
-    betaDismissAria: 'Dismiss the alpha 0.26 notice',
-    betaModalTitle: 'alpha 0.26 — pre-beta 2',
-    betaLead: 'alpha 0.26 is pre-beta 2: everything needed for Beta 1 is ready, final verification and external audit are in progress. Here is what is done and what remains.',
+    betaDismissAria: 'Dismiss the alpha 0.27 notice',
+    betaModalTitle: 'alpha 0.27 — the farewell alpha',
+    betaLead: 'alpha 0.27 is pre-Beta 3, the farewell alpha: bugfixes and UI fixes only, no new features. Here is what is done and what remains before Beta 1.',
     betaTagDone: 'Done',
     betaTagWip: 'In progress',
     betaTagTodo: 'Remaining',
-    betaItemFaw: 'FAW 4 v1 — format frozen: Zstd/LZMA2/auto, scrypt and PBKDF2 compatibility, AES-256-GCM, Reed–Solomon 1–5%, volumes, fsync and locks; KDF-overlap acceleration.',
-    betaItemPerf: 'FAW 4 and engine speed — pipelined packing and extraction, cache and streaming, Engine 1.6.0 (zstd/xz/LZMA2, CRC32, hex).',
+    betaItemFaw: 'FAW 4 v1 — format frozen: Zstd/LZMA2/auto, scrypt and PBKDF2, AES-256-GCM, Reed–Solomon 1–5%, volumes, fsync and locks.',
+    betaItemPerf: 'FAW 4 and engine speed — pipelined packing and extraction, cache and streaming, faster scrypt (KDF-overlap), Engine 1.6.1.',
     betaItemAv: 'CustomAV v6 — 15 new detectors, false-positive audit on a clean collection, EICAR and long fuzz/soak campaigns without crashes.',
     betaItemCli: 'CLI — pack, unpack, list, verify and repair with --help/--version work on Linux and Windows.',
-    betaItemQa: 'Architecture and CI — Inspect/Verify facade, internal/faw4 and internal/l10n refactor, Windows/Linux CI matrix.',
+    betaItemQa: 'Architecture and QA — Inspect/Verify facade, internal/faw4 and internal/l10n refactor, Windows/Linux CI matrix, Windows GUI smoke.',
     betaItemDocs: 'Documentation — user guide, security/threat model, CLI reference, QA and performance notes.',
     betaItemAudit: 'External crypto audit — independent review of FAW 4 v1, scrypt, recovery and AES-256-GCM.',
-    betaItemReal: 'Final verification — real Linux distributions, a clean Windows VM, Windows GUI smoke/checklist and CI with -race.',
     betaItemSign: 'Build signing — release signatures and SmartScreen policy.',
-    betaOutro: 'Beta 1 is the next step: it will follow final verification and the external audit.'
+    betaItemReal: 'Real-world checks — running on Linux distributions, a clean Windows VM and the Windows GUI checklist.',
+    betaItemRace: 'CI with -race — race detection and long stress runs in CI.',
+    betaOutro: 'Beta 1 is the next step: it will follow the external audit, signing and final checks.'
   });
 
   var FORMATS = ['faw4', 'faw4-zstd', 'faw4-lzma2', 'faw3', 'faw2', 'faw1', 'zip'];
   var PREFS_KEY = 'fawusk.ui.prefs.v1';
-  var BETA_NOTICE_KEY = 'alpha026NoticeDismissed';
-  var BETA_NOTICE_OLD_KEYS = ['beta1NoticeDismissed', 'beta1Rc1NoticeDismissed', 'alpha025NoticeDismissed'];
+  var BETA_NOTICE_KEY = 'alpha027NoticeDismissed';
+  var BETA_NOTICE_OLD_KEYS = ['beta1NoticeDismissed', 'beta1Rc1NoticeDismissed', 'alpha025NoticeDismissed', 'alpha026NoticeDismissed'];
   var ROW_STEP = 400;
 
   var S = {
@@ -343,7 +345,7 @@
     kind: '', path: '', listing: null, entries: [], prefix: '', av: null, entriesError: '',
     entriesCode: '', encrypted: false, archiveMeta: null, fileInfo: null,
     sel: new Set(), sort: { col: 'name', desc: false }, busy: false,
-    outTouched: false, unpackInit: false, filter: '', rowLimit: ROW_STEP, betaDismissed: false
+    outTouched: false, unpackInit: false, filter: '', rowLimit: ROW_STEP, betaDismissed: false, lastPackedOutput: ''
   };
 
   var currentRun = null, runSeq = 0;
@@ -506,7 +508,7 @@
     el.addEventListener('mouseenter', hold);
     el.addEventListener('mouseleave', arm);
     host.appendChild(el);
-    while (host.children.length > 5) host.removeChild(host.firstChild);
+    while (host.children.length > 3) host.removeChild(host.firstChild);
     arm();
   }
 
@@ -1044,7 +1046,18 @@
     if (S.kind === 'dir') base = basename(String(S.path || '').replace(/\/+$/, '')) || 'Fawusk-archive';
     else { base = basename(S.path); var e = extOf(base); if (e) base = base.slice(0, base.length - e.length); }
     var ext = $('format').value === 'zip' ? '.zip' : '.faw';
-    return joinPath(dirname(S.path || ''), base + ext);
+    var dir = dirname(S.path || '');
+    var cand = joinPath(dir, base + ext);
+    if (S.lastPackedOutput && dirname(S.lastPackedOutput) === dir && extOf(S.lastPackedOutput).toLowerCase() === ext) {
+      var lb = basename(S.lastPackedOutput), le = extOf(lb);
+      if (le) lb = lb.slice(0, lb.length - le.length);
+      if (lb === base) cand = joinPath(dir, base + '-2' + ext);
+      else {
+        var m = /^(.*)-(\d+)$/.exec(lb);
+        if (m && m[1] === base) cand = joinPath(dir, base + '-' + (parseInt(m[2], 10) + 1) + ext);
+      }
+    }
+    return cand;
   }
   function suggestUnpackName() {
     var b = basename(S.path); var e = extOf(b); if (e) b = b.slice(0, b.length - e.length);
@@ -1970,6 +1983,7 @@
       if (j.av) S.av = j.av;
       if (j.ok) {
         var out = j.output || output;
+        S.lastPackedOutput = out;
         toast(t('packedStats', { out: out, t: fmtDur(run.elapsedMs) }), 'ok');
         setPwValue('packPassword', '');
         if (S.kind === 'dir') { openDir(S.path); return; }
@@ -2335,9 +2349,10 @@
       ['betaTagDone', 'betaItemCli'],
       ['betaTagDone', 'betaItemQa'],
       ['betaTagDone', 'betaItemDocs'],
-      ['betaTagWip', 'betaItemReal'],
-      ['betaTagWip', 'betaItemAudit'],
-      ['betaTagTodo', 'betaItemSign']
+      ['betaTagTodo', 'betaItemAudit'],
+      ['betaTagTodo', 'betaItemSign'],
+      ['betaTagTodo', 'betaItemReal'],
+      ['betaTagTodo', 'betaItemRace']
     ];
     var html = '<div class="beta-modal"><p class="beta-lead">' + esc(t('betaLead')) + '</p><ul class="beta-list">';
     for (var i = 0; i < items.length; i++) {

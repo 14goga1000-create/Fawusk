@@ -68,12 +68,12 @@ func f4Proc(h uintptr, m uint32, w, l uintptr) uintptr {
 			f4CtrlVol = f4Control(f4IDVol, "EDIT", "", 0x80, 18, 154, 120, 24)
 			setText.Call(f4CtrlVol, ptr(u("0")))
 			f4Control(f4IDOK, "BUTTON", tr("ОК"), 0x1, 240, 200, 76, 28)
-			f4Control(f4IDX, "BUTTON", tr("Отмена"), 0x1, 322, 200, 76, 28)
+			f4Control(f4IDX, "BUTTON", tr("Отмена"), 0x0, 322, 200, 76, 28)
 		} else {
 			f4Control(0, "STATIC", tr("Введите пароль архива:"), 0, 18, 16, 330, 20)
 			f4CtrlPass = f4Control(f4IDPass, "EDIT", "", 0x80|0x20, 18, 40, 330, 24)
 			f4Control(f4IDOK, "BUTTON", tr("ОК"), 0x1, 190, 76, 76, 28)
-			f4Control(f4IDX, "BUTTON", tr("Отмена"), 0x1, 272, 76, 76, 28)
+			f4Control(f4IDX, "BUTTON", tr("Отмена"), 0x0, 272, 76, 76, 28)
 		}
 		proc(user, "SetFocus").Call(f4CtrlPass)
 		return 0
@@ -101,7 +101,7 @@ func f4Proc(h uintptr, m uint32, w, l uintptr) uintptr {
 			f4OK = true
 			proc(user, "DestroyWindow").Call(h)
 			return 0
-		case f4IDX:
+		case f4IDX, 2:
 			proc(user, "DestroyWindow").Call(h)
 			return 0
 		}

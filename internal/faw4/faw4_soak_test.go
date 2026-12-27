@@ -187,3 +187,21 @@ func TestFAW4SoakCyclesEncryptedRecoveryVolumes(t *testing.T) {
 		}
 	}
 }
+
+func TestFAW4VolumeCountLimitNoIntOverflow(t *testing.T) {
+	root := t.TempDir()
+	out := filepath.Join(root, "too-many.faw")
+	// > 4096 volumes is rejected before touching output or temp files; the
+	// computation uses int64 so it behaves the same on 32-bit platforms.
+	e := faw4PublishVolumes(context.Background(), filepath.Join(root, "missing.tmp"), out, 1, int64(faw4MaxVolumes)+1, nil, false)
+	if e == nil {
+		t.Fatal("expected too-many-volumes error")
+	}
+	if _, se := os.Stat(out); se == nil {
+		t.Fatal("output created for rejected volume count")
+	}
+	// Also far beyond int32 range.
+	if e := faw4PublishVolumes(context.Background(), filepath.Join(root, "missing.tmp"), out, 1, 1<<33, nil, false); e == nil {
+		t.Fatal("expected too-many-volumes error for huge total")
+	}
+}

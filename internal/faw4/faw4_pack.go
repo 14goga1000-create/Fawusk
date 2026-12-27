@@ -968,13 +968,16 @@ func faw4PublishVolumes(ctx context.Context, tempName, output string, volumeSize
 	}
 	nVol := 1
 	if total > volumeSize {
-		nVol = int((total + volumeSize - 1) / volumeSize)
+		// Compute the count in int64 before converting to int (avoids 32-bit
+		// overflow for total > 2 GiB with a tiny volume size).
+		nVol64 := (total-1)/volumeSize + 1
+		if nVol64 > int64(faw4MaxVolumes) {
+			return errors.New("Слишком много томов FAW 4")
+		}
+		nVol = int(nVol64)
 	}
 	if nVol < 1 {
 		nVol = 1
-	}
-	if nVol > faw4MaxVolumes {
-		return errors.New("Слишком много томов FAW 4")
 	}
 	if _, e := os.Lstat(output); e == nil {
 		return faw4TempExistingError()
