@@ -1,4 +1,4 @@
-package main
+package faw4
 
 import (
 	"context"

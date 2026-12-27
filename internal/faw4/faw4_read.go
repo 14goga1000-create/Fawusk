@@ -1,4 +1,4 @@
-package main
+package faw4
 
 import (
 	"bytes"
@@ -93,7 +93,7 @@ func readFAW4Parsed(ctx context.Context, src *faw4Source, password string) (*faw
 	var cipher *faw4Cipher
 	payload := catStored
 	if encrypted {
-		c, e := newFAW4Cipher(password, hdr.Salt[:], int(hdr.KDFIterations), hdr.BaseNonce)
+		c, e := newFAW4HeaderCipher(password, &hdr, hdr.BaseNonce)
 		if e != nil {
 			return nil, e
 		}
@@ -220,8 +220,8 @@ type faw4ModeApply struct {
 	dir  bool
 }
 
-func faw4ApplyModes(sink *extractionSink, modes []faw4ModeApply) {
-	if sink == nil || sink.stage == "" || len(modes) == 0 {
+func faw4ApplyModes(sink extractionSink, modes []faw4ModeApply) {
+	if sink == nil || sink.Stage() == "" || len(modes) == 0 {
 		return
 	}
 	var files, dirs []faw4ModeApply
@@ -253,28 +253,28 @@ func faw4ChmodPath(full string, mode os.FileMode) {
 	_ = os.Chmod(full, mode)
 }
 
-func faw4ChmodOne(sink *extractionSink, m faw4ModeApply) {
-	if sink.selected != "" && sink.selected != m.name {
+func faw4ChmodOne(sink extractionSink, m faw4ModeApply) {
+	if sink.Selected() != "" && sink.Selected() != m.name {
 		return
 	}
-	if !sink.filter.matches(m.name, false) {
+	if !sink.FilterMatches(m.name, false) {
 		return
 	}
-	full := filepath.Join(sink.stage, filepath.FromSlash(m.name))
+	full := filepath.Join(sink.Stage(), filepath.FromSlash(m.name))
 	faw4ChmodPath(full, m.mode)
 }
 
-func faw4ExtractSymlink(sink *extractionSink, name, target string) error {
-	if (sink.security != nil || entryFactory(sink.ctx) != nil) && fawsecurity.UnsafePath(name) {
+func faw4ExtractSymlink(sink extractionSink, name, target string) error {
+	if (sink.HasSecurity() || sink.EntryFactoryActive()) && fawsecurity.UnsafePath(name) {
 		return errors.New(faw4Tr("CustomAV Faw Edition: опасное имя файла"))
 	}
-	if sink.security != nil {
-		sink.security.nameSignals(name)
+	if sink.HasSecurity() {
+		sink.SecurityNameSignals(name)
 	}
-	if entryFactory(sink.ctx) != nil {
+	if sink.EntryFactoryActive() {
 		return nil
 	}
-	if sink.stage == "" || sink.selected != "" || !sink.filter.matches(name, true) {
+	if sink.Stage() == "" || sink.Selected() != "" || !sink.FilterMatches(name, true) {
 		return nil
 	}
 	if e := validateFAW4SymlinkTarget(name, target); e != nil {
@@ -284,7 +284,7 @@ func faw4ExtractSymlink(sink *extractionSink, name, target string) error {
 		// Creating symlinks on Windows needs privileges; skip safely.
 		return nil
 	}
-	full := filepath.Join(sink.stage, filepath.FromSlash(name))
+	full := filepath.Join(sink.Stage(), filepath.FromSlash(name))
 	if e := os.MkdirAll(filepath.Dir(full), 0700); e != nil {
 		return e
 	}
@@ -474,7 +474,7 @@ func faw4InterleaveExtractFiles(files []faw4Entry) []int {
 // parallel first, then regular files written in a deterministic interleaved
 // order. Interleaving tiny files between larger ones avoids bursts of
 // thousands of small file creations and keeps AV/filesystem latency smooth.
-func faw4WalkExtractCached(ctx context.Context, parsed *faw4Parsed, sink *extractionSink, progress report, loadBlock func(int) ([]byte, error)) error {
+func faw4WalkExtractCached(ctx context.Context, parsed *faw4Parsed, sink extractionSink, progress report, loadBlock func(int) ([]byte, error)) error {
 	total := parsed.cat.Total
 	bs := uint64(parsed.header.BlockSize)
 	nBlocks := len(parsed.cat.Blocks)
@@ -516,11 +516,11 @@ func faw4WalkExtractCached(ctx context.Context, parsed *faw4Parsed, sink *extrac
 		if !a.Directory {
 			continue
 		}
-		if e := sink.directory(a.Name); e != nil {
+		if e := sink.Directory(a.Name); e != nil {
 			return e
 		}
 		if a.DateKnown && faw4ValidStamp(a.Modified) {
-			sink.directoryTimestamp(a.Name, time.Unix(a.Modified, 0))
+			sink.DirectoryTimestamp(a.Name, time.Unix(a.Modified, 0))
 		}
 		if a.Mode != 0 {
 			modes = append(modes, faw4ModeApply{name: a.Name, mode: faw4FileMode(a.Mode), dir: true})
@@ -543,7 +543,7 @@ func faw4WalkExtractCached(ctx context.Context, parsed *faw4Parsed, sink *extrac
 		if a.Directory || a.Symlink {
 			continue
 		}
-		full := filepath.Join(sink.stage, filepath.FromSlash(a.Name))
+		full := filepath.Join(sink.Stage(), filepath.FromSlash(a.Name))
 		if e := faw4EnsureStageParent(dirsMade, full); e != nil {
 			return e
 		}
@@ -581,7 +581,7 @@ func faw4WalkExtractCached(ctx context.Context, parsed *faw4Parsed, sink *extrac
 			a := files[order[oi]]
 			ch := make(chan faw4OpenResult, 1)
 			openChs[oi] = ch
-			openJobs <- faw4PreOpenJob{full: filepath.Join(sink.stage, filepath.FromSlash(a.Name)), ch: ch}
+			openJobs <- faw4PreOpenJob{full: filepath.Join(sink.Stage(), filepath.FromSlash(a.Name)), ch: ch}
 			nextOpen++
 			openInFlight++
 		}
@@ -746,7 +746,7 @@ func faw4WalkExtractCached(ctx context.Context, parsed *faw4Parsed, sink *extrac
 		if hasTime {
 			modTime = time.Unix(a.Modified, 0)
 		}
-		full := filepath.Join(sink.stage, filepath.FromSlash(a.Name))
+		full := filepath.Join(sink.Stage(), filepath.FromSlash(a.Name))
 		ores := <-openChs[oi]
 		openChs[oi] = nil
 		openInFlight--
@@ -773,7 +773,7 @@ func faw4WalkExtractCached(ctx context.Context, parsed *faw4Parsed, sink *extrac
 		return firstErr
 	}
 	faw4ApplyModes(sink, modes)
-	return sink.publish(ctx)
+	return sink.Publish(ctx)
 }
 
 type faw4BlockValue struct {
@@ -1103,6 +1103,9 @@ func walkFAW4(ctx context.Context, p, dest string, progress report, visit entryV
 	if progress == nil {
 		progress = func(int, string) {}
 	}
+	if dest != "" {
+		faw4CleanupStaleTemp(filepath.Dir(filepath.Clean(dest)))
+	}
 	password := faw4OptionsFrom(ctx).Password
 	var repairTries int
 	var src *faw4Source
@@ -1187,7 +1190,7 @@ func walkFAW4(ctx context.Context, p, dest string, progress report, visit entryV
 		return true
 	}
 
-	if avFromContext(ctx) != nil || entryFactory(ctx) != nil {
+	if avContextActive(ctx) || entryFactoryActive(ctx) {
 		entries := make([]archiveEntry, 0, len(parsed.cat.Entries))
 		for _, a := range parsed.cat.Entries {
 			entries = append(entries, a.archiveEntry)
@@ -1201,19 +1204,19 @@ func walkFAW4(ctx context.Context, p, dest string, progress report, visit entryV
 			visit(a.archiveEntry)
 		}
 	}
-	if dest == "" && avFromContext(ctx) == nil && entryFactory(ctx) == nil {
+	if dest == "" && !avContextActive(ctx) && !entryFactoryActive(ctx) {
 		return nil
 	}
 	sink, e := newExtractionSink(ctx, dest)
 	if e != nil {
 		return e
 	}
-	defer sink.cleanup()
-	sink.selected = selectedName(ctx)
-	if sink.selected != "" {
+	defer sink.Cleanup()
+	sink.SetSelected(selectedName(ctx))
+	if sink.Selected() != "" {
 		ok := false
 		for _, a := range parsed.cat.Entries {
-			if a.Name == sink.selected {
+			if a.Name == sink.Selected() {
 				if !a.Directory && !a.Symlink {
 					if a.Size > previewLimit {
 						return errors.New(faw4Tr("Просмотр ограничен 1 ГиБ"))
@@ -1259,7 +1262,7 @@ func walkFAW4(ctx context.Context, p, dest string, progress report, visit entryV
 		return nil, errors.New("Повреждён блок FAW 4")
 	}
 
-	if sink.stage != "" && sink.selected == "" && sink.filter == nil && sink.security == nil && entryFactory(ctx) == nil {
+	if sink.Stage() != "" && sink.Selected() == "" && !sink.HasFilter() && !sink.HasSecurity() && !entryFactoryActive(ctx) {
 		if faw4CacheAllExtractEnabled(parsed) {
 			return faw4WalkExtractCached(ctx, parsed, sink, progress, loadBlock)
 		}
@@ -1268,22 +1271,22 @@ func walkFAW4(ctx context.Context, p, dest string, progress report, visit entryV
 	emitWorkProgress(ctx, "read", 0, int64(parsed.cat.Total))
 	var done uint64
 	var lastProgress time.Time
-	found := sink.selected == ""
+	found := sink.Selected() == ""
 	var modes []faw4ModeApply
 	for _, a := range parsed.cat.Entries {
 		if e := check(ctx); e != nil {
 			return e
 		}
-		if sink.selected != "" && a.Name != sink.selected {
+		if sink.Selected() != "" && a.Name != sink.Selected() {
 			continue
 		}
 		found = true
 		if a.Directory {
-			if e := sink.directory(a.Name); e != nil {
+			if e := sink.Directory(a.Name); e != nil {
 				return e
 			}
 			if a.DateKnown && faw4ValidStamp(a.Modified) {
-				sink.directoryTimestamp(a.Name, time.Unix(a.Modified, 0))
+				sink.DirectoryTimestamp(a.Name, time.Unix(a.Modified, 0))
 			}
 			if a.Mode != 0 {
 				modes = append(modes, faw4ModeApply{name: a.Name, mode: faw4FileMode(a.Mode), dir: true})
@@ -1296,7 +1299,7 @@ func walkFAW4(ctx context.Context, p, dest string, progress report, visit entryV
 			}
 			continue
 		}
-		w, e := sink.file(a.Name)
+		w, e := sink.File(a.Name)
 		if e != nil {
 			return e
 		}
@@ -1347,7 +1350,7 @@ func walkFAW4(ctx context.Context, p, dest string, progress report, visit entryV
 			return e
 		}
 		if a.DateKnown && faw4ValidStamp(a.Modified) {
-			sink.timestamp(a.Name, time.Unix(a.Modified, 0))
+			sink.Timestamp(a.Name, time.Unix(a.Modified, 0))
 		}
 		if a.Mode != 0 {
 			modes = append(modes, faw4ModeApply{name: a.Name, mode: faw4FileMode(a.Mode)})
@@ -1357,7 +1360,7 @@ func walkFAW4(ctx context.Context, p, dest string, progress report, visit entryV
 		return errors.New(faw4Tr("Файл отсутствует в архиве"))
 	}
 	faw4ApplyModes(sink, modes)
-	if e := sink.publish(ctx); e != nil {
+	if e := sink.Publish(ctx); e != nil {
 		return e
 	}
 	return nil

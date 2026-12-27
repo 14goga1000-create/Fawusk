@@ -1,14 +1,29 @@
-package main
+package l10n
 
 // Exact system-string translation. User names, paths and archive bytes are never translated.
-func tr(s string) string {
-	if currentSettings().Language == "EN" {
+var languageProvider = func() string { return "RU" }
+
+// SetLanguageProvider installs the current-language accessor (e.g. app settings).
+func SetLanguageProvider(fn func() string) {
+	if fn == nil {
+		languageProvider = func() string { return "RU" }
+		return
+	}
+	languageProvider = fn
+}
+
+// T translates a system string for the active language.
+func T(s string) string {
+	if languageProvider() == "EN" {
 		if v, ok := englishText[s]; ok {
 			return v
 		}
 	}
 	return s
 }
+
+// Table returns the translation table (read-only use).
+func Table() map[string]string { return englishText }
 
 var englishText = map[string]string{
 	"Обновление Fawusk":             "Fawusk update",
@@ -89,7 +104,7 @@ var englishText = map[string]string{
 	" · Двойной клик — открыть":                                                                      " · Double-click to open",
 	" · Двойной клик — просмотр":                                                                     " · Double-click to preview",
 	" не декодирован": " was not decoded",
-	"%s\n\nCustomAV Faw Edition · alpha 0.23\nSHA-256 архива: %s\nРазмер архива: %d байт\nПроверено записей файлов: %d\n\n": "%s\n\nCustomAV Faw Edition · alpha 0.23\nArchive SHA-256: %s\nArchive size: %d bytes\nFile entries checked: %d\n\n",
+	"%s\n\nCustomAV Faw Edition · alpha 0.24\nSHA-256 архива: %s\nРазмер архива: %d байт\nПроверено записей файлов: %d\n\n": "%s\n\nCustomAV Faw Edition · alpha 0.24\nArchive SHA-256: %s\nArchive size: %d bytes\nFile entries checked: %d\n\n",
 	", обнаружен формат ": ", detected format ",
 	". Продолжить?":       ". Continue?",
 	"0 КБ":                "0 KB",

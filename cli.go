@@ -1,0 +1,1023 @@
+package main
+
+// Command-line interface for Fawusk: pack, unpack, list, verify, repair.
+// Dispatched from main() before any GUI or local web server starts, so the
+// same binary works as a windowed app and as a CLI tool on Windows and Linux.
+//
+// Exit codes: 0 success, 1 operation error, 2 bad usage.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+
+	"engine"
+)
+
+const (
+	cliExitOK    = 0
+	cliExitError = 1
+	cliExitUsage = 2
+
+	cliPasswordEnv = "FAWUSK_PASSWORD"
+)
+
+// cliInvoked reports whether args start with a CLI command or built-in flag.
+// Everything else (no arguments, --no-browser, --port, --scan-customav,
+// --decrypt-report, a file path) keeps the normal GUI / web startup.
+func cliInvoked(args []string) bool {
+	if len(args) == 0 {
+		return false
+	}
+	switch args[0] {
+	case "pack", "unpack", "list", "verify", "repair", "help", "version", "--help", "-h", "--version":
+		return true
+	}
+	return false
+}
+
+// ---- argument parsing ----
+
+type cliFlag struct {
+	name     string
+	short    string
+	hasValue bool
+	repeat   bool
+}
+
+type cliParsed struct {
+	values map[string][]string
+	bools  map[string]bool
+	pos    []string
+}
+
+func (p *cliParsed) has(name string) bool {
+	if _, ok := p.values[name]; ok {
+		return true
+	}
+	return p.bools[name]
+}
+
+func (p *cliParsed) value(name string) string {
+	v := p.values[name]
+	if len(v) == 0 {
+		return ""
+	}
+	return v[len(v)-1]
+}
+
+// parseCLIFlags accepts "--flag value", "--flag=value", "-f value", "-f=value"
+// and "--" as the end-of-options marker. -h/--help is always recognized.
+func parseCLIFlags(args []string, specs []cliFlag) (*cliParsed, error) {
+	p := &cliParsed{values: map[string][]string{}, bools: map[string]bool{}}
+	long := map[string]cliFlag{}
+	short := map[string]cliFlag{}
+	for _, s := range specs {
+		long[s.name] = s
+		if s.short != "" {
+			short[s.short] = s
+		}
+	}
+	help := cliFlag{name: "help", short: "h"}
+	long["help"] = help
+	short["h"] = help
+
+	assign := func(f cliFlag, val string, hasVal bool) error {
+		if f.hasValue {
+			if !hasVal {
+				return fmt.Errorf("option --%s requires a value", f.name)
+			}
+			if !f.repeat && len(p.values[f.name]) > 0 {
+				return fmt.Errorf("option --%s given more than once", f.name)
+			}
+			p.values[f.name] = append(p.values[f.name], val)
+			return nil
+		}
+		if hasVal {
+			return fmt.Errorf("option --%s does not take a value", f.name)
+		}
+		p.bools[f.name] = true
+		return nil
+	}
+
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			p.pos = append(p.pos, args[i+1:]...)
+			break
+		}
+		if a == "-" || !strings.HasPrefix(a, "-") {
+			p.pos = append(p.pos, a)
+			continue
+		}
+		var f cliFlag
+		var ok bool
+		var val string
+		var hasVal bool
+		if strings.HasPrefix(a, "--") {
+			name := a[2:]
+			if eq := strings.IndexByte(name, '='); eq >= 0 {
+				val, hasVal = name[eq+1:], true
+				name = name[:eq]
+			}
+			f, ok = long[name]
+			if !ok {
+				return nil, fmt.Errorf("unknown option --%s", name)
+			}
+		} else {
+			name := strings.TrimPrefix(a, "-")
+			if eq := strings.IndexByte(name, '='); eq >= 0 {
+				val, hasVal = name[eq+1:], true
+				name = name[:eq]
+			}
+			f, ok = short[name]
+			if !ok {
+				return nil, fmt.Errorf("unknown option %s", a)
+			}
+		}
+		if f.hasValue && !hasVal {
+			if i+1 >= len(args) {
+				return nil, fmt.Errorf("option --%s requires a value", f.name)
+			}
+			i++
+			val = args[i]
+			hasVal = true
+		}
+		if err := assign(f, val, hasVal); err != nil {
+			return nil, err
+		}
+	}
+	return p, nil
+}
+
+// ---- shared helpers ----
+
+func cliUsageErrorf(stderr io.Writer, cmd, msg string) int {
+	fmt.Fprintf(stderr, "fawusk %s: %s\n", cmd, msg)
+	fmt.Fprintf(stderr, "Run 'fawusk %s --help' for usage.\n", cmd)
+	return cliExitUsage
+}
+
+func cliOpErrorf(stderr io.Writer, format string, args ...any) int {
+	fmt.Fprintf(stderr, "fawusk: "+format+"\n", args...)
+	return cliExitError
+}
+
+// cliResolvePassword returns --password when given, otherwise FAWUSK_PASSWORD.
+// The password itself is never printed or logged.
+func cliResolvePassword(p *cliParsed) (string, error) {
+	if p.has("password") {
+		pw := p.value("password")
+		if pw == "" {
+			return "", errors.New("--password requires a non-empty value")
+		}
+		return pw, nil
+	}
+	return os.Getenv(cliPasswordEnv), nil
+}
+
+// cliArchiveError turns FAW 4 password errors into clear CLI messages while
+// leaving all other errors untouched.
+func cliArchiveError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, errArchivePasswordRequired) {
+		return errors.New("archive is encrypted: pass --password or set FAWUSK_PASSWORD")
+	}
+	if errors.Is(err, errWrongArchivePassword) {
+		return errors.New("wrong archive password or damaged encrypted catalogue")
+	}
+	return err
+}
+
+// cliResolveArchivePath checks that the archive (or the first volume of a
+// FAW 4 volume set) is a regular file and returns its absolute logical path.
+func cliResolveArchivePath(arg string) (string, error) {
+	if strings.TrimSpace(arg) == "" {
+		return "", errors.New("empty archive path")
+	}
+	abs, err := filepath.Abs(arg)
+	if err != nil {
+		return "", err
+	}
+	first := faw4FirstInputFile(abs)
+	st, err := os.Lstat(first)
+	if err != nil {
+		return "", fmt.Errorf("archive %s: %w", arg, err)
+	}
+	if !st.Mode().IsRegular() || isLink(st) || platformUnsafe(first, st) {
+		return "", fmt.Errorf("archive %s is not a regular file", arg)
+	}
+	return abs, nil
+}
+
+func cliFormatLabel(version int, path string) string {
+	if version >= 1 && version <= 4 {
+		return fmt.Sprintf("FAW %d", version)
+	}
+	if version == 0 {
+		return "unknown"
+	}
+	name := archiveFormatName(path)
+	if name == "zip" {
+		return "ZIP"
+	}
+	return strings.ToUpper(name)
+}
+
+// cliDefaultUnpackName derives the destination folder name for an archive:
+// the archive base name without volume suffix (.001) and extension.
+func cliDefaultUnpackName(base string) string {
+	name := base
+	if b, idx, ok := faw4VolumeSuffix(name); ok && idx >= 1 {
+		name = b
+	}
+	if ext := filepath.Ext(name); ext != "" && ext != name {
+		name = strings.TrimSuffix(name, ext)
+	}
+	if name == "" || name == "." || name == string(filepath.Separator) {
+		return "unpacked"
+	}
+	return name
+}
+
+func cliCountDir(root string) (files int, bytes int64) {
+	_ = filepath.WalkDir(root, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			return nil
+		}
+		if info, e := d.Info(); e == nil {
+			files++
+			bytes += info.Size()
+		}
+		return nil
+	})
+	return files, bytes
+}
+
+func cliCountWriter(n *uint64) io.WriteCloser {
+	return &cliCounter{n: n}
+}
+
+type cliCounter struct{ n *uint64 }
+
+func (c *cliCounter) Write(b []byte) (int, error) {
+	*c.n += uint64(len(b))
+	return len(b), nil
+}
+func (c *cliCounter) Close() error { return nil }
+
+// ---- top-level dispatch ----
+
+func runCLI(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		printCLIUsage(stderr)
+		return cliExitUsage
+	}
+	cmd, rest := args[0], args[1:]
+	switch cmd {
+	case "help", "--help", "-h":
+		return runCLIHelp(rest, stdout, stderr)
+	case "version", "--version":
+		if len(rest) != 0 {
+			return cliUsageErrorf(stderr, "version", "version takes no arguments")
+		}
+		fmt.Fprintf(stdout, "Fawusk %s (engine %s; %s/%s)\n", appVersion, engine.Version, runtime.GOOS, runtime.GOARCH)
+		return cliExitOK
+	case "pack":
+		return runCLIPack(rest, stdout, stderr)
+	case "unpack":
+		return runCLIUnpack(rest, stdout, stderr)
+	case "list":
+		return runCLIList(rest, stdout, stderr)
+	case "verify":
+		return runCLIVerify(rest, stdout, stderr)
+	case "repair":
+		return runCLIRepair(rest, stdout, stderr)
+	default:
+		fmt.Fprintf(stderr, "fawusk: unknown command %q\n", cmd)
+		printCLIUsage(stderr)
+		return cliExitUsage
+	}
+}
+
+func runCLIHelp(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		printCLIUsage(stdout)
+		return cliExitOK
+	}
+	if len(args) > 1 {
+		return cliUsageErrorf(stderr, "help", "expected at most one command name")
+	}
+	switch args[0] {
+	case "pack":
+		printCLIPackHelp(stdout)
+	case "unpack":
+		printCLIUnpackHelp(stdout)
+	case "list":
+		printCLIListHelp(stdout)
+	case "verify":
+		printCLIVerifyHelp(stdout)
+	case "repair":
+		printCLIRepairHelp(stdout)
+	case "help", "version":
+		printCLIUsage(stdout)
+	default:
+		return cliUsageErrorf(stderr, "help", fmt.Sprintf("unknown command %q", args[0]))
+	}
+	return cliExitOK
+}
+
+// ---- pack ----
+
+func runCLIPack(args []string, stdout, stderr io.Writer) int {
+	specs := []cliFlag{
+		{name: "output", short: "o", hasValue: true},
+		{name: "format", hasValue: true},
+		{name: "level", hasValue: true},
+		{name: "codec", hasValue: true},
+		{name: "password", hasValue: true},
+		{name: "recovery", hasValue: true},
+		{name: "volume-mb", hasValue: true},
+		{name: "skip-scan"},
+		{name: "quiet", short: "q"},
+	}
+	p, err := parseCLIFlags(args, specs)
+	if err != nil {
+		return cliUsageErrorf(stderr, "pack", err.Error())
+	}
+	if p.bools["help"] {
+		printCLIPackHelp(stdout)
+		return cliExitOK
+	}
+	usage := func(msg string) int { return cliUsageErrorf(stderr, "pack", msg) }
+	if !p.has("output") {
+		return usage("missing required option -o/--output <archive.faw>")
+	}
+	out := p.value("output")
+	if out == "" || strings.HasSuffix(out, "/") || strings.HasSuffix(out, "\\") {
+		return usage("--output requires a file path")
+	}
+	if len(p.pos) == 0 {
+		return usage("no input files or folders given")
+	}
+
+	format := "faw4"
+	if p.has("format") {
+		switch strings.ToLower(strings.TrimSpace(p.value("format"))) {
+		case "faw4", "faw":
+			format = "faw4"
+		case "faw3":
+			format = "faw3"
+		case "faw2":
+			format = "faw2"
+		case "faw1":
+			format = "faw1"
+		case "zip":
+			format = "zip"
+		default:
+			return usage(fmt.Sprintf("unsupported --format %q (use faw4, faw3, faw2, faw1 or zip)", p.value("format")))
+		}
+	}
+
+	level := 6
+	if p.has("level") {
+		n, e := strconv.Atoi(strings.TrimSpace(p.value("level")))
+		if e != nil || (n != 1 && n != 6 && n != 9) {
+			return usage(fmt.Sprintf("invalid --level %q (use 1, 6 or 9)", p.value("level")))
+		}
+		level = n
+	}
+
+	codec := ""
+	if p.has("codec") {
+		switch strings.ToLower(strings.TrimSpace(p.value("codec"))) {
+		case "auto", "zstd", "lzma2":
+			codec = strings.ToLower(strings.TrimSpace(p.value("codec")))
+		default:
+			return usage(fmt.Sprintf("invalid --codec %q (use auto, zstd or lzma2)", p.value("codec")))
+		}
+	}
+
+	recovery := 0
+	if p.has("recovery") {
+		n, e := strconv.Atoi(strings.TrimSpace(p.value("recovery")))
+		if e != nil || n < 0 || n > 5 {
+			return usage(fmt.Sprintf("invalid --recovery %q (use 0..5)", p.value("recovery")))
+		}
+		recovery = n
+	}
+
+	volumeMB := 0
+	if p.has("volume-mb") {
+		n, e := strconv.Atoi(strings.TrimSpace(p.value("volume-mb")))
+		if e != nil || n < 0 || n > 1<<20 {
+			return usage(fmt.Sprintf("invalid --volume-mb %q (use 0..1048576)", p.value("volume-mb")))
+		}
+		volumeMB = n
+	}
+
+	if format != "faw4" {
+		if p.has("password") {
+			return usage("--password is supported only for FAW 4")
+		}
+		if p.has("codec") {
+			return usage("--codec is supported only for FAW 4")
+		}
+		if recovery > 0 {
+			return usage("--recovery is supported only for FAW 4")
+		}
+		if volumeMB > 0 {
+			return usage("--volume-mb is supported only for FAW 4")
+		}
+	}
+
+	password, err := cliResolvePassword(p)
+	if err != nil {
+		return usage(err.Error())
+	}
+	if len(password) > faw4MaxPasswordLen {
+		return usage("password is too long")
+	}
+	if format == "faw4" && codec == "" {
+		// Same default as the FAW 4 packer: fast zstd on levels 1-4,
+		// automatic zstd/lzma2 choice on levels 5-9.
+		if level <= 4 {
+			codec = "zstd"
+		} else {
+			codec = "auto"
+		}
+	}
+
+	ext := ".faw"
+	if format == "zip" {
+		ext = ".zip"
+	}
+	if filepath.Ext(out) == "" {
+		out += ext
+	}
+	if !strings.EqualFold(filepath.Ext(out), ext) {
+		return usage(fmt.Sprintf("output path must end with %s for format %s", ext, format))
+	}
+	outAbs, err := filepath.Abs(out)
+	if err != nil {
+		return cliOpErrorf(stderr, "%v", err)
+	}
+	inputs := make([]string, 0, len(p.pos))
+	for _, in := range p.pos {
+		abs, e := filepath.Abs(in)
+		if e != nil {
+			return cliOpErrorf(stderr, "%v", e)
+		}
+		if _, e = os.Lstat(abs); e != nil {
+			return cliOpErrorf(stderr, "input %s: %v", in, e)
+		}
+		inputs = append(inputs, abs)
+	}
+
+	ctx := context.Background()
+	baseFormat := format
+	if format == "faw4" {
+		token := "faw4"
+		switch codec {
+		case "zstd":
+			token = "faw4-zstd"
+		case "lzma2":
+			token = "faw4-lzma2"
+		}
+		ctx = withPackFormat(ctx, token, password, recovery, volumeMB)
+		baseFormat, _ = faw4FormatToken(token)
+	}
+
+	skipScan := p.bools["skip-scan"]
+	quiet := p.bools["quiet"]
+	av, err := packWithScanChoice(ctx, inputs, outAbs, baseFormat, level, !skipScan, nil)
+	if err != nil {
+		fmt.Fprintf(stderr, "fawusk: pack failed: %v\n", err)
+		if av != nil && av.Engine != "" && !av.permitted() {
+			fmt.Fprintf(stderr, "fawusk: CustomAV verdict: %s. Re-run with --skip-scan to pack without scanning at your own risk.\n", av.Verdict)
+		}
+		return cliExitError
+	}
+	if !quiet {
+		if volumeMB > 0 {
+			vols, _ := filepath.Glob(outAbs + ".[0-9][0-9][0-9]*")
+			if len(vols) == 1 {
+				fmt.Fprintf(stdout, "Created: %s (1 volume)\n", vols[0])
+			} else if len(vols) > 1 {
+				fmt.Fprintf(stdout, "Created: %s .. %s (%d volumes)\n", vols[0], vols[len(vols)-1], len(vols))
+			} else {
+				fmt.Fprintf(stdout, "Created volume set: %s.001\n", outAbs)
+			}
+		} else {
+			fmt.Fprintf(stdout, "Created: %s\n", outAbs)
+		}
+	}
+	return cliExitOK
+}
+
+// ---- unpack ----
+
+func runCLIUnpack(args []string, stdout, stderr io.Writer) int {
+	specs := []cliFlag{
+		{name: "dest", short: "d", hasValue: true},
+		{name: "password", hasValue: true},
+		{name: "selected", hasValue: true, repeat: true},
+		{name: "yes"},
+		{name: "quiet", short: "q"},
+	}
+	p, err := parseCLIFlags(args, specs)
+	if err != nil {
+		return cliUsageErrorf(stderr, "unpack", err.Error())
+	}
+	if p.bools["help"] {
+		printCLIUnpackHelp(stdout)
+		return cliExitOK
+	}
+	usage := func(msg string) int { return cliUsageErrorf(stderr, "unpack", msg) }
+	if p.has("dest") && p.value("dest") == "" {
+		return usage("--dest requires a non-empty directory path")
+	}
+	if len(p.pos) != 1 {
+		return usage("exactly one archive path is required")
+	}
+	password, err := cliResolvePassword(p)
+	if err != nil {
+		return usage(err.Error())
+	}
+	if len(password) > faw4MaxPasswordLen {
+		return usage("password is too long")
+	}
+
+	var selected []string
+	seenSel := map[string]bool{}
+	for _, raw := range p.values["selected"] {
+		for _, part := range strings.Split(raw, ",") {
+			name := strings.TrimSpace(part)
+			name = strings.TrimSuffix(name, "/")
+			if name == "" || seenSel[name] {
+				continue
+			}
+			seenSel[name] = true
+			selected = append(selected, name)
+		}
+	}
+	if p.has("selected") && len(selected) == 0 {
+		return usage("--selected requires at least one entry name")
+	}
+
+	abs, err := cliResolveArchivePath(p.pos[0])
+	if err != nil {
+		return cliOpErrorf(stderr, "%v", err)
+	}
+	version, err := archiveVersion(abs)
+	if err != nil {
+		return cliOpErrorf(stderr, "%v", cliArchiveError(err))
+	}
+	if version == 0 {
+		return cliOpErrorf(stderr, "not a supported archive: %s", p.pos[0])
+	}
+
+	var destAbs string
+	if p.has("dest") {
+		destAbs, err = filepath.Abs(p.value("dest"))
+		if err != nil {
+			return cliOpErrorf(stderr, "%v", err)
+		}
+	} else {
+		destAbs, err = filepath.Abs(cliDefaultUnpackName(filepath.Base(abs)))
+		if err != nil {
+			return cliOpErrorf(stderr, "%v", err)
+		}
+	}
+	if _, e := os.Lstat(destAbs); e == nil {
+		return cliOpErrorf(stderr, "destination already exists: %s", destAbs)
+	} else if !os.IsNotExist(e) {
+		return cliOpErrorf(stderr, "%v", e)
+	}
+	if st, e := os.Stat(filepath.Dir(destAbs)); e != nil || !st.IsDir() {
+		return cliOpErrorf(stderr, "destination parent directory is unavailable: %s", filepath.Dir(destAbs))
+	}
+
+	ctx := withFAW4Options(context.Background(), faw4Options{Password: password})
+	// Read the catalogue first: this validates the password and gives
+	// directory flags for --selected before any content is decoded.
+	entries, err := scanArchive(ctx, abs, nil)
+	if err != nil {
+		return cliOpErrorf(stderr, "%v", cliArchiveError(err))
+	}
+	var choices []extractionChoice
+	if len(selected) > 0 {
+		known := make(map[string]bool, len(entries))
+		for _, a := range entries {
+			known[a.Name] = a.Directory
+		}
+		for _, name := range selected {
+			dir, ok := known[name]
+			if !ok {
+				return cliOpErrorf(stderr, "entry not found in archive: %s", name)
+			}
+			choices = append(choices, extractionChoice{Name: name, Directory: dir})
+		}
+	}
+
+	unpackWith := func(consent *avConsent) (avResult, error) {
+		if len(choices) > 0 {
+			return secureUnpackSelected(ctx, abs, destAbs, choices, consent, nil)
+		}
+		if consent != nil {
+			return secureUnpackWithConsent(ctx, abs, destAbs, *consent, nil)
+		}
+		return secureUnpack(ctx, abs, destAbs, nil)
+	}
+
+	var res avResult
+	if p.bools["yes"] {
+		// --yes mirrors the GUI risk consent: only after a complete scan of
+		// an intact archive (all entries) may the user take the risk.
+		scan := scanSecurity(ctx, abs, nil)
+		if scan.permitted() {
+			res, err = unpackWith(nil)
+		} else if scan.overridePossible() && scan.ScanScope == "all_entries" {
+			c := riskConsent(scan)
+			if c.Authorized {
+				res, err = unpackWith(&c)
+			} else {
+				err = fmt.Errorf("CustomAV: %s", scan.label())
+			}
+		} else {
+			err = fmt.Errorf("CustomAV: %s", scan.label())
+		}
+	} else {
+		res, err = unpackWith(nil)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "fawusk: unpack failed: %v\n", cliArchiveError(err))
+		return cliExitError
+	}
+	_ = res
+	if !p.bools["quiet"] {
+		files, bytes := cliCountDir(destAbs)
+		fmt.Fprintf(stdout, "Extracted %d files (%d bytes) to %s\n", files, bytes, destAbs)
+	}
+	return cliExitOK
+}
+
+// ---- list ----
+
+func runCLIList(args []string, stdout, stderr io.Writer) int {
+	specs := []cliFlag{{name: "password", hasValue: true}}
+	p, err := parseCLIFlags(args, specs)
+	if err != nil {
+		return cliUsageErrorf(stderr, "list", err.Error())
+	}
+	if p.bools["help"] {
+		printCLIListHelp(stdout)
+		return cliExitOK
+	}
+	if len(p.pos) != 1 {
+		return cliUsageErrorf(stderr, "list", "exactly one archive path is required")
+	}
+	password, err := cliResolvePassword(p)
+	if err != nil {
+		return cliUsageErrorf(stderr, "list", err.Error())
+	}
+	if len(password) > faw4MaxPasswordLen {
+		return cliUsageErrorf(stderr, "list", "password is too long")
+	}
+	abs, err := cliResolveArchivePath(p.pos[0])
+	if err != nil {
+		return cliOpErrorf(stderr, "%v", err)
+	}
+	version, err := archiveVersion(abs)
+	if err != nil {
+		return cliOpErrorf(stderr, "%v", cliArchiveError(err))
+	}
+	if version == 0 {
+		return cliOpErrorf(stderr, "not a supported archive: %s", p.pos[0])
+	}
+	ctx := withFAW4Options(context.Background(), faw4Options{Password: password})
+	entries, err := scanArchive(ctx, abs, nil)
+	if err != nil {
+		return cliOpErrorf(stderr, "%v", cliArchiveError(err))
+	}
+	for _, a := range entries {
+		kind := "-"
+		if a.Directory {
+			kind = "d"
+		} else if a.Symlink {
+			kind = "l"
+		}
+		mode := "----"
+		if a.Mode != 0 {
+			mode = fmt.Sprintf("%04o", a.Mode&07777)
+		}
+		name := a.Name
+		if a.Directory {
+			name += "/"
+		}
+		if a.Symlink && a.Link != "" {
+			name += " -> " + a.Link
+		}
+		fmt.Fprintf(stdout, "%s %s %12d %s\n", kind, mode, a.Size, name)
+	}
+	return cliExitOK
+}
+
+// ---- verify ----
+
+type cliVerifyResult struct {
+	Format     string
+	Version    int
+	Entries    int
+	Files      int
+	TotalBytes uint64
+}
+
+// cliVerifyArchive decodes the whole archive through the existing checked
+// readers. For FAW 1-4 this validates headers, catalogue hashes/checksums,
+// block checksums and per-file SHA-256; for external formats it decodes every
+// entry and checks stream CRC/size where the format provides them.
+func cliVerifyArchive(ctx context.Context, abs string, progress report) (cliVerifyResult, error) {
+	var res cliVerifyResult
+	version, err := archiveVersion(abs)
+	if err != nil {
+		return res, err
+	}
+	res.Version = version
+	switch {
+	case version >= 1 && version <= 4:
+		res.Format = cliFormatLabel(version, abs)
+		entries, err := scanArchive(ctx, abs, nil)
+		if err != nil {
+			return res, err
+		}
+		res.Entries = len(entries)
+		before, beforeSize, err := hashArchive(ctx, abs)
+		if err != nil {
+			return res, err
+		}
+		reader, err := NewFawReader(abs)
+		if err != nil {
+			return res, err
+		}
+		err = reader.ReadAll(ctx, func(entry archiveEntry) (io.WriteCloser, error) {
+			if !entry.Directory {
+				res.Files++
+			}
+			return cliCountWriter(&res.TotalBytes), nil
+		}, progress)
+		if err != nil {
+			return res, err
+		}
+		after, afterSize, err := hashArchive(ctx, abs)
+		if err != nil {
+			return res, err
+		}
+		if before != after || beforeSize != afterSize {
+			if version == 4 {
+				return res, errors.New("FAW 4 archive was damaged: the recovery record repaired it during verification; run verify again or repair explicitly")
+			}
+			return res, errors.New("archive changed during verification")
+		}
+		return res, nil
+	case version == archiveZIP || supportedExternal(version):
+		res.Format = cliFormatLabel(version, abs)
+		entries, err := scanArchive(ctx, abs, nil)
+		if err != nil {
+			return res, err
+		}
+		res.Entries = len(entries)
+		vctx := context.WithValue(ctx, avContextKey{}, (*avRun)(nil))
+		vctx = context.WithValue(vctx, entryStreamFactoryKey{}, entryStreamFactory(func(name string) (io.WriteCloser, error) {
+			res.Files++
+			return cliCountWriter(&res.TotalBytes), nil
+		}))
+		if err := unpack(vctx, abs, "", progress); err != nil {
+			return res, err
+		}
+		return res, nil
+	default:
+		return res, errors.New("not a supported archive")
+	}
+}
+
+func runCLIVerify(args []string, stdout, stderr io.Writer) int {
+	specs := []cliFlag{{name: "password", hasValue: true}}
+	p, err := parseCLIFlags(args, specs)
+	if err != nil {
+		return cliUsageErrorf(stderr, "verify", err.Error())
+	}
+	if p.bools["help"] {
+		printCLIVerifyHelp(stdout)
+		return cliExitOK
+	}
+	if len(p.pos) != 1 {
+		return cliUsageErrorf(stderr, "verify", "exactly one archive path is required")
+	}
+	password, err := cliResolvePassword(p)
+	if err != nil {
+		return cliUsageErrorf(stderr, "verify", err.Error())
+	}
+	if len(password) > faw4MaxPasswordLen {
+		return cliUsageErrorf(stderr, "verify", "password is too long")
+	}
+	abs, err := cliResolveArchivePath(p.pos[0])
+	if err != nil {
+		return cliOpErrorf(stderr, "%v", err)
+	}
+	ctx := withFAW4Options(context.Background(), faw4Options{Password: password})
+	res, err := cliVerifyArchive(ctx, abs, nil)
+	if err != nil {
+		fmt.Fprintf(stderr, "fawusk: verify failed: %v\n", cliArchiveError(err))
+		return cliExitError
+	}
+	fmt.Fprintf(stdout, "OK: %s (%s, %d entries, %d files, %d bytes verified)\n", abs, res.Format, res.Entries, res.Files, res.TotalBytes)
+	return cliExitOK
+}
+
+// ---- repair ----
+
+func runCLIRepair(args []string, stdout, stderr io.Writer) int {
+	specs := []cliFlag{{name: "password", hasValue: true}}
+	p, err := parseCLIFlags(args, specs)
+	if err != nil {
+		return cliUsageErrorf(stderr, "repair", err.Error())
+	}
+	if p.bools["help"] {
+		printCLIRepairHelp(stdout)
+		return cliExitOK
+	}
+	if len(p.pos) != 1 {
+		return cliUsageErrorf(stderr, "repair", "exactly one archive path is required")
+	}
+	if _, err := cliResolvePassword(p); err != nil {
+		return cliUsageErrorf(stderr, "repair", err.Error())
+	}
+	abs, err := cliResolveArchivePath(p.pos[0])
+	if err != nil {
+		return cliOpErrorf(stderr, "%v", err)
+	}
+	version, err := archiveVersion(abs)
+	if err != nil {
+		return cliOpErrorf(stderr, "%v", err)
+	}
+	if version != 4 {
+		return cliOpErrorf(stderr, "repair is supported only for FAW 4 archives (detected: %s)", cliFormatLabel(version, abs))
+	}
+	written, err := faw4RepairArchive(context.Background(), abs)
+	if err != nil {
+		if errors.Is(err, errFAW4NoRecovery) {
+			return cliOpErrorf(stderr, "FAW 4 archive has no recovery record; cannot repair")
+		}
+		fmt.Fprintf(stderr, "fawusk: repair failed: %v\n", err)
+		return cliExitError
+	}
+	if written == 0 {
+		fmt.Fprintf(stdout, "Archive is intact; no repair needed: %s\n", abs)
+	} else {
+		fmt.Fprintf(stdout, "Repaired: %s (%d recovery slices restored)\n", abs, written)
+	}
+	return cliExitOK
+}
+
+// ---- help text ----
+
+func printCLIUsage(w io.Writer) {
+	fmt.Fprintf(w, `Fawusk %s - command-line interface
+
+Usage:
+  fawusk <command> [options] [arguments]
+
+Commands:
+  pack     Create an archive:    fawusk pack [options] <input...> -o <archive.faw>
+  unpack   Extract an archive:   fawusk unpack [options] <archive> [-d <dir>]
+  list     List entries:         fawusk list [options] <archive>
+  verify   Check integrity:      fawusk verify [options] <archive>
+  repair   Repair a FAW 4 file:  fawusk repair [options] <archive>
+  help     Show help:            fawusk help [command]
+
+Options:
+  -h, --help   Show this help or help for a command (fawusk pack --help)
+  --version    Print Fawusk and engine versions
+
+Passwords:
+  Use the FAWUSK_PASSWORD environment variable. --password <pw> is visible in
+  process listings and may be saved in shell history.
+
+Exit codes:
+  0  success
+  1  operation error
+  2  bad usage
+`, appVersion)
+}
+
+func printCLIPackHelp(w io.Writer) {
+	fmt.Fprint(w, `Usage: fawusk pack [options] <input...> -o <archive.faw>
+
+Creates an archive from files and/or folders. Each input keeps its own base
+name inside the archive (like the GUI).
+
+Options:
+  -o, --output <path>    Output archive path (required; ".faw" is appended
+                         when the path has no extension; format zip needs ".zip")
+      --format <fmt>     faw4 (default), faw3, faw2, faw1, zip
+      --level <1|6|9>    Compression level (default 6)
+      --codec <name>     FAW 4 codec: auto, zstd, lzma2 (default: zstd for
+                         levels 1-4, auto for levels 5-9)
+      --password <pw>    FAW 4 password (or env FAWUSK_PASSWORD; flag wins)
+      --recovery <0..5>  FAW 4 recovery record percent (default 0 = off)
+      --volume-mb <N>    FAW 4 volume size in MiB (default 0 = off; volumes are
+                         written as <archive>.001, <archive>.002, ...)
+      --skip-scan        Do not scan the created archive with CustomAV
+                         (at your own risk; by default a blocked archive is
+                         removed and packing fails)
+      --quiet, -q        Suppress normal output
+  -h, --help             Show this help
+
+Password safety: --password is visible to other processes and may stay in
+shell history; prefer FAWUSK_PASSWORD.
+`)
+}
+
+func printCLIUnpackHelp(w io.Writer) {
+	fmt.Fprint(w, `Usage: fawusk unpack [options] <archive> [-d <dest>]
+
+Extracts FAW 1-4, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ and ZST archives.
+The destination directory must not exist yet.
+
+Options:
+  -d, --dest <dir>       Destination directory (default: archive base name
+                         without extension in the current directory)
+      --selected <names> Extract only the listed entries; comma-separated,
+                         repeatable; a folder selects its whole subtree
+      --password <pw>    Password for FAW 4 archives (or env FAWUSK_PASSWORD)
+      --yes              After a full CustomAV scan, allow extraction of an
+                         archive with warnings or blocks at your own risk
+                         (never overrides a damaged or partially scanned one)
+      --quiet, -q        Suppress normal output
+  -h, --help             Show this help
+
+Every entry goes through the same CustomAV pipeline as the GUI and is only
+published when CustomAV permits it (or --yes grants risk consent).
+
+Password safety: --password is visible to other processes and may stay in
+shell history; prefer FAWUSK_PASSWORD.
+`)
+}
+
+func printCLIListHelp(w io.Writer) {
+	fmt.Fprint(w, `Usage: fawusk list [options] <archive>
+
+Prints archive entries without extracting them: type (d directory, - file,
+l symlink), mode, size and name ("name -> target" for FAW 4 symlinks).
+
+Options:
+      --password <pw>   Password for FAW 4 archives (or env FAWUSK_PASSWORD)
+  -h, --help            Show this help
+`)
+}
+
+func printCLIVerifyHelp(w io.Writer) {
+	fmt.Fprint(w, `Usage: fawusk verify [options] <archive>
+
+Checks the integrity of the whole archive: headers, catalogue, block checksums and
+per-file SHA-256/CRC where the format provides them. Exit code 0 means the
+archive is intact; 1 means corruption or an error.
+
+FAW 4 archives with a recovery record may be restored from that record by the
+reader if they are damaged. verify reports that as a failure (the archive was
+damaged); run verify again or use "fawusk repair" explicitly.
+
+Options:
+      --password <pw>   Password for encrypted FAW 4 archives (or env
+                        FAWUSK_PASSWORD)
+  -h, --help            Show this help
+`)
+}
+
+func printCLIRepairHelp(w io.Writer) {
+	fmt.Fprint(w, `Usage: fawusk repair [options] <archive>
+
+Repairs a FAW 4 archive (or volume set) in place using its recovery record.
+Only FAW 4 archives created with --recovery 1..5 can be repaired.
+Exit code 0: archive intact or repaired; 1: unsupported archive, no recovery
+record, or damage beyond redundancy.
+
+Options:
+      --password <pw>   Accepted for symmetry; repair works on raw blocks and
+                        does not need the archive password
+  -h, --help            Show this help
+`)
+}

@@ -78,3 +78,8 @@
 - Script detectors (av_v5_script.go/av_v5_script2.go): WSCRIPT_SHELL_EXEC (malware 50), CREDENTIAL_ACCESS_BROWSER (45), POWERSHELL_DOWNLOAD_CRADLE (55), SCRIPT_INJECTION_APIS (50); hook in customav_v2_analyze.go.
 - PDF_JS_OPENACTION (review 35) in customav_v2_pdf.go; OFFICE_MACRO_EXTERNAL_CHAIN (review 40) in customav_v2_office.go.
 - Tests: v5_script_test.go — synthetic positives + clean script FP score 0 PASS; EICAR 100 unchanged; full engine go vet/test/GOOS=linux build green.
+
+## Alpha 0.24 / Engine 1.4.0 (working tree)
+- CustomAV v6 script detectors in av_v6.go/av_v6b.go: POWERSHELL_ETW_BYPASS (50), SCRIPT_HTA_DOWNLOAD_EXEC (50), STEALER_WEBHOOK_EXFIL (50), SCRIPT_LOLBIN_CHAIN (45), SCRIPT_PERSISTENCE_CHAIN (45); hook in customav_v2_analyze.go; tests v6_script_test.go (positive + clean FP).
+- E2 scope: timex.Time = time.Time and sys aliases (*os.File/os.FileInfo/os.FileMode) are fixed public boundary ABI; full zero-stdlib for timex/sys requires ABI change, so they remain stdlib-backed documented seams; sys can later drop io/fs via os aliases. iox/contextx/fmtx remain documented ABI seams; pathx is pure zero-stdlib.
+- Full engine go vet/test/Linux build green.

@@ -17,15 +17,8 @@ import (
 	"unicode/utf8"
 )
 
-const appVersion = "alpha 0.23"
-const maxFiles = 100000
-const maxTotal = uint64(20) << 30
-const maxSingle = uint64(8) << 30
+const appVersion = "alpha 0.24"
 const maxDirectory = uint64(64) << 20
-
-var fawMagic = [8]byte{'F', 'A', 'W', 'U', 'S', 'K', '\r', '\n'}
-
-type report func(int, string)
 type item struct {
 	path, name string
 	info       os.FileInfo

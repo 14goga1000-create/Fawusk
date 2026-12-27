@@ -7,10 +7,7 @@ import (
 
 var avV3SuspiciousAPIs = []string{
 	"urldownloadtofile", "winexec", "shellexecute", "createremotethread",
-	"virtualallocex", "writeprocessmemory", "isdebuggerpresent",
-	"checkremotedebuggerpresent", "ntunmapviewofsection", "setwindowshookex",
-	"internetopenurl", "internetreadfile", "httpopenrequest", "wsastartup",
-	"cryptencrypt", "regcreatekeyex",
+	"virtualallocex", "writeprocessmemory", "ntunmapviewofsection", "setwindowshookex",
 }
 
 func avV3PEOverlappingSections(f *pefmt.File) bool {

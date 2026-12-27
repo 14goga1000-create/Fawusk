@@ -1,4 +1,4 @@
-package main
+package faw4
 
 // FAW 4: solid blocks with selectable codec (Zstandard / LZMA2-XZ / auto),
 // optional AES-256-GCM encryption of blocks and catalogue, optional
@@ -33,6 +33,26 @@ const (
 	faw4MaxKDFIters    = 5_000_000
 	faw4MaxPasswordLen = 1024
 	faw4MaxVolumes     = 4096
+	// KDF ids stored at header byte 48. Id 0 is the implicit legacy PBKDF2
+	// layout (all reserved bytes zero, alpha 0.20-0.23), id 1 explicit
+	// PBKDF2-HMAC-SHA256, id 2 scrypt (RFC 7914).
+	faw4KDFLegacy = 0
+	faw4KDFPBKDF2 = 1
+	faw4KDFScrypt = 2
+	// Default scrypt parameters for new encrypted archives: N=2^15, r=8, p=1
+	// (128*N*r = 32 MiB).
+	faw4ScryptLogN      = 15
+	faw4ScryptR         = 8
+	faw4ScryptP         = 1
+	faw4ScryptMinLogN   = 10
+	faw4ScryptMaxLogN   = 20
+	faw4ScryptMinR      = 1
+	faw4ScryptMaxR      = 32
+	faw4ScryptMinP      = 1
+	faw4ScryptMaxP      = 8
+	faw4ScryptMaxMem    = 128 << 20
+	faw4ScryptMaxWork   = 1 << 20
+	faw4HeaderKDFOffset = 48
 )
 
 const (
@@ -76,6 +96,8 @@ type faw4Options struct {
 	RecoveryPercent int    /* 0..5 */
 	VolumeSize      int64  /* bytes, 0 = off */
 	Password        string
+	KDF             string /* ""/"scrypt" (default) | "pbkdf2" | "legacy" (PBKDF2 id 0, tests/old compat) */
+	NoSync          bool   /* skip fsync of temp archive/volumes before publish (benchmarks/trade-off) */
 }
 
 type faw4OptionsKey struct{}
@@ -153,6 +175,10 @@ type faw4Header struct {
 	KDFIterations uint32
 	Salt          [16]byte
 	BaseNonce     [8]byte
+	KDF           byte
+	ScryptLogN    byte
+	ScryptR       byte
+	ScryptP       byte
 	raw           [faw4HeaderSize]byte
 }
 
@@ -171,6 +197,10 @@ func (h *faw4Header) build() []byte {
 	binary.LittleEndian.PutUint32(b[20:24], h.KDFIterations)
 	copy(b[24:40], h.Salt[:])
 	copy(b[40:48], h.BaseNonce[:])
+	b[48] = h.KDF
+	b[49] = h.ScryptLogN
+	b[50] = h.ScryptR
+	b[51] = h.ScryptP
 	binary.LittleEndian.PutUint32(b[124:128], crc32.ChecksumIEEE(b[:124]))
 	return b
 }
@@ -185,7 +215,7 @@ func (h *faw4Header) parse(raw []byte) error {
 		binary.LittleEndian.Uint32(raw[124:128]) != crc32.ChecksumIEEE(raw[:124]) {
 		return bad
 	}
-	for _, v := range raw[48:124] {
+	for _, v := range raw[52:124] {
 		if v != 0 {
 			return bad
 		}
@@ -205,11 +235,34 @@ func (h *faw4Header) parse(raw []byte) error {
 	h.KDFIterations = binary.LittleEndian.Uint32(raw[20:24])
 	copy(h.Salt[:], raw[24:40])
 	copy(h.BaseNonce[:], raw[40:48])
+	h.KDF = raw[48]
+	h.ScryptLogN = raw[49]
+	h.ScryptR = raw[50]
+	h.ScryptP = raw[51]
 	if h.Flags&faw4FlagEncrypted != 0 {
-		if h.KDFIterations < faw4MinKDFIters || h.KDFIterations > faw4MaxKDFIters || h.Salt == ([16]byte{}) {
+		if h.Salt == ([16]byte{}) {
 			return bad
 		}
-	} else if h.KDFIterations != 0 || h.Salt != ([16]byte{}) || h.BaseNonce != ([8]byte{}) {
+		switch h.KDF {
+		case faw4KDFLegacy, faw4KDFPBKDF2:
+			if h.ScryptLogN != 0 || h.ScryptR != 0 || h.ScryptP != 0 {
+				return bad
+			}
+			if h.KDFIterations < faw4MinKDFIters || h.KDFIterations > faw4MaxKDFIters {
+				return bad
+			}
+		case faw4KDFScrypt:
+			if h.KDFIterations != 0 {
+				return bad
+			}
+			if e := faw4ValidateScryptParams(h.ScryptLogN, h.ScryptR, h.ScryptP); e != nil {
+				return e
+			}
+		default:
+			return errors.New("Неподдерживаемый KDF FAW 4")
+		}
+	} else if h.KDFIterations != 0 || h.Salt != ([16]byte{}) || h.BaseNonce != ([8]byte{}) ||
+		h.KDF != 0 || h.ScryptLogN != 0 || h.ScryptR != 0 || h.ScryptP != 0 {
 		return bad
 	}
 	copy(h.raw[:], raw)

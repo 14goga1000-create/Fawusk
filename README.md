@@ -1,10 +1,23 @@
-# Fawusk — alpha 0.23
+# Fawusk — alpha 0.24
+
+> **Beta 1 is coming / Beta 1 уже близко:** alpha 0.24 closes the main Beta 1 blockers (FAW 4 v1 frozen, scrypt KDF, fsync/locks, CLI, CustomAV v6, folder cleanup, CI). We still need a bit more time for polish and final testing — see [docs/BETA1.md](docs/BETA1.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
 
 **A minimal local Windows/Linux archiver being developed as a competitor to WinRAR and 7-Zip.** Early alpha; no demonstrated speed/compression/security superiority. Test on copies of important files.
 
+## Структура репозитория / Repository layout
+Краткая карта каталогов и правила размещения нового кода: [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ## English
 
-### New in alpha 0.23 (main) - performance, engine gaps closed, improvements (Engine 1.3.0)
+### New in alpha 0.24 (main) - Beta 1 preparation: scrypt, durability, CLI, CustomAV v6, cleanup (Engine 1.4.0)
+- **FAW 4 v1 frozen:** memory-hard scrypt KDF default (own RFC 7914, N=32768/r=8/p=1, 32 MiB, ~70 ms; old PBKDF2 archives still readable, KDF id/params in header+AAD); fsync temp/volumes ON by default (`NoSync:true` opt-out); cross-process repair lock (`LockFileEx`/`flock`) + stale temp cleanup; spec/compatibility promise in `docs/FAW4.md`.
+- **CLI (Windows & Linux):** `fawusk pack|unpack|list|verify|repair`, `--help`, `--version` (codec/level/password/env/recovery/volume/selected/yes; exit codes 0/1/2).
+- **CustomAV v6:** +15 detectors (PE injection/anti-debug/wiper/stealer/.NET obfuscator/DLL sideload/persistence, ELF reverse-shell/download-exec, Office URL autoexec, PowerShell ETW bypass/HTA/stealer webhooks/LOLBin/persistence). FP audit 450 clean files: 314 findings → **0**.
+- **Engine 1.4.0:** facade `Inspect`/`Verify` API (format/size/entries/limits + integrity without extraction); HTML docs updated.
+- **Architecture:** FAW 4 moved to `internal/faw4`, localization to `internal/l10n`; covers in `docs/covers/`, drafts in `docs/releases/`, `ARCHITECTURE.md`; CI matrix engine+Fawusk + advisory race.
+- **Checks:** engine and Fawusk vet/tests/verify PASS; FP 804/804 clean, EICAR 100.
+
+### Retained from alpha 0.23 (main) - performance, engine gaps closed, improvements (Engine 1.3.0)
 - **FAW 4:** streaming extract **~311 → 438-508 MB/s (~1.6x)** via cached-style pipeline + ~16 MiB LRU + sequential prefetch; cached extract ~550 MB/s, pack ~950 MB/s; adaptive cache threshold; 4-block prefetch for encrypted/LZMA2; 8 recovery workers; new streaming/large-file/KDF benchmarks.
 - **Engine 1.3.0:** hex encode +48% (922 MB/s), hex decode ~7x (1090 MB/s), CRC32 slicing-by-16 +64% (2851 MB/s), CRC32C 2884 MB/s; `DecodeBlock(0,data)` edge closed (canonical empty ok, non-empty → ErrCorrupt).
 - **Web UI:** real progress — `/api/progress` + 450 ms polling drives busy overlay bar/percent and phase/speed/ETA text; silent fallback to timer; stops on end/cancel; 24/24 headless checks.
@@ -166,7 +179,15 @@ MIT source; [third-party licences](THIRD_PARTY_NOTICES.md). [Indexed FAW 3 speci
 
 **Fawusk — минималистичный архиватор для Windows и Linux, который мы развиваем как конкурента WinRAR и 7-Zip.** Пока это альфа; превосходство не заявляем.
 
-### Новое в alpha 0.23 (main) — производительность, закрытие дыр движка, усовершенствование (Engine 1.3.0)
+### Новое в alpha 0.24 (main) — подготовка Beta 1: scrypt, durability, CLI, CustomAV v6, чистка архитектуры (Engine 1.4.0)
+- **Beta 1 уже близко** — 0.24 закрывает основные блокеры, но нужно ещё немного времени на полировку/тесты (см. `docs/BETA1.md`, `ARCHITECTURE.md`).
+- **FAW 4 v1 заморожен:** memory-hard scrypt по умолчанию (свой RFC 7914, 32 МиБ, ~70 мс; старые PBKDF2-архивы читаются, KDF id/параметры в заголовке+AAD); fsync temp/томов по умолчанию (`NoSync:true` для бенчей); межпроцессный lock ремонта + очистка stale temp; спека и promise в `docs/FAW4.md`.
+- **CLI (Windows и Linux):** `pack|unpack|list|verify|repair`, `--help`, `--version` (кодек/уровень/пароль/env/recovery/тома/selected/yes).
+- **CustomAV v6:** +15 детекторов (PE injection/anti-debug/wiper/stealer/.NET/DLL sideload/persistence, ELF reverse-shell/download-exec, Office URL autoexec, PowerShell ETW bypass/HTA/webhook/LOLBin/persistence); FP-аудит 450 чистых файлов: 314 findings → **0**.
+- **Engine 1.4.0:** API `Inspect`/`Verify` у facade; **архитектура:** FAW 4 → `internal/faw4`, локализация → `internal/l10n`, обложки → `docs/covers/`, черновики → `docs/releases/`, `ARCHITECTURE.md`; CI-матрица engine+Fawusk + advisory race.
+- **Проверки:** vet/тесты/verify PASS; FP 804/804 чисто, EICAR 100.
+
+### Сохранено из alpha 0.23 (main) — производительность, закрытие дыр движка, усовершенствование (Engine 1.3.0)
 - **FAW 4:** streaming-extract **~311 → 438–508 МБ/с (~1,6×)** через пайплайн уровня cached + LRU ~16 МиБ + последовательный prefetch; cached unpack ~550 МБ/с, pack ~950 МБ/с; адаптивный порог кэша; prefetch 4 для encrypted/LZMA2; 8 воркеров recovery; новые бенчи streaming/large-file/KDF.
 - **Engine 1.3.0:** hex encode +48% (922 МБ/с), hex decode ~7× (1 090 МБ/с), CRC32 slicing-by-16 +64% (2 851 МБ/с), CRC32C 2 884 МБ/с; закрыт edge `DecodeBlock(0,data)` (канонический пустой ок, непустой → ErrCorrupt).
 - **Web UI:** реальный прогресс — `/api/progress` + опрос каждые 450 мс двигает полосу/процент и текст фазы/скорости/ETA; тихий откат на таймер; остановка при завершении/отмене; 24/24 headless-проверок.

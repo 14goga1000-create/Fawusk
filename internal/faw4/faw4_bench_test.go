@@ -1,4 +1,4 @@
-package main
+package faw4
 
 import (
 	"context"
@@ -64,7 +64,7 @@ func BenchmarkFAW4UnpackStreaming(b *testing.B) {
 	src := faw4PerfCorpus(b, 32<<20)
 	root := b.TempDir()
 	out := filepath.Join(root, "bench.faw")
-	ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd"})
+	ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd", NoSync: true})
 	if e := packFAW4(ctx, []string{src}, out, 1, nil); e != nil {
 		b.Fatal(e)
 	}
@@ -94,7 +94,7 @@ func BenchmarkFAW4PackLargeFile(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		out := filepath.Join(b.TempDir(), "bench.faw")
-		ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd"})
+		ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd", NoSync: true})
 		if e := packFAW4(ctx, []string{src}, out, 1, nil); e != nil {
 			b.Fatal(e)
 		}
@@ -110,7 +110,7 @@ func BenchmarkFAW4UnpackLargeFile(b *testing.B) {
 		b.Fatal(e)
 	}
 	out := filepath.Join(root, "bench.faw")
-	ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd"})
+	ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd", NoSync: true})
 	if e := packFAW4(ctx, []string{src}, out, 1, nil); e != nil {
 		b.Fatal(e)
 	}
@@ -137,13 +137,38 @@ func BenchmarkFAW4KDF(b *testing.B) {
 	}
 }
 
+func BenchmarkFAW4KDFScrypt(b *testing.B) {
+	salt := make([]byte, 16)
+	for i := range salt {
+		salt[i] = byte(i + 1)
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, e := faw4ScryptKey("benchmark-password", salt, faw4ScryptLogN, faw4ScryptR, faw4ScryptP, 32); e != nil {
+			b.Fatal(e)
+		}
+	}
+}
+
+func BenchmarkFAW4PackSync(b *testing.B) {
+	src := faw4PerfCorpus(b, 32<<20)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		out := filepath.Join(b.TempDir(), "sync.faw")
+		ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd"})
+		if e := packFAW4(ctx, []string{src}, out, 1, nil); e != nil {
+			b.Fatal(e)
+		}
+	}
+}
+
 func BenchmarkFAW4Pack(b *testing.B) {
 	src := faw4PerfCorpus(b, 32<<20)
 	b.SetBytes(32 << 20)
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		out := filepath.Join(b.TempDir(), "bench.faw")
-		ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd"})
+		ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd", NoSync: true})
 		if e := packFAW4(ctx, []string{src}, out, 1, nil); e != nil {
 			b.Fatal(e)
 		}
@@ -156,7 +181,7 @@ func BenchmarkFAW4PackRecovery(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		out := filepath.Join(b.TempDir(), "bench.faw")
-		ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd", RecoveryPercent: 5})
+		ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd", NoSync: true, RecoveryPercent: 5})
 		if e := packFAW4(ctx, []string{src}, out, 1, nil); e != nil {
 			b.Fatal(e)
 		}
@@ -167,7 +192,7 @@ func BenchmarkFAW4Unpack(b *testing.B) {
 	src := faw4PerfCorpus(b, 32<<20)
 	root := b.TempDir()
 	out := filepath.Join(root, "bench.faw")
-	ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd"})
+	ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd", NoSync: true})
 	if e := packFAW4(ctx, []string{src}, out, 1, nil); e != nil {
 		b.Fatal(e)
 	}
@@ -188,7 +213,7 @@ func BenchmarkFAW4UnpackRecovery(b *testing.B) {
 	src := faw4PerfCorpus(b, 32<<20)
 	root := b.TempDir()
 	out := filepath.Join(root, "bench.faw")
-	ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd", RecoveryPercent: 5})
+	ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd", NoSync: true, RecoveryPercent: 5})
 	if e := packFAW4(ctx, []string{src}, out, 1, nil); e != nil {
 		b.Fatal(e)
 	}
@@ -209,7 +234,7 @@ func BenchmarkFAW4UnpackCompare(b *testing.B) {
 	src := faw4PerfCorpus(b, 32<<20)
 	root := b.TempDir()
 	out := filepath.Join(root, "bench.faw")
-	ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd"})
+	ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd", NoSync: true})
 	if e := packFAW4(ctx, []string{src}, out, 1, nil); e != nil {
 		b.Fatal(e)
 	}
@@ -249,7 +274,7 @@ func BenchmarkFAW4PackEncrypted(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		out := filepath.Join(b.TempDir(), "bench.faw")
-		ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd", Password: "bench-pass"})
+		ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd", NoSync: true, Password: "bench-pass"})
 		if e := packFAW4(ctx, []string{src}, out, 1, nil); e != nil {
 			b.Fatal(e)
 		}
@@ -260,7 +285,7 @@ func BenchmarkFAW4UnpackEncrypted(b *testing.B) {
 	src := faw4PerfCorpus(b, 32<<20)
 	root := b.TempDir()
 	out := filepath.Join(root, "bench.faw")
-	ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd", Password: "bench-pass"})
+	ctx := withFAW4Options(context.Background(), faw4Options{Codec: "zstd", NoSync: true, Password: "bench-pass"})
 	if e := packFAW4(ctx, []string{src}, out, 1, nil); e != nil {
 		b.Fatal(e)
 	}

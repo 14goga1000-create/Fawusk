@@ -1,4 +1,4 @@
-package main
+package faw4
 
 import (
 	"bytes"
@@ -424,6 +424,7 @@ func packFAW4(ctx context.Context, inputs []string, output string, level int, pr
 	if e := ensureParents(filepath.Dir(output)); e != nil {
 		return e
 	}
+	faw4CleanupStaleTemp(filepath.Dir(output))
 	progress(0, faw4Tr("Проверка файлов…"))
 	items, total, e := planFAW4(ctx, inputs, output)
 	if e != nil {
@@ -436,7 +437,9 @@ func packFAW4(ctx context.Context, inputs []string, output string, level int, pr
 	hdr := faw4Header{CodecHint: faw4CodecHint(codec), BlockSize: uint32(blockSize)}
 	if opts.Password != "" {
 		hdr.Flags |= faw4FlagEncrypted
-		hdr.KDFIterations = faw4KDFIterations
+		if e := faw4ApplyPackKDF(opts.KDF, &hdr); e != nil {
+			return e
+		}
 		if e := faw4Random(hdr.Salt[:]); e != nil {
 			return e
 		}
@@ -450,7 +453,7 @@ func packFAW4(ctx context.Context, inputs []string, output string, level int, pr
 	headerBytes := hdr.build()
 	var aead *faw4Cipher
 	if opts.Password != "" {
-		aead, e = newFAW4Cipher(opts.Password, hdr.Salt[:], int(hdr.KDFIterations), hdr.BaseNonce)
+		aead, e = newFAW4HeaderCipher(opts.Password, &hdr, hdr.BaseNonce)
 		if e != nil {
 			return e
 		}
@@ -870,9 +873,16 @@ func packFAW4(ctx context.Context, inputs []string, output string, level int, pr
 	if e := check(ctx); e != nil {
 		return e
 	}
-	// The archive is closed before publishing; skip fsync so a pack does not
-	// wait for a synchronous disk flush. A crash cannot expose a partial
-	// output, though power loss shortly after packing may lose the new file.
+	// Durability: fsync the temporary archive before renaming/publishing it so
+	// a crash/power loss after a successful pack cannot leave a zero-length or
+	// partially written file under the final name. NoSync opts out (benchmarks
+	// / users who prefer speed and accept possible loss of the new archive on
+	// power loss; a crash still cannot expose a partial file).
+	if !opts.NoSync {
+		if e := faw4SyncTempFile(tmp, "archive", tmpName); e != nil {
+			return e
+		}
+	}
 	if e := tmp.Close(); e != nil {
 		closed = true
 		return e
@@ -885,10 +895,15 @@ func packFAW4(ctx context.Context, inputs []string, output string, level int, pr
 	}
 	emitWorkProgress(ctx, "save", 0, 0)
 	if opts.VolumeSize > 0 {
-		if e := faw4PublishVolumes(ctx, tmpName, output, opts.VolumeSize, offset, progress); e != nil {
+		if e := faw4PublishVolumes(ctx, tmpName, output, opts.VolumeSize, offset, progress, !opts.NoSync); e != nil {
 			return e
 		}
 	} else {
+		if faw4TestArchivePublishHook != nil {
+			if e := faw4TestArchivePublishHook(); e != nil {
+				return e
+			}
+		}
 		if e := publishFile(tmpName, output); e != nil {
 			return e
 		}
@@ -897,11 +912,25 @@ func packFAW4(ctx context.Context, inputs []string, output string, level int, pr
 	return nil
 }
 
+// Test hooks (nil in production): inject sync/rename failures to verify
+// cleanup and rollback paths.
+var faw4TestSyncHook func(kind, path string) error
+var faw4TestArchivePublishHook func() error
+
+func faw4SyncTempFile(f *os.File, kind, path string) error {
+	if faw4TestSyncHook != nil {
+		if e := faw4TestSyncHook(kind, path); e != nil {
+			return e
+		}
+	}
+	return f.Sync()
+}
+
 // faw4TestVolumePublishHook lets tests inject a failure while publishing a
 // volume set; nil outside tests.
 var faw4TestVolumePublishHook func(index int) error
 
-func faw4PublishVolumes(ctx context.Context, tempName, output string, volumeSize, total int64, progress report) error {
+func faw4PublishVolumes(ctx context.Context, tempName, output string, volumeSize, total int64, progress report, syncFiles bool) error {
 	if volumeSize <= 0 {
 		return errors.New("Недопустимый размер тома FAW 4")
 	}
@@ -965,6 +994,9 @@ func faw4PublishVolumes(ctx context.Context, tempName, output string, volumeSize
 		n, ce := io.CopyBuffer(vf, io.LimitReader(src, expected), buf)
 		if ce == nil && n != expected {
 			ce = io.ErrUnexpectedEOF
+		}
+		if ce == nil && syncFiles {
+			ce = faw4SyncTempFile(vf, "volume", vols[i].tmp)
 		}
 		if cl := vf.Close(); ce == nil {
 			ce = cl

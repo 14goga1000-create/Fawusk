@@ -207,7 +207,20 @@
     stopping: 'Остановка…',
     brFilterPh: 'Фильтр по имени в папке…',
     brNoMatch: 'В этой папке нет совпадений',
-    brFallback: 'Не удалось открыть папку ({e}). Открываю {path}.'
+    brFallback: 'Не удалось открыть папку ({e}). Открываю {path}.',
+    betaBannerText: 'Beta 1 уже близко — нам нужно ещё немного времени: идёт полировка, безопасность и тесты.',
+    betaMore: 'Подробнее',
+    betaDismissAria: 'Скрыть объявление о Beta 1',
+    betaModalTitle: 'Beta 1 уже близко',
+    betaLead: 'Мы хотим выпустить Beta 1 без спешки: вот что уже готово и над чем ещё идёт работа.',
+    betaTagDone: 'Готово',
+    betaTagWip: 'В работе',
+    betaItemFaw: 'FAW 4 — формат, шифрование, восстановление и тома уже в сборке; полируем скорость и надёжность.',
+    betaItemAv: 'CustomAV v6 — проверка архивов при открытии, создании и распаковке; донастраиваем правила и отчёты.',
+    betaItemKdf: 'KDF и стойкость — усиленный вывод ключей и проверки целостности; идут дополнительные тесты и аудит.',
+    betaItemCli: 'CLI — основные команды работают; доводим стабильность, коды возврата и совместимость.',
+    betaItemQa: 'CI/QA и документация — автотесты, регрессии и руководство; финальная вычитка и упаковка релиза.',
+    betaOutro: 'Спасибо за терпение — Beta 1 выйдет, когда всё это будет готово.'
   });
 
   Object.assign(I18N.en, {
@@ -293,11 +306,25 @@
     stopping: 'Stopping…',
     brFilterPh: 'Filter names in this folder…',
     brNoMatch: 'No matches in this folder',
-    brFallback: 'Could not open the folder ({e}). Trying {path}.'
+    brFallback: 'Could not open the folder ({e}). Trying {path}.',
+    betaBannerText: 'Beta 1 is coming soon — we still need a bit more time: polish, security and testing in progress.',
+    betaMore: 'Details',
+    betaDismissAria: 'Dismiss the Beta 1 notice',
+    betaModalTitle: 'Beta 1 is coming soon',
+    betaLead: 'We want to ship Beta 1 without rushing: here is what is already done and what is still being worked on.',
+    betaTagDone: 'Done',
+    betaTagWip: 'In progress',
+    betaItemFaw: 'FAW 4 — the format, encryption, recovery and volumes are already in the build; polishing speed and reliability.',
+    betaItemAv: 'CustomAV v6 — archive scanning on open, creation and extraction; refining rules and reports.',
+    betaItemKdf: 'KDF and durability — stronger key derivation and integrity checks; extra testing and review are underway.',
+    betaItemCli: 'CLI — the main commands work; tightening stability, exit codes and compatibility.',
+    betaItemQa: 'CI/QA and docs — automated tests, regressions and the user guide; final proofreading and release packaging.',
+    betaOutro: 'Thanks for your patience — Beta 1 will ship once all of this is ready.'
   });
 
   var FORMATS = ['faw4', 'faw4-zstd', 'faw4-lzma2', 'faw3', 'faw2', 'faw1', 'zip'];
   var PREFS_KEY = 'fawusk.ui.prefs.v1';
+  var BETA_NOTICE_KEY = 'beta1NoticeDismissed';
   var ROW_STEP = 400;
 
   var S = {
@@ -305,7 +332,7 @@
     kind: '', path: '', listing: null, entries: [], prefix: '', av: null, entriesError: '',
     entriesCode: '', encrypted: false, archiveMeta: null, fileInfo: null,
     sel: new Set(), sort: { col: 'name', desc: false }, busy: false,
-    outTouched: false, unpackInit: false, filter: '', rowLimit: ROW_STEP
+    outTouched: false, unpackInit: false, filter: '', rowLimit: ROW_STEP, betaDismissed: false
   };
 
   var currentRun = null, runSeq = 0;
@@ -750,6 +777,22 @@
     } catch (e) {}
   }
 
+  function loadBetaNoticeState() {
+    try { S.betaDismissed = localStorage.getItem(BETA_NOTICE_KEY) === '1'; } catch (e) { S.betaDismissed = false; }
+  }
+  function updateBetaNotice() {
+    var n = $('betaNotice');
+    if (n) n.classList.toggle('hidden', !!S.betaDismissed);
+  }
+  function dismissBetaNotice() {
+    if (S.busy || S.betaDismissed) return;
+    S.betaDismissed = true;
+    try { localStorage.setItem(BETA_NOTICE_KEY, '1'); } catch (e) {}
+    updateBetaNotice();
+    var b = $('btnOpen');
+    if (b) { try { b.focus({ preventScroll: true }); } catch (e) { try { b.focus(); } catch (e2) {} } }
+  }
+
   function applyI18n() {
     document.documentElement.lang = S.lang === 'RU' ? 'ru' : 'en';
     var nodes = document.querySelectorAll('[data-i18n]');
@@ -1117,6 +1160,7 @@
 
   function renderAll() {
     applyI18n();
+    updateBetaNotice();
     refreshPwUI();
     $('pathInput').value = S.path || '';
     var fi = $('filterInput');
@@ -2267,6 +2311,28 @@
     openModal(t('keysTitle'), html, [{ label: t('close'), cls: 'primary', act: closeModal }], 'narrow', { opener: opener || null });
   }
 
+  function showBetaModal(opener) {
+    var items = [
+      ['betaTagDone', 'betaItemFaw'],
+      ['betaTagWip', 'betaItemAv'],
+      ['betaTagWip', 'betaItemKdf'],
+      ['betaTagWip', 'betaItemCli'],
+      ['betaTagWip', 'betaItemQa']
+    ];
+    var html = '<div class="beta-modal"><p class="beta-lead">' + esc(t('betaLead')) + '</p><ul class="beta-list">';
+    for (var i = 0; i < items.length; i++) {
+      var done = items[i][0] === 'betaTagDone';
+      var text = t(items[i][1]);
+      var cut = text.indexOf(' — ');
+      var head = cut > 0 ? text.slice(0, cut) : '';
+      var body = cut > 0 ? text.slice(cut + 3) : text;
+      html += '<li class="beta-item"><span class="beta-tag ' + (done ? 'done' : 'wip') + '">' + esc(t(items[i][0])) + '</span>' +
+        '<div class="beta-item-txt">' + (head ? '<b>' + esc(head) + '</b> — ' : '') + esc(body) + '</div></li>';
+    }
+    html += '</ul><p class="beta-outro">' + esc(t('betaOutro')) + '</p></div>';
+    openModal(t('betaModalTitle'), html, [{ label: t('close'), cls: 'primary', act: closeModal }], 'narrow', { opener: opener || null });
+  }
+
   /* ---------------- Copy helpers ---------------- */
   function legacyCopy(text) {
     var ta = document.createElement('textarea');
@@ -2418,6 +2484,8 @@
   $('btnSettings').addEventListener('click', function () { if (!S.busy) showSettings(this); });
   $('btnQuit').addEventListener('click', function () { if (!S.busy) quitApp(this); });
   $('btnKeys').addEventListener('click', function () { if (!S.busy) showShortcutsModal(this); });
+  $('betaDetails').addEventListener('click', function () { if (!S.busy) showBetaModal(this); });
+  $('betaDismiss').addEventListener('click', dismissBetaNotice);
   $('busyCancel').addEventListener('click', cancelRun);
   $('busy').addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && currentRun && currentRun.ctrl && !currentRun.cancelled) { e.preventDefault(); e.stopPropagation(); cancelRun(); }
@@ -2614,6 +2682,7 @@
 
   /* ---------------- Init ---------------- */
   loadPrefs();
+  loadBetaNoticeState();
   syncFaw4Opts();
   setupPwField('packPassword', refreshPackUI);
   setupPwField('unpackPassword');

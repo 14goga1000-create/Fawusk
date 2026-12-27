@@ -1043,6 +1043,11 @@ func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 }
 
 func main() {
+	if len(os.Args) > 1 && cliInvoked(os.Args[1:]) {
+		cliPrepareConsole()
+		_ = startSettings()
+		os.Exit(runCLI(os.Args[1:], os.Stdout, os.Stderr))
+	}
 	settingsError := startSettings()
 	if len(os.Args) > 1 && os.Args[1] == "--scan-customav" {
 		os.Exit(runAVCLI(os.Args[1:]))

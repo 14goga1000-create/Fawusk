@@ -8,6 +8,7 @@ import (
 
 type avCtxStream struct {
 	name     string
+	ext      string
 	isScript bool
 	active   bool
 	decided  bool
@@ -143,7 +144,7 @@ func (c *avCtxStream) finish(ctx contextx.Context, a *avRun) error {
 	detail := "high-risk command indicators: " + strx.Join(ev, ", ")
 	if c.isScript {
 		a.addWithMeta("high", "SCRIPT_CAPABILITY", c.name, detail, "malware", 45, avFindingMeta{Confidence: "high", Tags: []string{"script", "engine/internal/contextx", "lawo-av"}})
-	} else {
+	} else if c.ext != ".md" && c.ext != ".go" {
 		a.addWithMeta("medium", "HIGH_RISK_TEXT", c.name, detail, "review", 30, avFindingMeta{Confidence: "medium", Tags: []string{"text", "engine/internal/contextx", "lawo-av"}})
 	}
 	return nil

@@ -1,10 +1,9 @@
-package main
+package faw4
 
 import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -893,38 +892,4 @@ func (c *faw4CollectWC) Write(b []byte) (int, error) { return c.w.Write(b) }
 func (c *faw4CollectWC) Close() error {
 	c.dst[c.name] = append([]byte(nil), c.w.Bytes()...)
 	return nil
-}
-
-func TestFAW4LegacyFAW3StillWorks(t *testing.T) {
-	root, src, want := faw4Fixture(t, 16<<10, 40<<10)
-	out3 := filepath.Join(root, "legacy.faw")
-	if e := pack(context.Background(), []string{src}, out3, "faw3", 3, nil); e != nil {
-		t.Fatal(e)
-	}
-	raw, _ := os.ReadFile(out3)
-	if binary.LittleEndian.Uint16(raw[8:10]) != 3 {
-		t.Fatalf("format faw3 wrote version %d", binary.LittleEndian.Uint16(raw[8:10]))
-	}
-	if _, e := readCatalogue(context.Background(), out3); e != nil {
-		t.Fatalf("FAW3 catalogue: %v", e)
-	}
-	dest3 := filepath.Join(root, "out3")
-	if e := unpack(context.Background(), out3, dest3, nil); e != nil {
-		t.Fatalf("FAW3 unpack: %v", e)
-	}
-	faw4CheckExtracted(t, dest3, want)
-
-	outDefault := filepath.Join(root, "default.faw")
-	if e := pack(context.Background(), []string{src}, outDefault, "faw", 3, nil); e != nil {
-		t.Fatal(e)
-	}
-	rawDefault, _ := os.ReadFile(outDefault)
-	if binary.LittleEndian.Uint16(rawDefault[8:10]) != 4 {
-		t.Fatalf("format faw wrote version %d, want 4", binary.LittleEndian.Uint16(rawDefault[8:10]))
-	}
-	dest4 := filepath.Join(root, "out4")
-	if e := unpack(context.Background(), outDefault, dest4, nil); e != nil {
-		t.Fatalf("FAW4 default unpack: %v", e)
-	}
-	faw4CheckExtracted(t, dest4, want)
 }

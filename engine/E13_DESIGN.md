@@ -208,3 +208,8 @@ tests mid-read cancellation through public `OpenIndexed` with an
 score 100, MaxBytes limit, ErrNotRegularFile). Full `go vet ./...` 0 and
 `go test -count=1 ./...` PASS in engine and Fawusk; Windows and Linux Fawusk
 builds OK. `internal/pathx` is now zero-stdlib (agent-1).
+
+## Alpha 0.24 / Engine 1.4.0 (working tree)
+- CustomAV v6 script detectors in av_v6.go/av_v6b.go: POWERSHELL_ETW_BYPASS (50), SCRIPT_HTA_DOWNLOAD_EXEC (50), STEALER_WEBHOOK_EXFIL (50), SCRIPT_LOLBIN_CHAIN (45), SCRIPT_PERSISTENCE_CHAIN (45); hook in customav_v2_analyze.go; tests v6_script_test.go (positive + clean FP).
+- E2 scope: timex.Time = time.Time and sys aliases (*os.File/os.FileInfo/os.FileMode) are fixed public boundary ABI; full zero-stdlib for timex/sys requires ABI change, so they remain stdlib-backed documented seams; sys can later drop io/fs via os aliases. iox/contextx/fmtx remain documented ABI seams; pathx is pure zero-stdlib.
+- Full engine go vet/test/Linux build green.

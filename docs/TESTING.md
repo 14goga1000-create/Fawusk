@@ -1,3 +1,11 @@
+# Alpha 0.24 delivery checks (Beta 1 preparation: scrypt, durability, CLI, CustomAV v6, refactor; Engine 1.4.0)
+- **FAW 4.** scrypt KDF default (RFC 7914 vectors + compat legacy PBKDF2 id0/id1; header id/params bounds; ~70.5 ms vs PBKDF2 ~75.5), fsync default (`NoSync` opt-out; pack 36.2 ms NoSync / 60.2 ms with fsync), cross-process repair lock (LockFileEx/flock, 2 s wait) + stale cleanup (>24 h, fresh untouched), FAW 4 v1 frozen in docs/FAW4.md. `go vet .` 0, `go test -count=1 -run 'FAW4|Faw4' .` PASS (~13.5 s), Linux build/vet OK.
+- **CLI.** `pack|unpack|list|verify|repair` on Windows/Linux, flags/help/version, env password, `--yes`, `--selected`, roundtrips/corrupt/repair/no-GUI tests PASS; Windows/Linux build+vet OK.
+- **CustomAV v6.** +15 detectors (5 script, 7 PE, 2 ELF, 1 Office); FP audit 450 clean files: 314 findings -> 0; tests v6 + regression PASS.
+- **Engine 1.4.0.** facade `Inspect`/`Verify` API + tests; engine `go vet ./...` 0, `go test -count=1 -timeout=300s ./...` PASS, `GOOS=linux go build ./...` OK.
+- **Refactor.** `internal/faw4`, `internal/l10n`, bridges; `go vet ./...` 0 (Windows+Linux), `go test -count=1 -timeout=300s ./...` PASS: fawusk 14.0 s, internal/faw4 8.7 s, internal/l10n 0.019 s, security 0.16 s; Windows/Linux builds OK. Covers -> docs/covers, drafts -> docs/releases; ARCHITECTURE.md; CI updated (matrix + advisory race).
+- **Release.** fpCheck on dist/Fawusk-alpha-0.24.exe: 724 files, raw 14 191 271 B, zip 7 970 114 B, 804/804 non-clean 0, score 0, EICAR 100 — PASS. Artifacts: exe 9 764 864, setup 3 330 458, tar.gz 4 147 532, installer.run 4 159 352, SHA256SUMS.txt 4 301.
+
 # Alpha 0.23 delivery checks (performance + engine fixes + real UI progress, Engine 1.3.0)
 - **FAW 4.** Streaming extract ~311→438-508 MB/s (~1.6x, median ~495); cached ~550, pack ~950 MB/s; adaptive cache 112 MiB; prefetch 4 encrypted/LZMA2; 8 recovery workers. Benchmarks added. `go vet .` 0, `go test -count=1 -run 'FAW4|Faw4' .` PASS (~12.5 s), full `go test .` PASS (~30.5 s), `GOOS=linux go build .` OK.
 - **Engine 1.3.0.** hex encode 922.5 MB/s (+48%), hex decode 1090.3 (~7x), CRC32 IEEE 2851.5 (+64%), CRC32C 2884.3; `DecodeBlock(0,data)` edge closed (`codec_zero_edge_test.go`, `codec_regression_test.go`). `go vet ./...` 0, tests PASS, Linux build OK.

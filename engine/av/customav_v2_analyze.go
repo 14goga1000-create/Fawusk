@@ -32,18 +32,26 @@ func (a *avRun) runV2Analyzers(name string, b []byte, full bool, ext, kind strin
 			avV41AnalyzeScript2(a, name, lang, b)
 			avV51AnalyzeScript(a, name, lang, b)
 			avV52AnalyzeScript(a, name, lang, b)
+			avV6AnalyzeScript(a, name, lang, b)
+			avV6AnalyzeScript2(a, name, lang, b)
 		}
 		if kind == "pe" {
 			avAnalyzePEv2(a, name, b, an)
+			if an.PE != nil && !an.PE.Signed {
+				avV6AnalyzePE(a, name, b)
+				avV6AnalyzePE2(a, name, b)
+			}
 		}
 		if kind == "elf" {
 			avAnalyzeELFv2(a, name, b, an)
+			avV6AnalyzeELF(a, name, b)
 		}
 		if kind == "pdf" {
 			avAnalyzePDFv2(a, name, b, an)
 		}
 		if avV2OfficeExt(ext) {
 			avAnalyzeOfficeV2(a, name, b, ext, an)
+			avV6AnalyzeOffice(a, name, b)
 		}
 		if v3 := avV3Ensure(an); v3 != nil {
 			v3.MaxWindowEntropy, v3.HighEntropyRatio = avV3EntropyWindows(b)

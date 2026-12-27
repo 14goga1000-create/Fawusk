@@ -14,18 +14,6 @@ import (
 	"time"
 )
 
-type archiveEntry struct {
-	Name      string
-	Size      uint64
-	Directory bool
-	SizeKnown bool
-	Modified  int64
-	DateKnown bool
-	Mode      uint32
-	Symlink   bool
-	Link      string
-}
-type entryVisitor func(archiveEntry)
 type discardCloser struct{ io.Writer }
 
 func (discardCloser) Close() error { return nil }

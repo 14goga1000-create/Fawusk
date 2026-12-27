@@ -1,4 +1,4 @@
-package main
+package faw4
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"os"
 	"sort"
 	"sync"
+	"time"
 )
 
 const (
@@ -849,7 +850,27 @@ func faw4RepairPass(ctx context.Context, p faw4Patcher, info *faw4RecoveryInfo, 
 // archives: repair mutates the archive in place, and concurrent auto-repairs
 // of one damaged archive must not read half-written slices. A second waiter
 // then sees an intact archive (fixed == 0) and the readers reopen it.
+// Serializes in-process repairs and cross-process repair via an advisory
+// lock on a sidecar lock file next to the archive/volume set. The lock is
+// released by the OS if the process dies (the sidecar file may remain and is
+// reused by the next repair). A busy lock times out with errFAW4RepairBusy.
 var faw4RepairMu sync.Mutex
+
+const faw4RepairLockTimeout = 2 * time.Second
+
+var errFAW4RepairBusy = errors.New("Архив уже восстанавливается другим процессом")
+
+func faw4RepairLockPath(path string) string {
+	paths := faw4InputFiles(path)
+	if len(paths) == 0 {
+		return path + ".fawusk-repair.lock"
+	}
+	first := paths[0]
+	if base, idx, ok := faw4VolumeSuffix(first); ok && idx == 1 {
+		return base + ".fawusk-repair.lock"
+	}
+	return first + ".fawusk-repair.lock"
+}
 
 func faw4RepairArchive(ctx context.Context, path string) (int, error) {
 	faw4RepairMu.Lock()
@@ -862,6 +883,11 @@ func faw4RepairArchive(ctx context.Context, path string) (int, error) {
 		return 0, e
 	}
 	defer p.Close()
+	unlock, e := faw4AcquireFileLock(faw4RepairLockPath(path), faw4RepairLockTimeout)
+	if e != nil {
+		return 0, e
+	}
+	defer unlock()
 	size := p.Size()
 	if size < faw4HeaderSize+faw4TrailerSize {
 		return 0, errors.New("Повреждён архив FAW 4")

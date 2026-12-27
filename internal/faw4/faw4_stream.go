@@ -1,4 +1,4 @@
-package main
+package faw4
 
 import (
 	"context"
@@ -15,7 +15,7 @@ import (
 // is too low) for the all-blocks cache. It keeps the bounded block prefetcher
 // but otherwise uses the same native stage handles, pre-open pool, write
 // workers, finish workers and hash worker as the cached path.
-func faw4WalkExtractStream(ctx context.Context, parsed *faw4Parsed, sink *extractionSink, progress report, loadBlock func(int) ([]byte, error)) error {
+func faw4WalkExtractStream(ctx context.Context, parsed *faw4Parsed, sink extractionSink, progress report, loadBlock func(int) ([]byte, error)) error {
 	total := parsed.cat.Total
 	emitWorkProgress(ctx, "read", 0, int64(total))
 	var files []faw4Entry
@@ -26,11 +26,11 @@ func faw4WalkExtractStream(ctx context.Context, parsed *faw4Parsed, sink *extrac
 			return e
 		}
 		if a.Directory {
-			if e := sink.directory(a.Name); e != nil {
+			if e := sink.Directory(a.Name); e != nil {
 				return e
 			}
 			if a.DateKnown && faw4ValidStamp(a.Modified) {
-				sink.directoryTimestamp(a.Name, time.Unix(a.Modified, 0))
+				sink.DirectoryTimestamp(a.Name, time.Unix(a.Modified, 0))
 			}
 			if a.Mode != 0 {
 				modes = append(modes, faw4ModeApply{name: a.Name, mode: faw4FileMode(a.Mode), dir: true})
@@ -54,7 +54,7 @@ func faw4WalkExtractStream(ctx context.Context, parsed *faw4Parsed, sink *extrac
 		if a.Directory || a.Symlink {
 			continue
 		}
-		full := filepath.Join(sink.stage, filepath.FromSlash(a.Name))
+		full := filepath.Join(sink.Stage(), filepath.FromSlash(a.Name))
 		if e := faw4EnsureStageParent(madeDirs, full); e != nil {
 			return e
 		}
@@ -103,7 +103,7 @@ func faw4WalkExtractStream(ctx context.Context, parsed *faw4Parsed, sink *extrac
 			}
 			ch := make(chan faw4OpenResult, 1)
 			openChs[oi] = ch
-			openJobs <- faw4PreOpenJob{full: filepath.Join(sink.stage, filepath.FromSlash(a.Name)), ch: ch}
+			openJobs <- faw4PreOpenJob{full: filepath.Join(sink.Stage(), filepath.FromSlash(a.Name)), ch: ch}
 			openInFlight++
 		}
 	}
@@ -238,7 +238,7 @@ func faw4WalkExtractStream(ctx context.Context, parsed *faw4Parsed, sink *extrac
 		if e := drain(); e != nil {
 			return e
 		}
-		full := filepath.Join(sink.stage, filepath.FromSlash(a.Name))
+		full := filepath.Join(sink.Stage(), filepath.FromSlash(a.Name))
 		hasTime := a.DateKnown && faw4ValidStamp(a.Modified)
 		var modTime time.Time
 		if hasTime {
@@ -302,7 +302,7 @@ func faw4WalkExtractStream(ctx context.Context, parsed *faw4Parsed, sink *extrac
 			inFlight++
 			continue
 		}
-		w, e := sink.file(a.Name)
+		w, e := sink.File(a.Name)
 		if e != nil {
 			return e
 		}
@@ -365,5 +365,5 @@ func faw4WalkExtractStream(ctx context.Context, parsed *faw4Parsed, sink *extrac
 	}
 	closeWorkers()
 	faw4ApplyModes(sink, modes)
-	return sink.publish(ctx)
+	return sink.Publish(ctx)
 }

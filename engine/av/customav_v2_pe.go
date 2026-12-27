@@ -149,12 +149,12 @@ func avAnalyzePEv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 			fmtx.Sprintf("packed PE indicators: %s (max_section_entropy=%.2f imports=%d)", strx.Join(p.Signals, ","), p.MaxSectionEntropy, p.Imports),
 			"review", 25, avFindingMeta{Confidence: "medium", Tags: []string{"v2", "pe", "packer"}})
 	}
-	if len(p.SuspiciousImports) >= 2 || (len(p.SuspiciousImports) >= 1 && (p.RWX || p.Packed)) {
+	if !p.Signed && (len(p.SuspiciousImports) >= 2 || (len(p.SuspiciousImports) >= 1 && (p.RWX || p.Packed))) {
 		a.addWithMeta("medium", "PE_SUSPICIOUS_IMPORTS", name,
 			"suspicious PE imports: "+strx.Join(p.SuspiciousImports, ", "),
 			"review", 25, avFindingMeta{Confidence: "medium", Tags: []string{"v3", "pe", "imports"}})
 	}
-	if overlayHigh {
+	if overlayHigh && !p.Signed {
 		a.addWithMeta("medium", "PE_OVERLAY_HIGH_ENTROPY", name,
 			fmtx.Sprintf("high-entropy PE overlay (%d bytes)", p.OverlayBytes),
 			"review", 20, avFindingMeta{Confidence: "medium", Tags: []string{"v3", "pe", "overlay"}})
@@ -170,12 +170,12 @@ func avAnalyzePEv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 			"review", 25, avFindingMeta{Confidence: "high", Tags: []string{"v3", "pe", "anti-evasion"}})
 	}
 	if info != nil {
-		if info.ResourceHigh {
+		if info.ResourceHigh && !info.Signed && (p.RWX || p.Packed) {
 			a.addWithMeta("medium", "PE_RESOURCE_HIGH_ENTROPY", name,
 				fmtx.Sprintf("PE resource data entropy %.2f", info.ResourceEntropy),
 				"review", 20, avFindingMeta{Confidence: "medium", Tags: []string{"v4", "pe", "resource"}})
 		}
-		if info.TLS {
+		if info.TLS && info.TLSCallbacks > 0 {
 			a.addWithMeta("medium", "PE_TLS_DIRECTORY", name,
 				fmtx.Sprintf("PE TLS directory present (callbacks=%d)", info.TLSCallbacks),
 				"review", 15, avFindingMeta{Confidence: "medium", Tags: []string{"v4", "pe", "tls"}})

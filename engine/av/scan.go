@@ -60,7 +60,7 @@ func (e *Engine) ScanReader(ctx contextx.Context, in InputReader) (Report, error
 	}()
 	run := &avRun{ctx: ctx, v2Analyses: make(map[string]*avFileAnalysis), v2Started: start, maxFindings: e.opts.MaxFindings}
 	st := newSigStream(e.db)
-	cs := &avCtxStream{name: name, isScript: isScript}
+	cs := &avCtxStream{name: name, ext: ext, isScript: isScript}
 	total := uint64(0)
 	emptyReads := 0
 	for {

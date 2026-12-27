@@ -26,7 +26,7 @@ func preparePackReview(ctx context.Context, inputs []string, out, format string,
 		}
 		r.Bytes = total
 		for _, a := range items {
-			if a.info.IsDir() {
+			if a.IsDir() {
 				r.Folders++
 			} else {
 				r.Files++

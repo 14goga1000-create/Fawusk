@@ -18,19 +18,17 @@ import (
 // opened in the default browser. The command-line tools --scan-customav and
 // --decrypt-report work unchanged.
 func main() {
+	if len(os.Args) > 1 && cliInvoked(os.Args[1:]) {
+		cliPrepareConsole()
+		_ = startSettings()
+		os.Exit(runCLI(os.Args[1:], os.Stdout, os.Stderr))
+	}
 	settingsErr := startSettings()
 	if len(os.Args) > 1 && os.Args[1] == "--scan-customav" {
 		os.Exit(runAVCLI(os.Args[1:]))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "--decrypt-report" {
 		os.Exit(runDecryptReportCLI(os.Args[1:]))
-	}
-	if len(os.Args) > 1 && (os.Args[1] == "--help" || os.Args[1] == "-h") {
-		fmt.Println("Fawusk " + appVersion + " for Linux")
-		fmt.Println("  fawusk [--no-browser] [--port N] [path]   start the local interface (opens the browser)")
-		fmt.Println("  fawusk --scan-customav archive.faw [--report report.json [--report-encrypted]]")
-		fmt.Println("  fawusk --decrypt-report report.fawsec")
-		return
 	}
 	noBrowser := false
 	port := ""

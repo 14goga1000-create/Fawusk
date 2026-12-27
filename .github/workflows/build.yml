@@ -17,7 +17,31 @@ jobs:
         with:
           go-version: 'stable'
           cache: false
-      - run: go test -v ./...
+      - name: Engine vet and tests
+        run: |
+          cd engine
+          go vet ./...
+          go test -count=1 -timeout=300s ./...
+      - name: Fawusk vet and tests
+        run: |
+          go vet .
+          go test -count=1 -timeout=300s .
+      - name: Build native binary
+        shell: bash
+        run: go build -trimpath -o fawusk-ci .
+  race-advisory:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+          cache: false
+      - name: Engine race tests
+        run: cd engine && go test -race -count=1 -timeout=600s ./...
+      - name: Fawusk race tests (core)
+        run: go test -race -count=1 -timeout=600s -run 'TestWebWorkProgressSnapshot|TestUIServer|TestUIPack|TestFAW4' .
   release-artifacts:
     runs-on: windows-latest
     steps:
@@ -46,15 +70,15 @@ jobs:
           Get-Content dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Fawusk-alpha-0-14-windows-linux-x64
+          name: Fawusk-alpha-windows-linux-x64
           path: |
-            dist/Fawusk-alpha-0.14.exe
-            dist/Fawusk-alpha-0.14-setup.exe
-            dist/Fawusk-alpha-0.14-linux-x64.tar.gz
-            dist/Fawusk-alpha-0.14-linux-x64-installer.run
+            dist/Fawusk-alpha-*.exe
+            dist/Fawusk-alpha-*-linux-x64.tar.gz
+            dist/Fawusk-alpha-*-linux-x64-installer.run
             dist/SHA256SUMS.txt
             README.md
             LICENSE
             THIRD_PARTY_NOTICES.md
             docs/
             RELEASE_RU.md
+            .github/workflows/build.yml

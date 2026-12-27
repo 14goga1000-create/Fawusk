@@ -55,6 +55,14 @@
 </header>
 
 <main class="wrap">
+  <aside id="betaNotice" class="beta-notice hidden" role="note" aria-label="Beta 1">
+    <span class="beta-pill" aria-hidden="true">Beta 1</span>
+    <p class="beta-copy" data-i18n="betaBannerText"></p>
+    <div class="beta-actions">
+      <button id="betaDetails" class="btn ghost" type="button" data-i18n="betaMore" aria-haspopup="dialog"></button>
+      <button id="betaDismiss" class="icon-x" type="button" data-i18n-aria="betaDismissAria" data-i18n-title="betaDismissAria"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+  </aside>
   <section class="card pathbar">
     <button id="btnOpen" class="btn primary" type="button" data-i18n-title="openTitle"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg><span data-i18n="open"></span></button>
     <input id="pathInput" class="path" spellcheck="false" autocomplete="off" data-i18n-placeholder="pathPh" data-i18n-aria="pathLabel">
