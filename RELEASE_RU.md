@@ -53,7 +53,7 @@
 - Engine: `go vet ./...` 0; `go test -p 1 -count=1 -timeout=600s ./...` PASS (все пакеты); `GOOS=linux go build ./...` OK.
 - Fawusk: `go vet ./...` 0; `go test -p 1 -count=1 -timeout=600s ./...` PASS (`fawusk` 13,3 с, `internal/faw4` 8,6 с, `internal/l10n`, `security`; `GOMAXPROCS=4`); Linux build OK; `node --check linuxui/app.js` OK.
 - `windows_gui_smoke.ps1` PASS на `dist/Fawusk-beta1.exe`; `--version` → `Fawusk beta 1 (engine 2.0.0; windows/amd64)`; VersionInfo 1.0.0.0 / `beta 1`.
-- `fawusk.fpCheck` на релизном EXE и дереве исходников: **PASS** — 761 файл, raw 15 432 408 Б, zip 8 889 767 Б, **857/857 coverage**, clean score 0, findings 0, EICAR 100.
+- `fawusk.fpCheck` на релизном EXE и дереве исходников: **PASS** — 761 файл, raw 15 433 811 Б, zip 8 891 470 Б, **857/857 coverage**, clean score 0, findings 0, EICAR 100.
 - Артефакты: `Fawusk-beta1.exe` 9 774 592 Б, `Fawusk-beta1-setup.exe` 3 333 487 Б, `Fawusk-beta1-linux-x64.tar.gz` 4 151 144 Б, `Fawusk-beta1-linux-x64-installer.run` 4 164 058 Б; `SHA256SUMS.txt` 371 Б — ровно 4 строки Beta 1 (без старых альф и без self-строки).
 
 ## Честно: что осталось после Beta 1
