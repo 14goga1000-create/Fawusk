@@ -5,10 +5,10 @@ package av
 // Fawusk imports).
 
 const (
-	PackageVersion  = "1.4.0"
+	PackageVersion  = "1.5.0"
 	EngineName      = "LawoAV"
 	ReportVersion   = 2
-	EngineVersion   = "lawo-av/1.4.0"
+	EngineVersion   = "lawo-av/1.5.0"
 	RulesetVersion  = "2"
 	MaxSampleBytes  = 16 << 20
 	MaxStreamChunks = 1 << 20

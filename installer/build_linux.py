@@ -5,8 +5,8 @@ Usage (from the repository root, works on Windows and Linux):
     python installer/build_linux.py [--binary dist/fawusk-linux-amd64] [--skip-build] [--out dist]
 
 Outputs:
-    dist/Fawusk-alpha-0.24-linux-x64.tar.gz            portable (extract and run ./fawusk)
-    dist/Fawusk-alpha-0.24-linux-x64-installer.run     self-extracting installer (sh)
+    dist/Fawusk-alpha-0.25-linux-x64.tar.gz            portable (extract and run ./fawusk)
+    dist/Fawusk-alpha-0.25-linux-x64-installer.run     self-extracting installer (sh)
 """
 import argparse
 import hashlib
@@ -20,8 +20,8 @@ import tarfile
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-VERSION = '0.24'
-VERSION_FULL = 'alpha 0.24'
+VERSION = '0.25'
+VERSION_FULL = 'alpha 0.25'
 BASE = 'Fawusk-alpha-%s-linux-x64' % VERSION
 
 README = """Fawusk %(vf)s for Linux x64 (portable)
@@ -60,7 +60,7 @@ Use Fawusk-alpha-%(v)s-linux-x64-installer.run for an automatic per-user install
 
 Safety
 ------
-Alpha build. Test on copies of important files. CustomAV is bounded static
+Alpha build (pre-Beta 1). Test on copies of important files. CustomAV is bounded static
 analysis with an EICAR-only default database, not a commercial antivirus or a
 sandbox. Green means no positive indicators under the configured rules, not a
 virus-free guarantee. The Linux build is read-only for external formats and

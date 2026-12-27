@@ -1,6 +1,6 @@
-# Fawusk — alpha 0.24
+# Fawusk — alpha 0.25
 
-> **Beta 1 is coming / Beta 1 уже близко:** alpha 0.24 closes the main Beta 1 blockers (FAW 4 v1 frozen, scrypt KDF, fsync/locks, CLI, CustomAV v6, folder cleanup, CI). We still need a bit more time for polish and final testing — see [docs/BETA1.md](docs/BETA1.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+> **Pre-Beta / пред-бета:** alpha 0.25 closes the main Beta 1 blockers (FAW 4 v1 frozen, scrypt, durability/locks, CLI, CustomAV v6, Engine 1.5.0, refactor, CI) — Beta 1 is close, final polish/testing remains. See [docs/BETA1.md](docs/BETA1.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
 
 **A minimal local Windows/Linux archiver being developed as a competitor to WinRAR and 7-Zip.** Early alpha; no demonstrated speed/compression/security superiority. Test on copies of important files.
 
@@ -9,7 +9,14 @@
 
 ## English
 
-### New in alpha 0.24 (main) - Beta 1 preparation: scrypt, durability, CLI, CustomAV v6, cleanup (Engine 1.4.0)
+### New in alpha 0.25 (main) - pre-Beta 1: acceleration, fuzz QA (Engine 1.5.0)
+- **FAW 4 acceleration:** scrypt/PBKDF2 KDF runs concurrently with planning/reading/compression (awaited only at seal) — encrypted pack 32 MiB **112.7 → 97.7-104 ms (~298 → 323-343 MB/s, +12-15%)**; volume fsync deferred/batched before publish (durability kept). Encrypted unpack unchanged (serial KDF by design).
+- **Fuzz QA:** 3 native fuzz targets in `internal/faw4` (Catalogue ~1.8M execs/20 s, Password 153 203, ReadArchive 40 338 — no panics/hangs) + engine 8 s/parser fuzz (LZMA2 588k, LZMA1 215k, xz 237k, FuzzDecodeBlock 623k, FuzzScanAVInput 226k — PASS); FP audit 450 clean files → 0; EICAR 100.
+- **Engine 1.5.0:** deflate CRC delegates to checksum slicing-by-16 (`DecodeStdlibFlate6` 800 → 879 MB/s, noisy); other engine optimizations not done (honest gap).
+- **Status:** pre-Beta 1 (`docs/BETA1.md`); web UI/README banner updated to "alpha 0.25 — pre-Beta 1"; folder architecture/CI/CLI/AV v6 remain from 0.24.
+- **Checks:** engine/Fawusk vet/tests/Linux builds PASS; FP 806/806 clean, EICAR 100.
+
+### Retained from alpha 0.24 (main) - Beta 1 preparation: scrypt, durability, CLI, CustomAV v6, cleanup (Engine 1.4.0)
 - **FAW 4 v1 frozen:** memory-hard scrypt KDF default (own RFC 7914, N=32768/r=8/p=1, 32 MiB, ~70 ms; old PBKDF2 archives still readable, KDF id/params in header+AAD); fsync temp/volumes ON by default (`NoSync:true` opt-out); cross-process repair lock (`LockFileEx`/`flock`) + stale temp cleanup; spec/compatibility promise in `docs/FAW4.md`.
 - **CLI (Windows & Linux):** `fawusk pack|unpack|list|verify|repair`, `--help`, `--version` (codec/level/password/env/recovery/volume/selected/yes; exit codes 0/1/2).
 - **CustomAV v6:** +15 detectors (PE injection/anti-debug/wiper/stealer/.NET obfuscator/DLL sideload/persistence, ELF reverse-shell/download-exec, Office URL autoexec, PowerShell ETW bypass/HTA/stealer webhooks/LOLBin/persistence). FP audit 450 clean files: 314 findings → **0**.
@@ -179,7 +186,14 @@ MIT source; [third-party licences](THIRD_PARTY_NOTICES.md). [Indexed FAW 3 speci
 
 **Fawusk — минималистичный архиватор для Windows и Linux, который мы развиваем как конкурента WinRAR и 7-Zip.** Пока это альфа; превосходство не заявляем.
 
-### Новое в alpha 0.24 (main) — подготовка Beta 1: scrypt, durability, CLI, CustomAV v6, чистка архитектуры (Engine 1.4.0)
+### Новое в alpha 0.25 (main) — пре-версия беты: ускорение, fuzz QA (Engine 1.5.0)
+- **Ускорение FAW 4:** scrypt/PBKDF2 KDF теперь идёт параллельно с планированием/чтением/сжатием (ожидается только при seal) — encrypted pack 32 МиБ **112,7 → 97,7–104 мс (~298 → 323–343 МБ/с, +12–15%)**; fsync томов отложен/сгруппирован до публикации (durability сохранён). Encrypted unpack без изменений (serial KDF by design).
+- **Fuzz QA:** 3 нативных fuzz-таргета в `internal/faw4` (Catalogue ~1,8 млн execs/20 с, Password 153 203, ReadArchive 40 338 — без паник/зависаний) + engine 8 с/парсер (LZMA2 588k, LZMA1 215k, xz 237k, FuzzDecodeBlock 623k, FuzzScanAVInput 226k — PASS); FP-аудит 450 чистых файлов → 0; EICAR 100.
+- **Engine 1.5.0:** deflate CRC делегирует в checksum slicing-by-16 (`DecodeStdlibFlate6` 800 → 879 МБ/с, шумно); остальные оптимизации движка не делались (честный пробел).
+- **Статус:** пре-версия беты (`docs/BETA1.md`); баннеры в UI/README — «alpha 0.25 — пре-версия беты»; папки/CI/CLI/AV v6 из 0.24 сохранены.
+- **Проверки:** engine/Fawusk vet/тесты/Linux-сборки PASS; FP 806/806 чисто, EICAR 100.
+
+### Сохранено из alpha 0.24 (main) — подготовка Beta 1: scrypt, durability, CLI, CustomAV v6, чистка архитектуры (Engine 1.4.0)
 - **Beta 1 уже близко** — 0.24 закрывает основные блокеры, но нужно ещё немного времени на полировку/тесты (см. `docs/BETA1.md`, `ARCHITECTURE.md`).
 - **FAW 4 v1 заморожен:** memory-hard scrypt по умолчанию (свой RFC 7914, 32 МиБ, ~70 мс; старые PBKDF2-архивы читаются, KDF id/параметры в заголовке+AAD); fsync temp/томов по умолчанию (`NoSync:true` для бенчей); межпроцессный lock ремонта + очистка stale temp; спека и promise в `docs/FAW4.md`.
 - **CLI (Windows и Linux):** `pack|unpack|list|verify|repair`, `--help`, `--version` (кодек/уровень/пароль/env/recovery/тома/selected/yes).

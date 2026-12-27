@@ -426,14 +426,6 @@ func packFAW4(ctx context.Context, inputs []string, output string, level int, pr
 	}
 	faw4CleanupStaleTemp(filepath.Dir(output))
 	progress(0, faw4Tr("Проверка файлов…"))
-	items, total, e := planFAW4(ctx, inputs, output)
-	if e != nil {
-		return e
-	}
-	if total < 0 {
-		return errors.New(faw4Tr("Лимит alpha: 20 ГиБ суммарно"))
-	}
-
 	hdr := faw4Header{CodecHint: faw4CodecHint(codec), BlockSize: uint32(blockSize)}
 	if opts.Password != "" {
 		hdr.Flags |= faw4FlagEncrypted
@@ -451,12 +443,41 @@ func packFAW4(ctx context.Context, inputs []string, output string, level int, pr
 		hdr.Flags |= faw4FlagRecovery
 	}
 	headerBytes := hdr.build()
+	// Start the serial KDF early so scrypt/PBKDF2 overlaps planning, reading,
+	// hashing and compression; workers wait for it only at GCM sealing.
+	type faw4CipherResult struct {
+		c   *faw4Cipher
+		err error
+	}
+	var cipherReady chan faw4CipherResult
+	var cipherOnce sync.Once
 	var aead *faw4Cipher
+	var aeadErr error
 	if opts.Password != "" {
-		aead, e = newFAW4HeaderCipher(opts.Password, &hdr, hdr.BaseNonce)
-		if e != nil {
-			return e
+		cipherReady = make(chan faw4CipherResult, 1)
+		hdrCopy := hdr
+		go func() {
+			c, ce := newFAW4HeaderCipher(opts.Password, &hdrCopy, hdrCopy.BaseNonce)
+			cipherReady <- faw4CipherResult{c: c, err: ce}
+		}()
+	}
+	getCipher := func() (*faw4Cipher, error) {
+		if cipherReady == nil {
+			return nil, nil
 		}
+		cipherOnce.Do(func() {
+			r := <-cipherReady
+			aead, aeadErr = r.c, r.err
+		})
+		return aead, aeadErr
+	}
+	defer func() { _, _ = getCipher() }()
+	items, total, e := planFAW4(ctx, inputs, output)
+	if e != nil {
+		return e
+	}
+	if total < 0 {
+		return errors.New(faw4Tr("Лимит alpha: 20 ГиБ суммарно"))
 	}
 
 	tmp, e := os.CreateTemp(filepath.Dir(output), ".fawusk-*.tmp")
@@ -519,8 +540,13 @@ func packFAW4(ctx context.Context, inputs []string, output string, level int, pr
 				}
 				res.hash = sha256.Sum256(job.raw[:job.size])
 				res.codec, res.stored, res.err = faw4CompressBlock(codec, job.raw[:job.size], zenc, &xzbuf)
-				if res.err == nil && aead != nil {
-					res.stored, res.err = aead.sealFrame(headerBytes, faw4FrameData, job.index, res.stored)
+				if res.err == nil && opts.Password != "" {
+					c, ce := getCipher()
+					if ce != nil {
+						res.err = ce
+					} else if c != nil {
+						res.stored, res.err = c.sealFrame(headerBytes, faw4FrameData, job.index, res.stored)
+					}
 				}
 				job.done <- res
 			}
@@ -825,10 +851,16 @@ func packFAW4(ctx context.Context, inputs []string, output string, level int, pr
 		}
 	}
 	catStored := catPayload
-	if aead != nil {
-		catStored, e = aead.sealFrame(headerBytes, faw4FrameCatalogue, faw4CatalogueCounter, catPayload)
-		if e != nil {
-			return e
+	if opts.Password != "" {
+		c, ce := getCipher()
+		if ce != nil {
+			return ce
+		}
+		if c != nil {
+			catStored, e = c.sealFrame(headerBytes, faw4FrameCatalogue, faw4CatalogueCounter, catPayload)
+			if e != nil {
+				return e
+			}
 		}
 	}
 	catOffset := uint64(offset)
@@ -967,6 +999,12 @@ func faw4PublishVolumes(ctx context.Context, tempName, output string, volumeSize
 	type volFile struct {
 		tmp, final string
 	}
+	type syncVol struct {
+		f   *os.File
+		tmp string
+	}
+	var pendingSync []syncVol
+	var openFiles []*os.File
 	vols := make([]volFile, nVol)
 	var written int64
 	defer func() {
@@ -974,6 +1012,11 @@ func faw4PublishVolumes(ctx context.Context, tempName, output string, volumeSize
 			if v.tmp != "" {
 				os.Remove(v.tmp)
 			}
+		}
+	}()
+	defer func() {
+		for _, f := range openFiles {
+			_ = f.Close()
 		}
 	}()
 	buf := make([]byte, 256*1024)
@@ -991,14 +1034,19 @@ func faw4PublishVolumes(ctx context.Context, tempName, output string, volumeSize
 		}
 		vols[i].tmp = vf.Name()
 		vols[i].final = targets[i]
+		openFiles = append(openFiles, vf)
 		n, ce := io.CopyBuffer(vf, io.LimitReader(src, expected), buf)
 		if ce == nil && n != expected {
 			ce = io.ErrUnexpectedEOF
 		}
-		if ce == nil && syncFiles {
-			ce = faw4SyncTempFile(vf, "volume", vols[i].tmp)
-		}
-		if cl := vf.Close(); ce == nil {
+		if syncFiles {
+			// Defer fsyncs until all volume data is written: the OS can start
+			// writeback of earlier volumes while later ones are written, and
+			// every volume is still fsynced before any is published.
+			if ce == nil {
+				pendingSync = append(pendingSync, syncVol{f: vf, tmp: vols[i].tmp})
+			}
+		} else if cl := vf.Close(); ce == nil {
 			ce = cl
 		}
 		if ce != nil {
@@ -1012,6 +1060,19 @@ func faw4PublishVolumes(ctx context.Context, tempName, output string, volumeSize
 	}
 	if written != total {
 		return io.ErrUnexpectedEOF
+	}
+	if syncFiles {
+		for _, sv := range pendingSync {
+			if e := check(ctx); e != nil {
+				return e
+			}
+			if e := faw4SyncTempFile(sv.f, "volume", sv.tmp); e != nil {
+				return e
+			}
+			if e := sv.f.Close(); e != nil {
+				return e
+			}
+		}
 	}
 	published := make([]string, 0, nVol)
 	for i := range vols {

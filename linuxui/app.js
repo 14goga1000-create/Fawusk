@@ -208,19 +208,23 @@
     brFilterPh: 'Фильтр по имени в папке…',
     brNoMatch: 'В этой папке нет совпадений',
     brFallback: 'Не удалось открыть папку ({e}). Открываю {path}.',
-    betaBannerText: 'Beta 1 уже близко — нам нужно ещё немного времени: идёт полировка, безопасность и тесты.',
+    betaBannerText: 'alpha 0.25 — пре-версия беты: основные блокеры Beta 1 закрыты, идёт финальная полировка и тестирование.',
     betaMore: 'Подробнее',
-    betaDismissAria: 'Скрыть объявление о Beta 1',
-    betaModalTitle: 'Beta 1 уже близко',
-    betaLead: 'Мы хотим выпустить Beta 1 без спешки: вот что уже готово и над чем ещё идёт работа.',
+    betaDismissAria: 'Скрыть объявление об alpha 0.25',
+    betaModalTitle: 'alpha 0.25 — пре-версия беты',
+    betaLead: 'alpha 0.25 — пре-версия беты: основные блокеры Beta 1 закрыты, идёт финальная полировка и тестирование. Вот что уже готово и что осталось.',
     betaTagDone: 'Готово',
     betaTagWip: 'В работе',
-    betaItemFaw: 'FAW 4 — формат, шифрование, восстановление и тома уже в сборке; полируем скорость и надёжность.',
-    betaItemAv: 'CustomAV v6 — проверка архивов при открытии, создании и распаковке; донастраиваем правила и отчёты.',
-    betaItemKdf: 'KDF и стойкость — усиленный вывод ключей и проверки целостности; идут дополнительные тесты и аудит.',
-    betaItemCli: 'CLI — основные команды работают; доводим стабильность, коды возврата и совместимость.',
-    betaItemQa: 'CI/QA и документация — автотесты, регрессии и руководство; финальная вычитка и упаковка релиза.',
-    betaOutro: 'Спасибо за терпение — Beta 1 выйдет, когда всё это будет готово.'
+    betaTagTodo: 'Осталось',
+    betaItemFaw: 'FAW 4 v1 — формат заморожен: Zstd/LZMA2/auto, scrypt и PBKDF2-совместимость, Reed–Solomon recovery, тома, права/симлинки, fsync и аварийная стойкость.',
+    betaItemAv: 'CustomAV v6 — расширенные детекторы и эвристики, FP-аудит на чистой коллекции, fuzz/soak-прогоны.',
+    betaItemCli: 'CLI — pack, unpack, list, verify и repair работают на Linux и Windows.',
+    betaItemQa: 'Архитектура и CI — движок 1.5.0, внутренний рефакторинг, CI на Windows и Linux, воспроизводимые релизы с SHA256SUMS.',
+    betaItemFuzz: 'Fuzz/soak и реальные системы — длинные прогоны, -race на Linux CI, проверка на реальном Linux-дистрибутиве и в чистой Windows VM.',
+    betaItemWin: 'Windows GUI и подпись — проверка GUI, политика SmartScreen и подпись сборок.',
+    betaItemAudit: 'Внешний криптоаудит — независимая проверка FAW 4 v1, scrypt/recovery и шифрования.',
+    betaItemDocs: 'Финальная документация — руководство пользователя, threat model, CLI-справка, бенчмарки и changelog.',
+    betaOutro: 'Beta 1 уже близко — это следующий шаг после финальной полировки и тестирования.'
   });
 
   Object.assign(I18N.en, {
@@ -307,24 +311,29 @@
     brFilterPh: 'Filter names in this folder…',
     brNoMatch: 'No matches in this folder',
     brFallback: 'Could not open the folder ({e}). Trying {path}.',
-    betaBannerText: 'Beta 1 is coming soon — we still need a bit more time: polish, security and testing in progress.',
+    betaBannerText: 'alpha 0.25 is a pre-beta: the main Beta 1 blockers are closed, final polish and testing are in progress.',
     betaMore: 'Details',
-    betaDismissAria: 'Dismiss the Beta 1 notice',
-    betaModalTitle: 'Beta 1 is coming soon',
-    betaLead: 'We want to ship Beta 1 without rushing: here is what is already done and what is still being worked on.',
+    betaDismissAria: 'Dismiss the alpha 0.25 notice',
+    betaModalTitle: 'alpha 0.25 — pre-Beta 1',
+    betaLead: 'alpha 0.25 is a pre-beta: the main Beta 1 blockers are closed, and final polish and testing are in progress. Here is what is done and what remains.',
     betaTagDone: 'Done',
     betaTagWip: 'In progress',
-    betaItemFaw: 'FAW 4 — the format, encryption, recovery and volumes are already in the build; polishing speed and reliability.',
-    betaItemAv: 'CustomAV v6 — archive scanning on open, creation and extraction; refining rules and reports.',
-    betaItemKdf: 'KDF and durability — stronger key derivation and integrity checks; extra testing and review are underway.',
-    betaItemCli: 'CLI — the main commands work; tightening stability, exit codes and compatibility.',
-    betaItemQa: 'CI/QA and docs — automated tests, regressions and the user guide; final proofreading and release packaging.',
-    betaOutro: 'Thanks for your patience — Beta 1 will ship once all of this is ready.'
+    betaTagTodo: 'Remaining',
+    betaItemFaw: 'FAW 4 v1 — format frozen: Zstd/LZMA2/auto, scrypt and PBKDF2 compatibility, Reed–Solomon recovery, volumes, permissions/symlinks, fsync and crash durability.',
+    betaItemAv: 'CustomAV v6 — expanded detectors and heuristics, false-positive audit on a clean collection, fuzz/soak runs.',
+    betaItemCli: 'CLI — pack, unpack, list, verify and repair work on Linux and Windows.',
+    betaItemQa: 'Architecture and CI — Engine 1.5.0, internal refactor, CI on Windows and Linux, reproducible releases with SHA256SUMS.',
+    betaItemFuzz: 'Fuzz/soak and real systems — long runs, -race on Linux CI, checks on a real Linux distribution and in a clean Windows VM.',
+    betaItemWin: 'Windows GUI and signing — GUI checks, SmartScreen policy and build signing.',
+    betaItemAudit: 'External crypto audit — independent review of FAW 4 v1, scrypt/recovery and encryption.',
+    betaItemDocs: 'Final documentation — user guide, threat model, CLI reference, benchmarks and changelog.',
+    betaOutro: 'Beta 1 is almost here — the next step after final polish and testing.'
   });
 
   var FORMATS = ['faw4', 'faw4-zstd', 'faw4-lzma2', 'faw3', 'faw2', 'faw1', 'zip'];
   var PREFS_KEY = 'fawusk.ui.prefs.v1';
-  var BETA_NOTICE_KEY = 'beta1NoticeDismissed';
+  var BETA_NOTICE_KEY = 'alpha025NoticeDismissed';
+  var BETA_NOTICE_OLD_KEYS = ['beta1NoticeDismissed', 'beta1Rc1NoticeDismissed'];
   var ROW_STEP = 400;
 
   var S = {
@@ -778,6 +787,11 @@
   }
 
   function loadBetaNoticeState() {
+    try {
+      for (var i = 0; i < BETA_NOTICE_OLD_KEYS.length; i++) {
+        if (localStorage.getItem(BETA_NOTICE_OLD_KEYS[i]) !== null) localStorage.removeItem(BETA_NOTICE_OLD_KEYS[i]);
+      }
+    } catch (e) {}
     try { S.betaDismissed = localStorage.getItem(BETA_NOTICE_KEY) === '1'; } catch (e) { S.betaDismissed = false; }
   }
   function updateBetaNotice() {
@@ -2314,19 +2328,23 @@
   function showBetaModal(opener) {
     var items = [
       ['betaTagDone', 'betaItemFaw'],
-      ['betaTagWip', 'betaItemAv'],
-      ['betaTagWip', 'betaItemKdf'],
-      ['betaTagWip', 'betaItemCli'],
-      ['betaTagWip', 'betaItemQa']
+      ['betaTagDone', 'betaItemAv'],
+      ['betaTagDone', 'betaItemCli'],
+      ['betaTagDone', 'betaItemQa'],
+      ['betaTagWip', 'betaItemFuzz'],
+      ['betaTagTodo', 'betaItemWin'],
+      ['betaTagTodo', 'betaItemAudit'],
+      ['betaTagTodo', 'betaItemDocs']
     ];
     var html = '<div class="beta-modal"><p class="beta-lead">' + esc(t('betaLead')) + '</p><ul class="beta-list">';
     for (var i = 0; i < items.length; i++) {
-      var done = items[i][0] === 'betaTagDone';
+      var tagKey = items[i][0];
+      var tagCls = tagKey === 'betaTagDone' ? 'done' : (tagKey === 'betaTagWip' ? 'wip' : 'todo');
       var text = t(items[i][1]);
       var cut = text.indexOf(' — ');
       var head = cut > 0 ? text.slice(0, cut) : '';
       var body = cut > 0 ? text.slice(cut + 3) : text;
-      html += '<li class="beta-item"><span class="beta-tag ' + (done ? 'done' : 'wip') + '">' + esc(t(items[i][0])) + '</span>' +
+      html += '<li class="beta-item"><span class="beta-tag ' + tagCls + '">' + esc(t(tagKey)) + '</span>' +
         '<div class="beta-item-txt">' + (head ? '<b>' + esc(head) + '</b> — ' : '') + esc(body) + '</div></li>';
     }
     html += '</ul><p class="beta-outro">' + esc(t('betaOutro')) + '</p></div>';

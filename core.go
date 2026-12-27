@@ -17,8 +17,9 @@ import (
 	"unicode/utf8"
 )
 
-const appVersion = "alpha 0.24"
+const appVersion = "alpha 0.25"
 const maxDirectory = uint64(64) << 20
+
 type item struct {
 	path, name string
 	info       os.FileInfo

@@ -1,4 +1,4 @@
-# Engine 1.4.0 - own zero-dependency engine for Fawusk and CustomAV
+# Engine 1.5.0 - own zero-dependency engine for Fawusk and CustomAV
 
 This directory is the **engine/** module (`module engine`, Go 1.25 directive) used by Fawusk on the `main` branch. It is a single self-contained Go engine: **no external modules, no third-party libraries, no downloads**. The Go standard library is used only behind documented ABI boundary seams (`internal/iox`, `contextx`, `timex`, `sys`, `fmtx`) to keep `io`/`context`/`time`/`os` types in public Go signatures; production `av`, `archive`, `cmd/fawarc` and `facade` contain no direct stdlib imports and every codec/parser is implemented inside the module.
 
@@ -16,7 +16,7 @@ This directory is the **engine/** module (`module engine`, Go 1.25 directive) us
   - `NewXZReader`, `NewXZReaderOptions`, `NewXZWriter`;
   - `OpenRARReader`, `NewRARReader`, `RARFileHeader`, `RAROptions`, `RARLink*`, `ErrRAR*`;
   - `OpenSevenZip`, `NewSevenZipReader`, `SevenZipFile`, `SevenZipReader`, `SevenZipReadCloser`, `SevenZipReadError`, `ErrSevenZipUnsupported`;
-  - `Version = "1.4.0"`.
+  - `Version = "1.5.0"`.
 - **Subpackages of the same module:** `engine/archive` (FAWARC01 archive layer + context-aware APIs, `cmd/fawarc`), `engine/av` (library-free CustomAV v2 static antivirus engine: streaming `Scan`/`ScanReader`, `SignatureDB` v1/v2, report v2, PE/ELF/PDF/Office/CFB/MS-OVBA detectors, `ScanFAWARC`/`ScanFAWENG`), `engine/cmd/engine` CLI.
 
 ## Usage
@@ -24,7 +24,7 @@ This directory is the **engine/** module (`module engine`, Go 1.25 directive) us
 From the Fawusk repository root, `Fawusk/go.mod` contains only a local module reference — no external `require`, no `go.sum`:
 
 ```go
-require engine v1.4.0
+require engine v1.5.0
 replace engine => ./engine
 ```
 
@@ -45,7 +45,7 @@ All external imports are forbidden in engine and Fawusk; `go list -deps ./...` c
 
 ## Roadmap
 
-See `ROADMAP.md`. Current milestone: **engine 1.1.0 / Fawusk Alpha 0.20** - speed sprint: pooled `ZstdDecodeAll` (3.2 GB/s single-thread on 4 MiB mixed, 12.2 GB/s @16), faster FE1 encode (556 MB/s, 12 allocs) and decode (1.18 GB/s), zstd matcher tuning; FAW 4 pipeline reaches ~485-547 MB/s pack and ~450-508 MB/s extract on the 32 MiB benchmark (clean-run best 508 MB/s extract). Previous: engine 1.0.2 / Alpha 0.19 (FAW 4 security hardening), 1.0.1 / Alpha 0.18 (FAW 4, encryption, recovery, volumes). Next: real zero-stdlib backends for the remaining ABI seams (E2, `E13_DESIGN.md`), then encoder/ratio upgrades and own media codecs (including video) on the shared entropy core.
+See `ROADMAP.md`. Current milestone: **engine 1.5.0 / Fawusk Alpha 0.25 (pre-Beta 1)** - deflate CRC slicing-by-16, fuzz QA (engine 8 s/parser + FAW 4 native fuzz), pooled ZstdDecodeAll 3.2 GB/s / 12.2 GB/s @16, FE1 556 MB/s encode; FAW 4 v1 frozen, scrypt, fsync/locks, CLI, CustomAV v6, Inspect/Verify API. Next: Beta 1 final polish, long fuzz/race CI, external crypto audit.
 
 ## E1-3 design (AV v3 / engine 1.0-dev, working tree, no release bump)
 
@@ -112,3 +112,8 @@ See `ROADMAP.md`. Current milestone: **engine 1.1.0 / Fawusk Alpha 0.20** - spee
 - Inspect(ctx, path) / InspectWithOptions(ctx, path, InspectOptions{MaxEntries, MaxTotalBytes}) returns InspectReport (Path, Size, Format, Files, Dirs, TotalSize, Limits) without extraction; defaults MaxEntries=100000, MaxTotalBytes=1<<40; limits return ErrInspectLimit; non-regular -> ErrNotRegularFile.
 - Verify(ctx, path) / VerifyWithOptions(...) validates a FAWARC container integrity without extraction (entries count, total size limits, archive.Verify); non-container -> ErrNotArchiveContainer.
 - Regression/FP: CustomAV v6 FP audit on 450 clean local files (System32/Go src/repo sample, excludes dist/.git/dialogue.txt) = 0 findings; FP fixes in PE/context detectors.
+
+## Alpha 0.25 / Engine 1.5.0 (pre-Beta 1 working tree)
+- deflate/crc.go: crc32Update delegates to checksum.CRC32IEEEUpdate (slicing-by-16; gzip/zlib path); deflate unit tests PASS; raw flate benchmarks noisy/no clear speedup claimed.
+- pre-Beta fuzz campaign 8s each all PASS: FuzzLZMA2 588491, FuzzLZMA1 214976, FuzzNewReader(xz) 237177, FuzzDecodeBlock 623231, FuzzScanAVInput 225773 execs.
+- FP audit 450 local clean files: 0 findings; EICAR 100; full engine go vet/test/GOOS=linux build green.

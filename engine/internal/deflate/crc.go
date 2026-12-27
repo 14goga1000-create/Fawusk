@@ -1,8 +1,6 @@
 package deflate
 
-// CRC-32 (IEEE 802.3, reflected polynomial 0xEDB88320) and Adler-32, both
-// implemented locally so gzip/zlib wrappers do not depend on hash/crc32 or
-// hash/adler32.
+import "engine/internal/checksum"
 
 var crcTable [256]uint32
 
@@ -20,14 +18,14 @@ func init() {
 	}
 }
 
+// CRC-32 (IEEE 802.3, reflected polynomial 0xEDB88320) is provided by the
+// internal checksum package (slicing-by-16); Adler-32 is kept local so
+// gzip/zlib wrappers do not depend on hash/adler32 or hash/crc32.
+
 // crc32Update returns the CRC-32 of the concatenation of the bytes already
 // represented by crc and p. The zero value is the initial CRC.
 func crc32Update(crc uint32, p []byte) uint32 {
-	crc = ^crc
-	for _, b := range p {
-		crc = crcTable[byte(crc)^b] ^ (crc >> 8)
-	}
-	return ^crc
+	return checksum.CRC32IEEEUpdate(crc, p)
 }
 
 // adler32Update returns the Adler-32 of the concatenation of the bytes already

@@ -1,5 +1,15 @@
 # Changelog
 
+## Alpha 0.25 (main) - pre-Beta 1: acceleration, fuzz QA, final blockers closed (Engine 1.5.0)
+
+**Pre-Beta 1.** Alpha 0.25 closes the Beta 1 blocker list and is the pre-version of Beta 1; final polish and testing remain (`docs/BETA1.md`).
+
+- **FAW 4 acceleration (format v1 unchanged).** KDF (scrypt/PBKDF2) now starts in a goroutine before planning/reading/compressing and is awaited only when sealing frames: encrypted pack 32 MiB **112.7 → 97.7-104 ms (~298 → 323-343 MB/s, +12-15%)**; workers wait via `sync.Once`, no leaks. Volume fsync is deferred and batched before publish (all volumes written, then fsynced before any rename; durability barrier kept, rollback intact; `NoSync:true` still opt-out). Normal/streaming/encrypted unpack/recovery unchanged (encrypted unpack still serial KDF ~70-90 ms).
+- **FAW 4 fuzz QA (native Go fuzz targets, `internal/faw4/faw4_fuzz_test.go`).** `FuzzFAW4Catalogue` ~1.8M execs/20 s, `FuzzFAW4Password` 153 203, `FuzzFAW4ReadArchive` 40 338 — no panics/hangs/OOM; seeds run in regular tests (`TestFAW4FuzzSeeds`).
+- **Engine 1.5.0 QA/perf.** `internal/deflate/crc.go` delegates to `checksum.CRC32IEEEUpdate` (slicing-by-16) for gzip/zlib: `DecodeStdlibFlate6` 800 → 879 MB/s (+10%, noisy); other flate/pattern/zip/fawarc/LZMA2/XZ/zstd/MD5/XXH64 optimizations not done (honest gap). Fuzz 8 s per parser: LZMA2 588 491, LZMA1 214 976, xz 237 177, `FuzzDecodeBlock` 623 231, `FuzzScanAVInput` 225 773 execs — PASS, no findings. FP audit (`FAW_FP_AUDIT=1`) 450 clean files → 0 findings; EICAR 100 / FP 0.
+- **Docs/branding.** Alpha 0.25 kept as pre-Beta 1 (not RC); `docs/BETA1.md`, README banner, web-UI banner/modal ("alpha 0.25 — pre-Beta 1", done/in-progress/todo statuses, 24/24 headless), `docs/FAW4.md` status pre-Beta.
+- **Checks.** Engine vet 0 / tests PASS / Linux build OK; Fawusk vet 0 / tests PASS (`fawusk` 25.5 s, `internal/faw4` 18.0 s, `internal/l10n`, `security`) / Linux build OK; fpCheck on release EXE: 726 files, 806/806 non-clean 0, score 0, EICAR 100.
+
 ## Alpha 0.24 (main) - Beta 1 preparation: scrypt, durability, CLI, CustomAV v6, folder cleanup (Engine 1.4.0)
 
 **Beta 1 is coming.** 0.24 closes the main Beta 1 blockers and announces Beta 1; a bit more time is still needed for polish and tests (see `docs/BETA1.md`).
