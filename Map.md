@@ -8,18 +8,20 @@ _Последнее обновление: 28.12.2026._
 
 ## Текущее состояние
 
-- **Релиз:** Fawusk **Beta 1** (первый бета-релиз), Engine **2.0.0**, `lawo-av/2.0.0`, CLI `beta 1`.
-- **Git:** ветка `main` = `new-engine`; annotated tag `beta1` → коммит `b6ed2538`; release id `499582253` (prerelease, не draft).
-- **Обложка:** `docs/covers/RELEASE_COVER_BETA1.png` — современный стиль Fawusk (тёмно-синяя hero-панель, светлая карточка, без кибер-неона), PIL `make_cover2.py`; 1600×900, 321 059 Б, sha256 `790b0950…`; текст «Fawusk Beta 1 · Engine 2.0.0» (не «Fawusk 1.0»).
-- **Ассеты релиза** (`dist/`, в `SHA256SUMS.txt` только 4 файла Beta 1):
-  - `Fawusk-beta1.exe` — 9 774 592 Б (1.0.0.0 / `beta 1`);
-  - `Fawusk-beta1-setup.exe` — 3 333 487 Б;
-  - `Fawusk-beta1-linux-x64.tar.gz` — 4 151 144 Б;
-  - `Fawusk-beta1-linux-x64-installer.run` — 4 164 058 Б;
-  - `SHA256SUMS.txt` — 371 Б, 4 строки, без self-строки.
+- **Релиз:** Fawusk **Beta 1.1** (багфикс-релиз после первой беты), Engine **2.0.1**, `lawo-av/2.0.1`, CLI `beta 1.1`.
+- **Git:** ветка `main` = `new-engine`; annotated tag `beta1.1` → релизный коммит `db38833c`; release id `500339254` (prerelease, не draft, новее beta1).
+- **Что вошло в Beta 1.1:** глубокий баг-хант, **44 реальных бага** с регресс-тестами: 18 engine (короткие записи/ошибки, nil-аргументы/контекст, парсеры), 8 Fawusk/FAW 4 (ELF-overflow паники, CFB циклическая FAT, base64 >2 МиБ, FAW 4 prefetch priority, Close() при распаковке, формат в GUI после смены языка, dot-файлы), 18 web UI/UI-сервер (HTTP-методы, строгий JSON, валидации, FIFO, симлинк-папки, Content-Disposition, inline-видео, конкурентный прогресс; фронт: токен, 403, пароль после unlock, имена распаковки, bold-модалка).
+- **Обложка:** `docs/covers/RELEASE_COVER_BETA11.png` — современный стиль Fawusk (без кибер-неона), PIL `make_cover2.py`; 1600×900, 310 606 Б, sha256 `f4873cff…`; текст «Fawusk Beta 1.1 · Engine 2.0.1».
+- **Ассеты релиза** (`dist/`, в `SHA256SUMS.txt` только 4 файла Beta 1.1):
+  - `Fawusk-beta1.1.exe` — 9 775 616 Б (1.1.0.0 / `beta 1.1`, sha256 `d023902b…`);
+  - `Fawusk-beta1.1-setup.exe` — 3 334 841 Б (`8149513e…`);
+  - `Fawusk-beta1.1-linux-x64.tar.gz` — 4 152 875 Б (`fd194cfb…`);
+  - `Fawusk-beta1.1-linux-x64-installer.run` — 4 165 207 Б (`8de1acc5…`);
+  - `SHA256SUMS.txt` — 379 Б, 4 строки, без self-строки (sha256 `36f63e13…`).
+- **fpCheck:** PASS — 779 файлов, raw 15 816 720 Б, zip 9 227 972 Б, coverage 875/875, non_clean 0, score 0, findings 0, EICAR 100.
 - **Объём кода (28.12.2026):** 58 978 непустых строк кода без комментариев (Engine 31 069, Fawusk Go 23 362, UI 3 622, скрипты 925); ~1 345 582 непробельных символов (1 715 625 с отступами). Тесты и доки не входят. Цель пользователя — 120 000 строк чистого кода; честно добивать обёртками нельзя, только реальные подсистемы.
-- **Независимая проверка agent-1:** PASS по Beta 1 (clean clone, тесты, FP/EICAR, обложка, ассеты).
-- **Осталось после Beta 1:** внешний криптоаудит (scrypt/AES-GCM/FAW 4 v1), подпись сборок/SmartScreen, реальные прогоны Linux-дистрибутива и чистой Windows VM, `-race` в CI (локально нет gcc), длинные fuzz 60 с+ (сейчас 30 с) и soak `count>2`.
+- **Независимая проверка agent-1:** PASS по Beta 1; проверка Beta 1.1 запрошена после релиза.
+- **Осталось после Beta 1.1:** внешний криптоаудит (scrypt/AES-GCM/FAW 4 v1), подпись сборок/SmartScreen, реальные прогоны Linux-дистрибутива и чистой Windows VM, `-race` в CI (локально нет gcc), длинные fuzz 60 с+ и soak; 32-битной сборки не было.
 
 ## Быстрая навигация по коду
 
@@ -51,6 +53,13 @@ _Последнее обновление: 28.12.2026._
 - **Правила:** никаких фоновых fuzz/soak/бенчмарков; `-p 1`; `GOMAXPROCS=4`; `generate_image` не использовать (обложки только PIL/вектор); коммиты от `14goga1000-create <14goga1000@gmail.com>`; токен GitHub не хранить в `UserInfoOpenCode`; обложка в первой строке тела релиза — ровно один `<img>`; SHA256SUMS только по файлам текущей версии; agent-1 не пинговать без нужды.
 
 ## Хронология изменений (новое сверху)
+
+### 28.12.2026 — Beta 1.1: глубокий баг-хант (44 фикса), Engine 2.0.1, релиз
+- **44 реальных бага** найдено и исправлено (каждый с регресс-тестом): **18 engine** (short-write/ошибки в faweng/archive/zstd; nil-аргументы/ctx в faweng/deflate/xz/facade; RAR3 ext times, ZIP DOS-даты, PDF CR, CFB truncated, strconvx prefix underscore, полное чтение + io.EOF в archive/pefmt); **8 Fawusk/FAW 4** (переполнения/phdr/PT_INTERP → паника ELF; CFB циклическая FAT 69 КБ → 50 МБ; потеря base64 >2 МиБ; мёртвый FAW 4 priority prefetch; потеря ошибки Close() при распаковке; путаница форматов в GUI после смены языка; `.env` → `.faw`); **18 web UI/UI-сервер** (HTTP-методы включая GET /api/quit; строгий JSON; валидации snooze/пароль/путь; FIFO; симлинк-папки; Content-Disposition; inline-видео; state snapshot; concurrent activeN; фронт: sessionStorage-токен, локализованный 403, пароль после unlock, имена распаковки, bold-модалка, подсказка).
+- **Версии/сборка:** `beta 1.1`, Engine `2.0.1`, `lawo-av/2.0.1`, Windows-ресурсы `1.1.0.0`; артефакты `Fawusk-beta1.1*`; `update.go` понимает `beta N.M` (`beta1.1` > `beta1`); `update_sums.py` выделяет beta1.1; `build_linux.py` сам обновляет SHA256SUMS.
+- **Обложка:** `docs/covers/RELEASE_COVER_BETA11.png` 310 606 Б sha `f4873cff…` (современный стиль Fawusk).
+- **Проверки:** engine/root `go vet` 0; `go test -p 1 -count=1 -timeout=600s ./...` PASS (root `fawusk` 21.165 с, `faw4` 14.605 с, `l10n` 0.024 с, `security` 0.154 с); Linux build OK; engine fuzz 15 с × 7 PASS; GUI smoke PASS; fpCheck PASS 779 файлов / raw 15 816 720 / zip 9 227 972 / 875/875 clean / score 0 / EICAR 100.
+- **Релиз:** коммит `db38833c`, tag `beta1.1`, release `500339254` (prerelease); 4 ассета + SHA256SUMS 379 Б; agent-1 проверка запрошена.
 
 ### 28.12.2026 — Beta 1: финальная обложка, FP-фиксы, релиз
 - **Обложка** переведена на современный стиль Fawusk (`make_cover2.py`): hero-панель, карточка, буллеты; по замечанию пользователя убрано «Fawusk 1.0» → «Fawusk Beta 1 · Engine 2.0.0». Файл 321 059 Б, sha `790b0950…`.
