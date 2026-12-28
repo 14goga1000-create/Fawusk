@@ -9,6 +9,80 @@ import (
 	"time"
 )
 
+// BenchmarkFAW4DecodeLargeCatalogue tracks peak allocation pressure in the
+// catalogue parser. The entry count stays below the format's name-byte limit.
+func BenchmarkFAW4DecodeLargeCatalogue(b *testing.B) {
+	const count = 12000
+	cat := &faw4Catalogue{Entries: make([]faw4Entry, 0, count)}
+	for i := 0; i < count; i++ {
+		cat.Entries = append(cat.Entries, faw4Entry{archiveEntry: archiveEntry{
+			Name:      fmt.Sprintf("f/%05d", i),
+			SizeKnown: true,
+		}})
+	}
+	raw, err := encodeFAW4Catalogue(cat)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ReportMetric(float64(len(raw)), "catalogue-B")
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		got, err := decodeFAW4Catalogue(raw, faw4BlockFast, false)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if len(got.Entries) != count {
+			b.Fatalf("entries=%d", len(got.Entries))
+		}
+	}
+}
+
+func faw4InspectBenchmarkArchive(b *testing.B) string {
+	b.Helper()
+	src := faw4PerfCorpus(b, 16<<20)
+	out := filepath.Join(b.TempDir(), "inspect.faw")
+	ctx := withFAW4Options(context.Background(), faw4Options{
+		Codec:           "zstd",
+		NoSync:          true,
+		RecoveryPercent: 5,
+	})
+	if err := packFAW4(ctx, []string{src}, out, 1, nil); err != nil {
+		b.Fatal(err)
+	}
+	return out
+}
+
+func BenchmarkFAW4Inspect(b *testing.B) {
+	out := faw4InspectBenchmarkArchive(b)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := Inspect(context.Background(), out); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkFAW4Verify(b *testing.B) {
+	out := faw4InspectBenchmarkArchive(b)
+	b.SetBytes(16 << 20)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := Verify(context.Background(), out, nil); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkFAW4PreviewRepair(b *testing.B) {
+	out := faw4InspectBenchmarkArchive(b)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := PreviewRepair(context.Background(), out); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 func faw4PerfCorpus(b *testing.B, total int) string {
 	b.Helper()
 	dir := b.TempDir()

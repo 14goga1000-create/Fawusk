@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/crc32"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -1020,6 +1021,32 @@ func TestFAW4RecoveryMetadataHardening(t *testing.T) {
 	if _, e := faw4RepairPass(context.Background(), mp, info, true); e == nil {
 		t.Fatal("malformed CRC table accepted")
 	}
+	for name, malformed := range map[string]*faw4RecoveryInfo{
+		"missing data slices": {
+			SliceSize: faw4RecoverySlice, ProtectedLen: 2 * faw4RecoverySlice,
+			ParityOffset: 2 * faw4RecoverySlice,
+			Stripes:      []faw4RecoveryStripe{{K: 1, M: 1, CRCs: make([]uint32, 2)}},
+		},
+		"extra data slices": {
+			SliceSize: faw4RecoverySlice, ProtectedLen: faw4RecoverySlice,
+			ParityOffset: faw4RecoverySlice,
+			Stripes:      []faw4RecoveryStripe{{K: 2, M: 1, CRCs: make([]uint32, 3)}},
+		},
+		"parity outside file": {
+			SliceSize: faw4RecoverySlice, ProtectedLen: faw4RecoverySlice,
+			ParityOffset: 3 * faw4RecoverySlice,
+			Stripes:      []faw4RecoveryStripe{{K: 1, M: 1, CRCs: make([]uint32, 2)}},
+		},
+		"overflowing parity": {
+			SliceSize: faw4RecoverySlice, ProtectedLen: faw4RecoverySlice,
+			ParityOffset: ^uint64(0) - uint64(faw4RecoverySlice) + 1,
+			Stripes:      []faw4RecoveryStripe{{K: 1, M: 1, CRCs: make([]uint32, 2)}},
+		},
+	} {
+		if _, e := faw4RepairPass(context.Background(), mp, malformed, true); e == nil {
+			t.Fatalf("%s recovery layout accepted", name)
+		}
+	}
 	if mp.writes != 0 {
 		t.Fatalf("failed repair pass wrote %d times", mp.writes)
 	}
@@ -1152,6 +1179,7 @@ func TestFAW4EncryptedMetadataNoPlaintextLeak(t *testing.T) {
 type faw4MemPatcher struct {
 	data   []byte
 	writes int
+	short  bool
 }
 
 func (m *faw4MemPatcher) ReadAt(p []byte, off int64) (int, error) {
@@ -1169,11 +1197,38 @@ func (m *faw4MemPatcher) WriteAt(p []byte, off int64) (int, error) {
 	if off < 0 || off+int64(len(p)) > int64(len(m.data)) {
 		return 0, errors.New("short write")
 	}
+	if m.short && len(p) > 0 {
+		copy(m.data[off:], p[:len(p)-1])
+		return len(p) - 1, nil
+	}
 	copy(m.data[off:], p)
 	return len(p), nil
 }
 func (m *faw4MemPatcher) Size() int64  { return int64(len(m.data)) }
 func (m *faw4MemPatcher) Close() error { return nil }
+
+func TestFAW4RepairRejectsSuccessfulShortWrite(t *testing.T) {
+	data := faw4PseudoRandom(0x5a17, faw4RecoverySlice)
+	parity := faw4RSEncodeStripe([][]byte{data}, 1, 1, faw4RecoverySlice)[0]
+	all := make([]byte, 2*faw4RecoverySlice)
+	copy(all, data)
+	copy(all[faw4RecoverySlice:], parity)
+	info := &faw4RecoveryInfo{
+		SliceSize:    faw4RecoverySlice,
+		ProtectedLen: faw4RecoverySlice,
+		ParityOffset: faw4RecoverySlice,
+		Stripes: []faw4RecoveryStripe{{
+			K:    1,
+			M:    1,
+			CRCs: []uint32{crc32.ChecksumIEEE(data), crc32.ChecksumIEEE(parity)},
+		}},
+	}
+	all[123] ^= 0xff
+	p := &faw4MemPatcher{data: all, short: true}
+	if _, err := faw4RepairPass(context.Background(), p, info, true); !errors.Is(err, io.ErrShortWrite) {
+		t.Fatalf("repair short write error = %v, want %v", err, io.ErrShortWrite)
+	}
+}
 
 func TestFAW4RecoveryEncodingDeterministic(t *testing.T) {
 	root := t.TempDir()

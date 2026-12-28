@@ -241,27 +241,57 @@ func TestUIBeta11FSListingFollowsSymlinkDir(t *testing.T) {
 }
 
 func TestUIBeta11ConcurrentProgressActive(t *testing.T) {
-	_ = withWebWorkProgress(context.Background())
-	_ = withWebWorkProgress(context.Background())
-	ended := 0
-	defer func() {
-		for ended < 2 {
-			endWebWorkProgress()
-			ended++
+	resetWebWorkForTest()
+	a := withWebWorkProgress(context.WithValue(context.Background(), webWorkIDKey{}, "web-beta11-a"))
+	b := withWebWorkProgress(context.WithValue(context.Background(), webWorkIDKey{}, "web-beta11-b"))
+	emitWorkProgress(a, "pack", 1, 2)
+	emitWorkProgress(b, "read", 3, 4)
+	endWebWorkProgressID("web-beta11-b")
+	if snap := webWorkProgressSnapshotID("web-beta11-a"); snap["active"] != true || snap["phase"] != "pack" {
+		t.Fatalf("first progress changed when second ended: %#v", snap)
+	}
+	endWebWorkProgressID("web-beta11-a")
+}
+
+func TestUIBeta2ProgressOperationIDValidation(t *testing.T) {
+	s, ts := uiTestServer(t)
+	resp, body := uiAuthedRaw(t, s, ts.URL, "GET", "/api/progress?id=bad%2Fpath", "")
+	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(body), `"ok":false`) {
+		t.Fatalf("invalid progress operation ID: %d %s", resp.StatusCode, body)
+	}
+}
+
+func TestUIBeta2ProgressOperationHeaderIsolation(t *testing.T) {
+	resetWebWorkForTest()
+	s, ts := uiTestServer(t)
+
+	ctxA := withWebWorkProgress(context.WithValue(context.Background(), webWorkIDKey{}, "web-request-alpha"))
+	ctxB := withWebWorkProgress(context.WithValue(context.Background(), webWorkIDKey{}, "web-request-bravo"))
+	emitWorkProgress(ctxA, "pack", 100, 400)
+	emitWorkProgress(ctxB, "read", 300, 600)
+
+	for _, tc := range []struct {
+		id    string
+		phase string
+		done  float64
+	}{
+		{"web-request-alpha", "pack", 100},
+		{"web-request-bravo", "read", 300},
+	} {
+		resp, body := uiAuthedRaw(t, s, ts.URL, "GET", "/api/progress?id="+tc.id, "")
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("progress %s status=%d body=%s", tc.id, resp.StatusCode, body)
 		}
-	}()
-	endWebWorkProgress()
-	ended++
-	snap := webWorkProgressSnapshot()
-	if snap["active"] != true {
-		t.Fatalf("progress became inactive while a second operation is running: %#v", snap)
+		var got map[string]any
+		if err := json.Unmarshal(body, &got); err != nil {
+			t.Fatal(err)
+		}
+		if got["operation_id"] != tc.id || got["phase"] != tc.phase || got["done"] != tc.done {
+			t.Fatalf("progress %s crossed request state: %#v", tc.id, got)
+		}
 	}
-	endWebWorkProgress()
-	ended++
-	snap = webWorkProgressSnapshot()
-	if snap["active"] != false {
-		t.Fatalf("progress still active after all operations ended: %#v", snap)
-	}
+	endWebWorkProgressID("web-request-alpha")
+	endWebWorkProgressID("web-request-bravo")
 }
 
 func TestUIBeta11PreviewDispositionAndUnicode(t *testing.T) {

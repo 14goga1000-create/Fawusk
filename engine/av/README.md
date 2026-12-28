@@ -1,4 +1,4 @@
-# engine/av — независимый антивирусный движок (lawo-av/2.0.1, CustomAV v6)
+# engine/av — независимый антивирусный движок (lawo-av/2.1.0, CustomAV v6)
 
 `engine/av` (ранее `lawo/av`) — собственный статический антивирусный движок без сторонних библиотек и без импортов из Fawusk: только стандартная библиотека Go и `engine`/`engine/archive`. Проверяемые файлы не исполняются, сеть/телеметрия и файловые allowlist’ы не используются.
 
@@ -7,7 +7,7 @@
 - `Engine = NewEngine(Options)`; `Engine.Scan(ctx, Input) (Report, error)`, `Engine.ScanReader(ctx, InputReader) (Report, error)`; `Scan(ctx, Input, Options)`, `ScanReader(...)`, `ScanFAWARC(ctx, path, opts)`, `ScanFAWENG(ctx, path, opts)`.
 - `Input{Name string; Data []byte}`, `InputReader{Name string; Reader io.Reader; Size int64}`; `Options{Signatures *SignatureDB; MaxBytes, SampleLimit, MaxFindings}`; отмена через `ctx`, потоковое чтение чанками по 1 МиБ, полный SHA-256, bounded sample 16 МиБ.
 - `SignatureDB`: `BuiltinSignatureDB()` (EICAR exact), `NewSignatureDB([]Signature)`, `ParseSignatureDB(json)` (sidecar `version: 1|2`, `exact`/`contains`/`regex`, base64/hex, `severity/confidence/tags/scope`); находки `KNOWN_SIGNATURE` / `KNOWN_TEST_SIGNATURE`.
-- Отчёт v2: `report_version: 2`, `engine_version: "lawo-av/1.0.0"`, `ruleset_version`, `stats`, `findings` (`severity/confidence/stage/tags`), `files` (`path/size/sha256/format/state/entry/container_format/scan_complete/verdict/complete/coverage/analysis`), агрегированный `coverage`; поля совместимы с рендером/декодером Fawusk (`archive_sha256`, `archive_size`, `container_format`, `scan_scope`, `outer_integrity_ok`, `user_override`, `report_truncated`, `verdict`, `score`, сигналы, `complete`, `scan_complete`, `checked_at`, `limitations`).
+- Отчёт v2: `report_version: 2`, `engine_version: "lawo-av/2.1.0"`, `ruleset_version`, `stats`, `findings` (`severity/confidence/stage/tags`), `files` (`path/size/sha256/format/state/entry/container_format/scan_complete/verdict/complete/coverage/analysis`), агрегированный `coverage`; поля совместимы с рендером/декодером Fawusk (`archive_sha256`, `archive_size`, `container_format`, `scan_scope`, `outer_integrity_ok`, `user_override`, `report_truncated`, `verdict`, `score`, сигналы, `complete`, `scan_complete`, `checked_at`, `limitations`).
 ## Детекторы и эвристики
 
 - **Контекст/скрипты:** построчный разбор текста/скриптов с AC-префильтром (fold-lowercase без копирования строки), high-risk команды (`certutil -urlcache`, `powershell -enc`, `vssadmin delete shadows`, `mshta`, `bitsadmin /transfer`, `reg add ...\Run`, `CreateObject(WScript.Shell...)`, `DownloadString`, shell+URL); находки `SCRIPT_CAPABILITY` (malware 45) и `HIGH_RISK_TEXT` (review 30).
@@ -23,6 +23,16 @@
 - `ctx` проверяется между чанками и в потоковом контекстном сканере; при отмене возвращается `ctx.Err()`. `Reader` с `(0, nil)` ограничен 100 пустыми чтениями (`io.ErrNoProgress`), бесконечные/битые потоки не зависают.
 - Лимиты: `MaxBytes`, `SampleLimit`, `MaxFindings`, bounded-лимиты PDF/Office/CFB/OVBA/стадий; маленькие известные файлы не занимают 16 МиБ sample/1 МиБ буфер, большие используют `sync.Pool`.
 - Тесты: EICAR/clear, sidecar v2, стадии/контекст, PE/ELF/PDF ObjStm/XFA/Office CFB/MS-OVBA, FAWARC-скан, отмена/лимиты/битая БД, мутации валидных PDF/OLE/OOXML/PE/ELF, 36 случайных corrupt-входов, parallel/pooled-сканы, seed-fuzz `FuzzScanAVInput`; `BenchmarkScanCleanText64MiB`.
+
+## Fawusk Beta 2 / Engine 2.1.0 / lawo-av 2.1.0 (working tree)
+
+- AV использует оптимизированный `internal/pattern`: подтверждённый 64-КиБ class benchmark ускорился примерно в **1.7-2.0x**, а число аллокаций matcher снизилось с 3 до 0 на операцию.
+- В facade добавлены пакетные `ScanBatch`, `InspectBatch`, `VerifyBatch`; progress callback изолирован от panic, поэтому пользовательский callback больше не обрывает весь batch. Добавлен regression-тест.
+- Добавлены `CodecCapabilities()` и `archive.Plan`; планирование архива защищено от `uint64` overflow при суммировании размеров и покрыто boundary/wrap тестом.
+- Неподтверждённый Base64 hot-path эксперимент полностью отменён до интеграции. В Beta 2 нет новой Base64-оптимизации и заявления об её ускорении.
+- Полные capped vet/test/Linux build, fuzz/soak и FP/EICAR ещё не завершены; этот раздел описывает working tree, а не выпущенный релиз.
+
+Исторический статус Engine 2.0.1 / lawo-av 2.0.1 (Fawusk Beta 1.1) сохранён ниже в релизных разделах без изменения результатов тех проверок.
 ## 1.0.0 (engine 1.0.0 / Fawusk Alpha 0.16)
 
 - Версии: `PackageVersion = "1.0.0"`, `EngineVersion = "lawo-av/1.0.0"`; API/JSON-семантика отчёта не менялись.

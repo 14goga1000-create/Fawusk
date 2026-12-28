@@ -8,8 +8,14 @@ _Последнее обновление: 28.12.2026._
 
 ## Текущее состояние
 
-- **Релиз:** Fawusk **Beta 1.1** (багфикс-релиз после первой беты), Engine **2.0.1**, `lawo-av/2.0.1`, CLI `beta 1.1`.
-- **Git:** ветка `main` = `new-engine`; annotated tag `beta1.1` → релизный коммит `db38833c`; release id `500339254` (prerelease, не draft, новее beta1).
+- **Текущий релиз:** Fawusk **Beta 2**, Engine **2.1.0**, `lawo-av/2.1.0`, CLI `beta 2`. Код и артефакты интегрированы и прошли финальный прогон под Windows Job Object hard cap 3% CPU.
+- **Git:** ветка `main`; базовый HEAD до Beta 2 `79415d0`. Релизная точка фиксируется тегом `beta2`.
+- **Beta 2 — Engine/API:** `CodecCapabilities`, `archive.Plan`, batch Verify/Inspect/Scan с отменой и частичными результатами; FAW 4 FormatCapabilities/Inspect/Verify/PreviewRepair без смены формата; исправлены overflow в Plan и паника progress callback.
+- **Beta 2 — безопасность/надёжность:** short-write в FAW 4, полный recovery preflight до записи, обнаружение изменения/подмены томов, защищённое CustomAV-хеширование, пустой Verify завершается на 100%.
+- **Beta 2 — скорость/размер:** большой каталог FAW 4 примерно +11–17%, память −39%; Engine class matcher примерно 1,7–2,0× и 3→0 allocations; stripped Linux binary одинаковой командой −8 192 Б. Single-volume замер шумный и не используется как claim; Base64 experiment полностью отменён.
+- **Beta 2 — UI:** отдельный progress ID/token для конкурентных операций, stage/current/total/speed/ETA/elapsed/stall/cancel; session history до 20 basename-only записей без паролей/токенов/полных путей; server progress map до 64 состояний без вытеснения active.
+- **CPU:** любые тесты, vet, build, benchmark, fuzz и executable checks запускать только через `C:\Users\User\.config\opencode\run_cpu_limited.ps1 -CpuPercent 3`; Job Object должен подтвердить CpuRate=300 до resume. Параллельные тяжёлые проверки запрещены.
+- **Предыдущий релиз:** Fawusk **Beta 1.1**, Engine **2.0.1**, `lawo-av/2.0.1`; tag `beta1.1`, коммит `db38833c`, release id `500339254`.
 - **Что вошло в Beta 1.1:** глубокий баг-хант, **44 реальных бага** с регресс-тестами: 18 engine (короткие записи/ошибки, nil-аргументы/контекст, парсеры), 8 Fawusk/FAW 4 (ELF-overflow паники, CFB циклическая FAT, base64 >2 МиБ, FAW 4 prefetch priority, Close() при распаковке, формат в GUI после смены языка, dot-файлы), 18 web UI/UI-сервер (HTTP-методы, строгий JSON, валидации, FIFO, симлинк-папки, Content-Disposition, inline-видео, конкурентный прогресс; фронт: токен, 403, пароль после unlock, имена распаковки, bold-модалка).
 - **Обложка:** `docs/covers/RELEASE_COVER_BETA11.png` — современный стиль Fawusk (без кибер-неона), PIL `make_cover2.py`; 1600×900, 310 606 Б, sha256 `f4873cff…`; текст «Fawusk Beta 1.1 · Engine 2.0.1».
 - **Ассеты релиза** (`dist/`, в `SHA256SUMS.txt` только 4 файла Beta 1.1):
@@ -27,7 +33,7 @@ _Последнее обновление: 28.12.2026._
 
 | Путь | Что там |
 |---|---|
-| `core.go` | `appVersion = "beta 1"`, версия/брендинг |
+| `core.go` | `appVersion = "beta 2"`, версия/брендинг |
 | `customav.go`, `customav_*.go` | CustomAV v6: правила, FP-логика, вложенные контейнеры, `avFAWVolumeName` |
 | `internal/faw4/` | FAW 4 v1: pack/read/repair/тома/шифрование; `testdata/` — 12 golden-фикстур (6 raw + 6 `.b64`) |
 | `update.go`, `update_test.go`, `update_beta_test.go` | Проверка обновлений: `alpha`/`beta`-теги, Beta = 1000+n (Beta 1 выше всех альф) |
@@ -44,13 +50,13 @@ _Последнее обновление: 28.12.2026._
 
 ## Как проверять (коротко и без нагрузки CPU)
 
-- Go: `C:\Users\User\AppData\Local\Programs\Go\bin` в `PATH`; TEMP/TMP = `C:\Users\User\AppData\Local\Temp\opencode\2b_tmp`; `GOMAXPROCS=4`.
+- Go: `C:\Users\User\AppData\Local\Programs\Go\bin` в `PATH`; TEMP/TMP = `C:\Users\User\AppData\Local\Temp\opencode\2b_tmp`; для проверок дополнительно `GOMAXPROCS=1`, `-p 1`.
 - Engine: `cd engine; go vet ./...; go test -p 1 -count=1 -timeout=600s ./...; GOOS=linux go build ./...`.
 - Fawusk: `go vet ./...; go test -p 1 -count=1 -timeout=600s ./...; GOOS=linux go build ./...`.
 - UI: `node --check linuxui/app.js`; Go-тесты UI в общем прогоне.
-- Релиз: `fawusk.fpCheck({exe: dist/Fawusk-beta1.exe})` — ожидается полное покрытие, `score 0`, `findings 0`, EICAR 100, non-clean 0; `scripts/windows_gui_smoke.ps1 -Exe dist/Fawusk-beta1.exe` — PASS.
+- Релиз Beta 2: source-only CustomAV gate сканером `dist/Fawusk-beta2.exe` — 794 верхнеуровневых файла / 890 объектов, полное покрытие, `score 0`, `findings 0`, non-clean 0; EICAR 100. `scripts/windows_gui_smoke.ps1 -Exe dist/Fawusk-beta2.exe` — PASS.
 - Сборка: `powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 -NsisDir 'C:\Program Files (x86)\NSIS'`; `python -X utf8 installer/build_linux.py`; `python -X utf8 installer/update_sums.py dist`.
-- **Правила:** никаких фоновых fuzz/soak/бенчмарков; `-p 1`; `GOMAXPROCS=4`; `generate_image` не использовать (обложки только PIL/вектор); коммиты от `14goga1000-create <14goga1000@gmail.com>`; токен GitHub не хранить в `UserInfoOpenCode`; обложка в первой строке тела релиза — ровно один `<img>`; SHA256SUMS только по файлам текущей версии; agent-1 не пинговать без нужды.
+- **Правила:** все тесты, vet, build, benchmark, fuzz, check-build, node/gofmt и другие executable-проверки запускать только через `C:\Users\User\.config\opencode\run_cpu_limited.ps1 -CpuPercent 3`; дополнительно `GOMAXPROCS=1`, `-p 1`; никаких фоновых fuzz/soak/бенчмарков; `generate_image` не использовать (обложки только PIL/вектор); коммиты от `14goga1000-create <14goga1000@gmail.com>`; токен GitHub не хранить в `UserInfoOpenCode`; обложка в первой строке тела релиза — ровно один `<img>`; SHA256SUMS только по файлам текущей версии; agent-1 не пинговать без нужды.
 
 ## Хронология изменений (новое сверху)
 

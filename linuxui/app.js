@@ -46,7 +46,7 @@
       plainFile: 'Обычный файл', plainFileHint: 'Ниже можно упаковать этот файл в архив.',
       emptyDir: 'Папка пуста', emptyArchiveDir: 'В этой папке архива нет файлов', notScanned: 'Архив не прочитан',
       reading: 'Чтение и проверка…', avIntro: 'CustomAV · проверка при открытии и создании архива', avIntroSub: 'Статический анализ без запуска файлов. Угрозы ищутся по понятным правилам, а не «на глаз».',
-      rows: 'элементов', sel: 'выбрано', footL: 'Windows-версия ставится установщиком; на Linux это локальный веб-интерфейс в браузере.', footR: 'Бета 1: тестируйте на копиях важных файлов',
+      rows: 'элементов', sel: 'выбрано', footL: 'Windows-версия ставится установщиком; на Linux это локальный веб-интерфейс в браузере.', footR: 'Проверяйте важные архивы на копиях',
       scannedN: 'Проверено записей: {n}',
       coverage: 'Покрытие', full: 'полное', partial: 'частичное', none: 'нет', clear: 'Угрозы не обнаружены', review: 'Требуется проверка', blocked: 'Заблокировано', incomplete: 'Проверка неполная', test: 'Тестовая сигнатура EICAR',
       permitted: 'Просмотр и распаковка разрешены', denied: 'Операции заблокированы CustomAV — откройте отчёт', lockHint: 'Распаковка и просмотр недоступны: CustomAV не разрешил операции с этим архивом. Подробности — в отчёте.',
@@ -103,7 +103,7 @@
       plainFile: 'Plain file', plainFileHint: 'You can pack this file into an archive below.',
       emptyDir: 'Folder is empty', emptyArchiveDir: 'No files in this archive folder', notScanned: 'Archive not read',
       reading: 'Reading and scanning…', avIntro: 'CustomAV · scanning on archive open and creation', avIntroSub: 'Static analysis without running files. Threats are matched by explainable rules, not guessed.',
-      rows: 'items', sel: 'selected', footL: 'The Windows build has an installer; on Linux this is a local web interface in your browser.', footR: 'Beta 1: test on copies of important files',
+      rows: 'items', sel: 'selected', footL: 'The Windows build has an installer; on Linux this is a local web interface in your browser.', footR: 'Test important archives on copies',
       scannedN: 'Scanned entries: {n}',
       coverage: 'Coverage', full: 'full', partial: 'partial', none: 'none', clear: 'No threats detected', review: 'Manual review needed', blocked: 'Blocked', incomplete: 'Scan incomplete', test: 'EICAR test signature',
       permitted: 'Preview and extraction are allowed', denied: 'Blocked by CustomAV — open the report', lockHint: 'Extraction and preview are unavailable: CustomAV did not permit operations on this archive. See the report.',
@@ -174,7 +174,8 @@
     extNeedZip: 'Для ZIP имя архива должно заканчиваться на .zip',
     badVolume: 'Размер тома должен быть целым числом от 0 до 1048576 МБ',
     passTooLong: 'Пароль длиннее 1024 символов',
-    elapsedOnly: 'Сервер пока не передаёт промежуточный прогресс — показано прошедшее время.',
+    elapsedOnly: 'Подготовка операции или этап без известного объёма.',
+    progressStalled: 'Нет новых данных о ходе операции. Операция ещё выполняется.',
     progressWait: 'Получение данных о ходе операции…',
     cancelOp: 'Отменить операцию',
     cancelling: 'Отмена…',
@@ -182,6 +183,12 @@
     unpackedOkStats: 'Распаковано в новую папку: {dest} · {size} за {t} · в среднем {speed}',
     packedStats: 'Архив создан: {out} · {t}',
     perSec: '/с',
+    metricElapsed: 'Прошло', metricSpeed: 'Скорость', metricEta: 'Осталось', metricProcessed: 'Обработано',
+    activityTitle: 'История операций', activitySub: 'Текущая сессия браузера', activityClear: 'Очистить',
+    activityEmpty: 'Завершённые операции появятся здесь.', activityPrivacy: 'Пароли, токены и полные пути не сохраняются.',
+    activityCount: '{n} операций', activityDone: 'Готово', activityFailed: 'Ошибка', activityCancelled: 'Отменено',
+    activityPack: 'Упаковка', activityUnpack: 'Распаковка', activityOpen: 'Проверка архива', activityPreview: 'Предпросмотр', activityBrowse: 'Чтение папки',
+    activityProcessed: '{done} из {total}', activityAverage: 'в среднем {speed}', activityNow: 'Выполняется',
     lockHintPass: 'Архив закрыт паролем: нажмите «Ввести пароль», чтобы прочитать список файлов и распаковать архив.',
     unlock: 'Ввести пароль',
     passTitle: 'Пароль архива',
@@ -210,24 +217,7 @@
     stopping: 'Остановка…',
     brFilterPh: 'Фильтр по имени в папке…',
     brNoMatch: 'В этой папке нет совпадений',
-    brFallback: 'Не удалось открыть папку ({e}). Открываю {path}.',
-    betaBannerText: 'Beta 1 вышла — первый бета-релиз Fawusk: стабильный формат FAW 4 v1, движок 2.0.0, CustomAV v6, CLI и новый интерфейс.',
-    betaMore: 'Подробнее',
-    betaDismissAria: 'Скрыть объявление о Beta 1',
-    betaModalTitle: 'Beta 1 вышла',
-    betaLead: 'Beta 1 — первый бета-релиз Fawusk: стабильный формат FAW 4 v1, движок 2.0.0, CustomAV v6, CLI и новый интерфейс. Вот что готово и что запланировано после беты.',
-    betaTagDone: 'Готово',
-    betaTagAfter: 'После беты',
-    betaItemFaw: 'FAW 4 v1 — стабильный формат: scrypt и PBKDF2, AES-256-GCM, Reed–Solomon 1–5%, тома, fsync и блокировки; golden-совместимость.',
-    betaItemPerf: 'Скорость FAW 4 и Engine 2.0.0 — конвейерная упаковка и распаковка, кэш и streaming, ускоренный scrypt (KDF-overlap).',
-    betaItemAv: 'CustomAV v6 — 15 новых детекторов, FP-аудит на чистой коллекции, EICAR и длинные fuzz/soak-кампании без падений.',
-    betaItemCli: 'CLI — pack, unpack, list, verify и repair с --help/--version работают на Linux и Windows.',
-    betaItemQa: 'Архитектура, документация и QA — facade Inspect/Verify, internal/faw4 и l10n, руководство, security/threat model, CLI-справка, CI-матрица и Windows GUI smoke.',
-    betaItemAudit: 'Внешний криптоаудит — независимая проверка FAW 4 v1, scrypt, recovery и AES-256-GCM.',
-    betaItemSign: 'Подпись сборок — подписи релизов и политика SmartScreen.',
-    betaItemReal: 'Реальные проверки — запуск на Linux-дистрибутивах, чистая Windows VM и Windows GUI-чеклист.',
-    betaItemRace: 'CI с -race — проверка гонок и длительные стресс-прогоны в CI.',
-    betaOutro: 'Спасибо, что прошли этот путь с Fawusk — впереди Beta 2 и стабильные релизы.'
+    brFallback: 'Не удалось открыть папку ({e}). Открываю {path}.'
   });
 
   Object.assign(I18N.en, {
@@ -277,7 +267,8 @@
     extNeedZip: 'For ZIP the archive name must end with .zip',
     badVolume: 'The volume size must be an integer between 0 and 1048576 MB',
     passTooLong: 'The password is longer than 1024 characters',
-    elapsedOnly: 'The server does not stream intermediate progress yet — elapsed time is shown.',
+    elapsedOnly: 'Preparing the operation or running a phase with an unknown size.',
+    progressStalled: 'No new progress data. The operation is still running.',
     progressWait: 'Fetching operation progress…',
     cancelOp: 'Cancel operation',
     cancelling: 'Cancelling…',
@@ -285,6 +276,12 @@
     unpackedOkStats: 'Extracted into a new folder: {dest} · {size} in {t} · average {speed}',
     packedStats: 'Archive created: {out} · {t}',
     perSec: '/s',
+    metricElapsed: 'Elapsed', metricSpeed: 'Speed', metricEta: 'Remaining', metricProcessed: 'Processed',
+    activityTitle: 'Operation history', activitySub: 'Current browser session', activityClear: 'Clear',
+    activityEmpty: 'Completed operations will appear here.', activityPrivacy: 'Passwords, tokens and full paths are never stored.',
+    activityCount: '{n} operations', activityDone: 'Done', activityFailed: 'Failed', activityCancelled: 'Cancelled',
+    activityPack: 'Packing', activityUnpack: 'Extraction', activityOpen: 'Archive check', activityPreview: 'Preview', activityBrowse: 'Folder read',
+    activityProcessed: '{done} of {total}', activityAverage: '{speed} average', activityNow: 'Running',
     lockHintPass: 'The archive is password-protected: click “Enter password” to read the file list and extract it.',
     unlock: 'Enter password',
     passTitle: 'Archive password',
@@ -313,30 +310,13 @@
     stopping: 'Stopping…',
     brFilterPh: 'Filter names in this folder…',
     brNoMatch: 'No matches in this folder',
-    brFallback: 'Could not open the folder ({e}). Trying {path}.',
-    betaBannerText: 'Beta 1 is out — the first Fawusk beta release: the stable FAW 4 v1 format, Engine 2.0.0, CustomAV v6, CLI and the new interface.',
-    betaMore: 'Details',
-    betaDismissAria: 'Dismiss the Beta 1 notice',
-    betaModalTitle: 'Beta 1 is out',
-    betaLead: 'Beta 1 is the first Fawusk beta release: the stable FAW 4 v1 format, Engine 2.0.0, CustomAV v6, CLI and the new interface. Here is what is ready and what is planned after the beta.',
-    betaTagDone: 'Done',
-    betaTagAfter: 'After Beta',
-    betaItemFaw: 'FAW 4 v1 — stable format: scrypt and PBKDF2, AES-256-GCM, Reed–Solomon 1–5%, volumes, fsync and locks; golden compatibility.',
-    betaItemPerf: 'FAW 4 and Engine 2.0.0 speed — pipelined packing and extraction, cache and streaming, faster scrypt (KDF-overlap).',
-    betaItemAv: 'CustomAV v6 — 15 new detectors, false-positive audit on a clean collection, EICAR and long fuzz/soak campaigns without crashes.',
-    betaItemCli: 'CLI — pack, unpack, list, verify and repair with --help/--version work on Linux and Windows.',
-    betaItemQa: 'Architecture, documentation and QA — Inspect/Verify facade, internal/faw4 and l10n, user guide, security/threat model, CLI reference, CI matrix and Windows GUI smoke.',
-    betaItemAudit: 'External crypto audit — independent review of FAW 4 v1, scrypt, recovery and AES-256-GCM.',
-    betaItemSign: 'Build signing — release signatures and SmartScreen policy.',
-    betaItemReal: 'Real-world checks — running on Linux distributions, a clean Windows VM and the Windows GUI checklist.',
-    betaItemRace: 'CI with -race — race detection and long stress runs in CI.',
-    betaOutro: 'Thank you for taking this journey with Fawusk — Beta 2 and stable releases are ahead.'
+    brFallback: 'Could not open the folder ({e}). Trying {path}.'
   });
 
   var FORMATS = ['faw4', 'faw4-zstd', 'faw4-lzma2', 'faw3', 'faw2', 'faw1', 'zip'];
   var PREFS_KEY = 'fawusk.ui.prefs.v1';
-  var BETA_NOTICE_KEY = 'beta1ReleaseNoticeDismissed';
-  var BETA_NOTICE_OLD_KEYS = ['beta1NoticeDismissed', 'beta1Rc1NoticeDismissed', 'alpha025NoticeDismissed', 'alpha026NoticeDismissed', 'alpha027NoticeDismissed'];
+  var ACTIVITY_KEY = 'fawusk.ui.activity.v1';
+  var ACTIVITY_MAX = 20;
   var ROW_STEP = 400;
 
   var S = {
@@ -344,7 +324,8 @@
     kind: '', path: '', listing: null, entries: [], prefix: '', av: null, entriesError: '',
     entriesCode: '', encrypted: false, archiveMeta: null, fileInfo: null,
     sel: new Set(), sort: { col: 'name', desc: false }, busy: false,
-    outTouched: false, unpackInit: false, filter: '', rowLimit: ROW_STEP, betaDismissed: false, lastPackedOutput: ''
+    outTouched: false, unpackInit: false, filter: '', rowLimit: ROW_STEP, lastPackedOutput: '',
+    activity: []
   };
 
   var currentRun = null, runSeq = 0;
@@ -379,6 +360,7 @@
     var opt = { method: body === undefined ? 'GET' : 'POST', headers: { 'X-Fawusk-Token': TOKEN }, credentials: 'same-origin' };
     if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
     if (opts.signal) opt.signal = opts.signal;
+    if (opts.headers) { for (var hk in opts.headers) if (Object.prototype.hasOwnProperty.call(opts.headers, hk)) opt.headers[hk] = opts.headers[hk]; }
     return fetch(path, opt).then(function (r) {
       return r.text().then(function (txt) {
         var j = null;
@@ -520,6 +502,98 @@
   }
 
   /* ---------------- Busy overlay + cancellable jobs ---------------- */
+  function newOperationID() {
+    var b = null;
+    try { b = new Uint8Array(16); crypto.getRandomValues(b); } catch (e) { b = null; }
+    if (b) {
+      var s = '';
+      for (var i = 0; i < b.length; i++) s += (b[i] + 256).toString(16).slice(1);
+      return 'web-' + s;
+    }
+    return 'web-' + Date.now().toString(36) + '-' + (++runSeq).toString(36) + '-fallback';
+  }
+  function safeActivityName(value) {
+    value = String(value || '').replace(/[\\/]+$/, '');
+    var name = basename(value);
+    if (!name || name === '/' || name === '.') return '';
+    return name.slice(0, 120);
+  }
+  function safeActivityNumber(value) {
+    var n = Number(value);
+    return isFinite(n) && n >= 0 ? Math.min(n, Number.MAX_SAFE_INTEGER || 9007199254740991) : 0;
+  }
+  function sanitizeActivityRow(x) {
+    if (!x || typeof x !== 'object') return null;
+    var kinds = { pack: 1, unpack: 1, preview: 1, browse: 1, open: 1 };
+    var statuses = { done: 1, failed: 1, cancelled: 1 };
+    if (!Object.prototype.hasOwnProperty.call(kinds, x.kind) ||
+        !Object.prototype.hasOwnProperty.call(statuses, x.status)) return null;
+    var at = Number(x.at);
+    if (!isFinite(at) || at <= 0) return null;
+    return {
+      kind: x.kind,
+      input: safeActivityName(x.input),
+      output: safeActivityName(x.output),
+      name: safeActivityName(x.name),
+      status: x.status,
+      at: Math.min(at, Number.MAX_SAFE_INTEGER || 9007199254740991),
+      elapsed: safeActivityNumber(x.elapsed),
+      bytes: safeActivityNumber(x.bytes),
+      rate: safeActivityNumber(x.rate)
+    };
+  }
+  function loadActivity() {
+    var rows = null;
+    try { rows = JSON.parse(sessionStorage.getItem(ACTIVITY_KEY) || 'null'); } catch (e) { rows = null; }
+    if (!Array.isArray(rows)) rows = [];
+    S.activity = rows.map(sanitizeActivityRow).filter(function (x) { return x !== null; }).slice(0, ACTIVITY_MAX);
+    saveActivity();
+  }
+  function saveActivity() {
+    var rows = (S.activity || []).map(sanitizeActivityRow).filter(function (x) { return x !== null; }).slice(0, ACTIVITY_MAX);
+    S.activity = rows;
+    try { sessionStorage.setItem(ACTIVITY_KEY, JSON.stringify(rows)); } catch (e) {}
+  }
+  function activityKindLabel(kind) {
+    return t(kind === 'pack' ? 'activityPack' : kind === 'unpack' ? 'activityUnpack' : kind === 'preview' ? 'activityPreview' : kind === 'browse' ? 'activityBrowse' : 'activityOpen');
+  }
+  function activityStatusLabel(status) {
+    return t(status === 'failed' ? 'activityFailed' : status === 'cancelled' ? 'activityCancelled' : 'activityDone');
+  }
+  function renderActivity() {
+    var list = $('activityList'), empty = $('activityEmpty'), count = $('activityCount'), clear = $('activityClear');
+    if (!list || !empty) return;
+    var rows = S.activity || [];
+    empty.classList.toggle('hidden', rows.length > 0);
+    list.classList.toggle('hidden', rows.length === 0);
+    if (count) count.textContent = rows.length ? t('activityCount', { n: rows.length }) : '';
+    if (clear) clear.disabled = rows.length === 0;
+    var html = '';
+    for (var i = 0; i < rows.length; i++) {
+      var x = rows[i], meta = [];
+      if (x.bytes > 0) meta.push(fmtBytes(x.bytes, true));
+      if (x.elapsed > 0) meta.push(fmtDur(x.elapsed));
+      if (x.rate > 0) meta.push(t('activityAverage', { speed: fmtBytes(x.rate, true) + t('perSec') }));
+      var when = '';
+      try { when = new Date(x.at).toLocaleTimeString(S.lang === 'RU' ? 'ru-RU' : 'en-US', { hour: '2-digit', minute: '2-digit' }); } catch (e) {}
+      var names = x.input && x.output ? x.input + ' → ' + x.output : (x.output || x.input || x.name || '');
+      html += '<li class="activity-item ' + esc(x.status) + '"><span class="activity-mark" aria-hidden="true"></span>' +
+        '<div class="activity-main"><div class="activity-name"><strong>' + esc(activityKindLabel(x.kind)) + '</strong>' + (names ? '<span>' + esc(names) + '</span>' : '') + '</div>' +
+        '<div class="activity-meta">' + esc(meta.join(' · ') || '—') + '</div></div>' +
+        '<div class="activity-result"><span>' + esc(activityStatusLabel(x.status)) + '</span><time>' + esc(when) + '</time></div></li>';
+    }
+    list.innerHTML = html;
+  }
+  function addActivity(run, status) {
+    if (!run || run.recorded || !run.kind) return;
+    run.recorded = true;
+    var bytes = run.finalDone > 0 ? run.finalDone : 0;
+    var rate = bytes > 0 && run.elapsedMs > 0 ? bytes / (run.elapsedMs / 1000) : 0;
+    S.activity.unshift({ kind: run.kind, input: run.safeInput || '', output: run.safeOutput || run.safeName || '', status: status || 'done', at: Date.now(), elapsed: run.elapsedMs || 0, bytes: bytes, rate: rate });
+    if (S.activity.length > ACTIVITY_MAX) S.activity.length = ACTIVITY_MAX;
+    saveActivity();
+    renderActivity();
+  }
   function setInert(on) {
     var els = [document.querySelector('header.top'), document.querySelector('main.wrap'), $('modal')];
     for (var i = 0; i < els.length; i++) {
@@ -538,7 +612,9 @@
     opts = opts || {};
     if (currentRun) stopRunProgress(currentRun);
     var run = {
-      id: ++runSeq, start: Date.now(), elapsedMs: 0, ctrl: null, signal: undefined,
+      id: ++runSeq, operationID: newOperationID(), start: Date.now(), elapsedMs: 0, ctrl: null, signal: undefined,
+      kind: opts.kind || '', safeName: safeActivityName(opts.safeName || opts.detail),
+      safeInput: safeActivityName(opts.input), safeOutput: safeActivityName(opts.output), recorded: false, finalDone: 0,
       cancelled: false, timer: 0, progress: !!opts.progress,
       progStopped: true, progTimer: 0, progCtrl: null, progSeq: 0,
       lastNote: null, lastDet: null, lastPct: null, lastPctText: null
@@ -555,6 +631,7 @@
     det.textContent = opts.detail || '';
     det.classList.toggle('hidden', !opts.detail);
     $('busyTime').textContent = fmtDur(0);
+    $('busySpeed').textContent = '—'; $('busyEta').textContent = '—'; $('busyProcessed').textContent = '—';
     var bar = $('busyBar'), fill = $('busyBarFill');
     if (bar) { bar.classList.remove('det'); bar.removeAttribute('aria-valuenow'); }
     if (fill) fill.style.width = '0%';
@@ -575,11 +652,12 @@
     return run;
   }
   function isCurrentRun(run) { return !!run && currentRun === run; }
-  function endRun(run) {
+  function endRun(run, status) {
     if (!run) return;
     stopRunProgress(run);
     if (run.timer) { clearInterval(run.timer); run.timer = 0; }
     run.elapsedMs = Date.now() - run.start;
+    addActivity(run, status || (run.cancelled ? 'cancelled' : 'done'));
     if (currentRun !== run) return;
     currentRun = null;
     S.busy = false;
@@ -600,7 +678,7 @@
     var cb = $('busyCancel');
     if (cb) { cb.disabled = true; cb.textContent = t('cancelling'); }
     try { run.ctrl.abort(); } catch (e) {}
-    endRun(run);
+    endRun(run, 'cancelled');
     toast(t('cancelled'));
   }
 
@@ -645,10 +723,15 @@
     var text = typeof j.text === 'string' ? j.text.replace(/\s+/g, ' ').trim() : '';
     var hasTotal = j.total !== null && j.total !== undefined && isFinite(total) && total > 0;
     var hasPercent = j.percent !== null && j.percent !== undefined && isFinite(pct);
+    var done = Number(j.done), rate = Number(j.rate_bps), eta = Number(j.eta_ms), stalled = j.stalled === true;
+    run.finalDone = isFinite(done) && done > 0 ? done : run.finalDone;
+    $('busySpeed').textContent = !stalled && isFinite(rate) && rate > 0 ? fmtBytes(rate, true) + t('perSec') : '—';
+    $('busyEta').textContent = !stalled && isFinite(eta) && eta >= 0 ? fmtDur(eta) : '—';
+    $('busyProcessed').textContent = hasTotal && isFinite(done) ? (fmtBytes(done, true) + ' / ' + fmtBytes(total, true)) : (isFinite(done) && done > 0 ? fmtBytes(done, true) : '—');
     if (active && hasTotal && hasPercent) {
       applyBusyProgress(run, Math.max(0, Math.min(100, pct)), text || t('progressWait'));
     } else {
-      applyBusyProgress(run, null, (active && text) ? text : t('elapsedOnly'));
+      applyBusyProgress(run, null, stalled ? t('progressStalled') : ((active && text) ? text : t('elapsedOnly')));
     }
   }
 
@@ -674,7 +757,8 @@
     var pc = null;
     if (typeof AbortController !== 'undefined') { try { pc = new AbortController(); } catch (e) { pc = null; } }
     run.progCtrl = pc;
-    api('/api/progress', undefined, pc ? { signal: pc.signal } : undefined).then(function (j) {
+    var popts = pc ? { signal: pc.signal } : {};
+    api('/api/progress?id=' + encodeURIComponent(run.operationID), undefined, popts).then(function (j) {
       if (run.progCtrl === pc) run.progCtrl = null;
       if (!isCurrentRun(run) || run.progStopped || seq !== run.progSeq) return;
       if (!j || typeof j !== 'object' || j.ok === false) { failRunProgress(run); return; }
@@ -795,27 +879,6 @@
         volume: (isFinite(vol) && vol > 0 && vol <= 1048576) ? vol : 0
       }));
     } catch (e) {}
-  }
-
-  function loadBetaNoticeState() {
-    try {
-      for (var i = 0; i < BETA_NOTICE_OLD_KEYS.length; i++) {
-        if (localStorage.getItem(BETA_NOTICE_OLD_KEYS[i]) !== null) localStorage.removeItem(BETA_NOTICE_OLD_KEYS[i]);
-      }
-    } catch (e) {}
-    try { S.betaDismissed = localStorage.getItem(BETA_NOTICE_KEY) === '1'; } catch (e) { S.betaDismissed = false; }
-  }
-  function updateBetaNotice() {
-    var n = $('betaNotice');
-    if (n) n.classList.toggle('hidden', !!S.betaDismissed);
-  }
-  function dismissBetaNotice() {
-    if (S.busy || S.betaDismissed) return;
-    S.betaDismissed = true;
-    try { localStorage.setItem(BETA_NOTICE_KEY, '1'); } catch (e) {}
-    updateBetaNotice();
-    var b = $('btnOpen');
-    if (b) { try { b.focus({ preventScroll: true }); } catch (e) { try { b.focus(); } catch (e2) {} } }
   }
 
   function applyI18n() {
@@ -1200,7 +1263,6 @@
 
   function renderAll() {
     applyI18n();
-    updateBetaNotice();
     refreshPwUI();
     $('pathInput').value = S.path || '';
     var fi = $('filterInput');
@@ -1211,6 +1273,7 @@
     renderCrumbs();
     renderTable();
     renderActions();
+    renderActivity();
   }
 
   function resetView() {
@@ -1256,15 +1319,15 @@
 
   function openDir(path) {
     if (S.busy) return;
-    var run = startRun({ title: t('loading'), detail: path, cancel: false });
+    var run = startRun({ title: t('loading'), detail: path, input: path, cancel: false, kind: 'browse' });
     api('/api/fs?path=' + encodeURIComponent(path)).then(function (j) {
       if (!isCurrentRun(run)) return;
-      endRun(run);
+      endRun(run, 'done');
       run.applied = true;
       applyOpen({ kind: 'dir', path: (j.listing && j.listing.path) || path, listing: j.listing }, '', false);
     }).catch(function (e) {
       if (!isCurrentRun(run)) { if (run.applied && !isAbort(e)) toast(apiErr(e), 'err'); return; }
-      endRun(run);
+      endRun(run, 'failed');
       if (isAbort(e)) return;
       var msg = t('errOpen') + ': ' + apiErr(e);
       showListAlert(msg);
@@ -1275,10 +1338,11 @@
     if (S.busy) return;
     path = String(path == null ? '' : path).trim();
     if (!path) { toast(t('errEmpty'), 'err'); return; }
-    var run = startRun({ title: t('reading'), detail: path, cancel: true, progress: true });
-    api('/api/open', { path: path, password: password || '' }, { signal: run.signal }).then(function (j) {
+    var run = startRun({ title: t('reading'), detail: path, input: path, cancel: true, progress: true, kind: 'open' });
+    api('/api/open', { path: path, password: password || '' }, { signal: run.signal, headers: { 'X-Fawusk-Operation': run.operationID } }).then(function (j) {
       if (!isCurrentRun(run)) return;
-      endRun(run);
+      var openFailed = j.kind === 'archive' && !!j.entries_error;
+      endRun(run, openFailed ? 'failed' : 'done');
       run.applied = true;
       var code = j.kind === 'archive' ? (j.entries_code || '') : '';
       if (j.kind === 'archive' && code === 'password_required' && !password) {
@@ -1294,7 +1358,7 @@
       applyOpen(j, code, j.kind === 'archive' && (code === 'password_required' || code === 'wrong_password'));
     }).catch(function (e) {
       if (!isCurrentRun(run)) { if (run.applied && !isAbort(e)) toast(apiErr(e), 'err'); return; }
-      endRun(run);
+      endRun(run, isAbort(e) ? 'cancelled' : 'failed');
       if (isAbort(e)) return;
       var msg = t('errOpen') + ': ' + apiErr(e);
       showListAlert(msg);
@@ -1986,12 +2050,13 @@
     closeModal();
     var inputs = (S.kind === 'dir' && S.sel.size > 0) ? Array.from(S.sel) : [S.path];
     var detail = output + ' · ' + formatName(format) + ' · ' + levelName(String(level));
-    var run = startRun({ title: t('packing'), detail: detail, cancel: true, progress: true });
+    var firstInput = inputs.length === 1 ? inputs[0] : '';
+    var run = startRun({ title: t('packing'), detail: detail, safeName: output, input: firstInput, output: output, cancel: true, progress: true, kind: 'pack' });
     var payload = { paths: inputs, format: format, level: level, output: output, skip_scan: !!skip };
     if (f4) { payload.password = f4.password; payload.recovery = f4.recovery; payload.volume_mb = f4.volume_mb; }
-    api('/api/pack', payload, { signal: run.signal }).then(function (j) {
+    api('/api/pack', payload, { signal: run.signal, headers: { 'X-Fawusk-Operation': run.operationID } }).then(function (j) {
       if (!isCurrentRun(run)) return;
-      endRun(run);
+      endRun(run, j.ok ? 'done' : 'failed');
       run.applied = true;
       if (j.av) S.av = j.av;
       if (j.ok) {
@@ -2008,7 +2073,7 @@
       if (j.av) { S.av = j.av; showReport(j.error); }
     }).catch(function (e) {
       if (!isCurrentRun(run)) { if (run.applied && !isAbort(e)) toast(apiErr(e), 'err'); return; }
-      endRun(run);
+      endRun(run, isAbort(e) ? 'cancelled' : 'failed');
       if (isAbort(e)) return;
       toast(apiErr(e), 'err');
     });
@@ -2049,17 +2114,18 @@
     if (selected && !selected.length) { toast(t('noSel'), 'err'); return; }
     var pw = $('unpackPassword').value;
     var stat = unpackStats(selected);
-    var run = startRun({ title: t('unpacking'), detail: dest, cancel: true, progress: true });
+    var run = startRun({ title: t('unpacking'), detail: dest, input: S.path, output: dest, cancel: true, progress: true, kind: 'unpack' });
+    if (stat && stat.allKnown) run.finalDone = stat.bytes;
     var body = { path: S.path, dest: dest, password: pw };
     if (selected && selected.length) body.selected = selected;
-    api('/api/unpack', body, { signal: run.signal }).then(function (j) {
+    api('/api/unpack', body, { signal: run.signal, headers: { 'X-Fawusk-Operation': run.operationID } }).then(function (j) {
       if (!isCurrentRun(run)) return;
-      endRun(run);
+      endRun(run, j.ok ? 'done' : 'failed');
       run.applied = true;
       finishUnpack(j, selected, dest, stat, run.elapsedMs, pw);
     }).catch(function (e) {
       if (!isCurrentRun(run)) { if (run.applied && !isAbort(e)) toast(apiErr(e), 'err'); return; }
-      endRun(run);
+      endRun(run, isAbort(e) ? 'cancelled' : 'failed');
       if (isAbort(e)) return;
       toast(apiErr(e), 'err');
     });
@@ -2111,7 +2177,7 @@
       if (pf) pf.focus();
       return;
     }
-    var run = startRun({ title: t('previewing'), detail: name, cancel: true });
+    var run = startRun({ title: t('previewing'), detail: name, input: S.path, output: name, cancel: true, kind: 'preview' });
     var opt = { method: 'POST', headers: { 'X-Fawusk-Token': TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ path: S.path, name: name, password: pw }), credentials: 'same-origin' };
     if (run.signal) opt.signal = run.signal;
     fetch('/api/preview', opt).then(function (r) {
@@ -2127,7 +2193,8 @@
       throw new Error(t('netErr'));
     }).then(function (blob) {
       if (!isCurrentRun(run)) return;
-      endRun(run);
+      run.finalDone = blob.size || 0;
+      endRun(run, 'done');
       run.applied = true;
       var base = basename(name).replace(/[\\/:*?"<>|]/g, '_');
       var ext = extOf(name);
@@ -2140,7 +2207,7 @@
       toast(t('previewOpened'), 'ok');
     }).catch(function (e) {
       if (!isCurrentRun(run)) { if (run.applied && !isAbort(e)) toast(apiErr(e), 'err'); return; }
-      endRun(run);
+      endRun(run, isAbort(e) ? 'cancelled' : 'failed');
       if (isAbort(e)) return;
       toast(apiErr(e), 'err');
     });
@@ -2352,34 +2419,6 @@
     openModal(t('keysTitle'), html, [{ label: t('close'), cls: 'primary', act: closeModal }], 'narrow', { opener: opener || null });
   }
 
-  function showBetaModal(opener) {
-    var items = [
-      ['betaTagDone', 'betaItemFaw'],
-      ['betaTagDone', 'betaItemPerf'],
-      ['betaTagDone', 'betaItemAv'],
-      ['betaTagDone', 'betaItemCli'],
-      ['betaTagDone', 'betaItemQa'],
-      ['betaTagAfter', 'betaItemAudit'],
-      ['betaTagAfter', 'betaItemSign'],
-      ['betaTagAfter', 'betaItemReal'],
-      ['betaTagAfter', 'betaItemRace']
-    ];
-    var html = '<div class="beta-modal"><p class="beta-lead">' + esc(t('betaLead')) + '</p><ul class="beta-list">';
-    for (var i = 0; i < items.length; i++) {
-      var tagKey = items[i][0];
-      var tagCls = tagKey === 'betaTagDone' ? 'done' : 'todo';
-      var text = t(items[i][1]);
-      var cut = text.indexOf(' — ');
-      if (cut < 0) cut = text.indexOf(' - ');
-      var head = cut > 0 ? text.slice(0, cut) : '';
-      var body = cut > 0 ? text.slice(cut + 3) : text;
-      html += '<li class="beta-item"><span class="beta-tag ' + tagCls + '">' + esc(t(tagKey)) + '</span>' +
-        '<div class="beta-item-txt">' + (head ? '<b>' + esc(head) + '</b> — ' : '') + esc(body) + '</div></li>';
-    }
-    html += '</ul><p class="beta-outro">' + esc(t('betaOutro')) + '</p></div>';
-    openModal(t('betaModalTitle'), html, [{ label: t('close'), cls: 'primary', act: closeModal }], 'narrow', { opener: opener || null });
-  }
-
   /* ---------------- Copy helpers ---------------- */
   function legacyCopy(text) {
     var ta = document.createElement('textarea');
@@ -2531,8 +2570,12 @@
   $('btnSettings').addEventListener('click', function () { if (!S.busy) showSettings(this); });
   $('btnQuit').addEventListener('click', function () { if (!S.busy) quitApp(this); });
   $('btnKeys').addEventListener('click', function () { if (!S.busy) showShortcutsModal(this); });
-  $('betaDetails').addEventListener('click', function () { if (!S.busy) showBetaModal(this); });
-  $('betaDismiss').addEventListener('click', dismissBetaNotice);
+  $('activityClear').addEventListener('click', function () {
+    if (S.busy) return;
+    S.activity = [];
+    saveActivity();
+    renderActivity();
+  });
   $('busyCancel').addEventListener('click', cancelRun);
   $('busy').addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && currentRun && currentRun.ctrl && !currentRun.cancelled) { e.preventDefault(); e.stopPropagation(); cancelRun(); }
@@ -2729,7 +2772,7 @@
 
   /* ---------------- Init ---------------- */
   loadPrefs();
-  loadBetaNoticeState();
+  loadActivity();
   syncFaw4Opts();
   setupPwField('packPassword', refreshPackUI);
   setupPwField('unpackPassword');

@@ -1,4 +1,4 @@
-# Engine 2.0.1 - own zero-dependency engine for Fawusk and CustomAV
+# Engine 2.1.0 - own zero-dependency engine for Fawusk and CustomAV
 
 This directory is the **engine/** module (`module engine/v2`, Go 1.25 directive) used by Fawusk on the `main` branch. It is a single self-contained Go engine: **no external modules, no third-party libraries, no downloads**. The Go standard library is used only behind documented ABI boundary seams (`internal/iox`, `contextx`, `timex`, `sys`, `fmtx`) to keep `io`/`context`/`time`/`os` types in public Go signatures; production `av`, `archive`, `cmd/fawarc` and `facade` contain no direct stdlib imports and every codec/parser is implemented inside the module.
 
@@ -16,7 +16,7 @@ This directory is the **engine/** module (`module engine/v2`, Go 1.25 directive)
   - `NewXZReader`, `NewXZReaderOptions`, `NewXZWriter`;
   - `OpenRARReader`, `NewRARReader`, `RARFileHeader`, `RAROptions`, `RARLink*`, `ErrRAR*`;
   - `OpenSevenZip`, `NewSevenZipReader`, `SevenZipFile`, `SevenZipReader`, `SevenZipReadCloser`, `SevenZipReadError`, `ErrSevenZipUnsupported`;
-  - `Version = "2.0.1"`.
+  - `Version = "2.1.0"`.
 - **Subpackages of the same module:** `engine/archive` (FAWARC01 archive layer + context-aware APIs, `cmd/fawarc`), `engine/av` (library-free CustomAV v2 static antivirus engine: streaming `Scan`/`ScanReader`, `SignatureDB` v1/v2, report v2, PE/ELF/PDF/Office/CFB/MS-OVBA detectors, `ScanFAWARC`/`ScanFAWENG`), `engine/cmd/engine` CLI.
 
 ## Usage
@@ -24,7 +24,7 @@ This directory is the **engine/** module (`module engine/v2`, Go 1.25 directive)
 From the Fawusk repository root, `Fawusk/go.mod` contains only a local module reference — no external `require`, no `go.sum`:
 
 ```go
-require engine/v2 v2.0.1
+require engine/v2 v2.1.0
 replace engine/v2 => ./engine
 ```
 
@@ -45,7 +45,17 @@ All external imports are forbidden in engine and Fawusk; `go list -deps ./...` c
 
 ## Roadmap
 
-See `ROADMAP.md`. Current milestone: **engine 2.0.1 / Fawusk Beta 1.1** - module `engine/v2`, 18 bug fixes from the Beta 1.1 bug-hunt pass with regression tests; engine 2.0.0 (Beta 1) delivered pattern/CRC64/MD5/Base64 optimizations, fuzz 30 s, FP audit 1200 clean = 0, Inspect/Verify API, FAW 4 v1 frozen, scrypt, fsync/locks, CLI, CustomAV v6. Next: external crypto audit, signing/SmartScreen, real Linux/clean VM, CI -race.
+See `ROADMAP.md`. Current milestone: **Engine 2.1.0 / lawo-av/2.1.0 / Fawusk Beta 2**. It adds batch operations, a codec capability registry, archive planning, and a measured pattern matcher optimization. Engine 2.0.1 / Fawusk Beta 1.1 remains documented below as a historical bugfix milestone.
+
+## Fawusk Beta 2 / Engine 2.1.0 (working tree)
+
+- **Measured pattern optimization:** `internal/pattern.Regexp.Match` reuses matcher scratch through a pool. `BenchmarkMatchClass64KiB` improved from 1.050-1.097 ms (65-68 MB/s, 3 allocs/op) to 567-617 us (116-126 MB/s, 0 allocs/op), approximately **1.7-2.0x**. Literal matching also moved from 3 to 0 allocs/op; its timing was too noisy for a reliable speed ratio.
+- **Batch facade API:** `VerifyBatch`, `InspectBatch`, and `ScanBatch`, with `BatchOptions`, `BatchProgress`, `BatchItemResult`, and `BatchResult`. Operations support limits, cancellation, per-item errors, partial results, and panic-isolated progress callbacks.
+- **Codec registry:** `CodecCapabilities()` returns a mutation-safe snapshot describing encode/decode, streaming, integrity, and version capabilities for the built-in codecs.
+- **Archive planning:** `archive.Plan` and `PlanReport` provide a limits-checked preview of entries, files, directories, and total input size before packing.
+- **Bug fixes:** archive planning now detects `uint64` total-size overflow before addition; a panic in a user progress callback no longer escapes and aborts a batch. Both fixes have focused regression tests.
+- **Base64 status:** the unverified hot-path experiment was fully reverted before integration. Beta 2 contains no new Base64 optimization and makes no Base64 speed claim.
+- **Validation status:** the final full vet/test/Linux build, fuzz/soak, FP/EICAR, binary-size comparison, and documentation verification are still pending. This working tree must not be described as release-ready until those capped checks pass.
 
 ## E1-3 design (AV v3 / engine 1.0-dev, working tree, no release bump)
 

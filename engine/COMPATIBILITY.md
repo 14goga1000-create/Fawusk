@@ -1,12 +1,19 @@
-# Engine 2.0.1 compatibility
+# Engine 2.1.0 compatibility
 
-- **Versions:** Engine 2.0.1 / lawo-av/2.0.1 / Fawusk Beta 1.1.
-- **Go module:** `engine/v2` (root `go.mod`: `require engine/v2 v2.0.1`, `replace engine/v2 => ./engine`). Zero third-party dependencies.
+- **Versions:** Engine 2.1.0 / lawo-av/2.1.0 / Fawusk Beta 2.
+- **Go module:** `engine/v2` (root `go.mod`: `require engine/v2 v2.1.0`, `replace engine/v2 => ./engine`). Zero third-party dependencies.
 - **Platforms:** Windows amd64, Linux amd64 (Go 1.25+).
 - **Archive formats:** FAW 1-3 read; FAW 4 v1 read/write, format frozen at Beta 1 (golden fixtures in `internal/faw4/testdata/`, SHA-256 pinned); legacy PBKDF2 (KDF ids 0/1) readable, new default scrypt + AES-256-GCM.
-- **Public API:** `facade.Engine.Inspect/InspectWithOptions`, `Verify/VerifyWithOptions`; codecs/archive/AV packages keep their Beta 1 signatures.
-- **CustomAV v6:** `lawo-av/2.0.0`, report JSON compatible with v2+ (`engine`, `version`, `verdict`, `score`, `complete`, `scan_scope`, `findings`, `container_format`).
-- **Stability promise:** no breaking format/API changes within Beta 1.x; FAW 4 v1 stays readable forever.
+- **Public API:** existing Inspect/Verify APIs remain; Beta 2 adds `VerifyBatch`, `InspectBatch`, `ScanBatch`, `CodecCapabilities()`, and `archive.Plan` without removing Beta 1.x signatures.
+- **CustomAV v6:** `lawo-av/2.1.0`, report JSON remains compatible with v2+ (`engine`, `version`, `verdict`, `score`, `complete`, `scan_scope`, `findings`, `container_format`).
+- **Stability promise:** no breaking FAW 4 v1 format change; Beta 1.x data remains readable.
+
+## Fawusk Beta 2 / Engine 2.1.0 (working tree)
+- Pattern matcher scratch pooling is measured at approximately **1.7-2.0x** for the 64 KiB class benchmark and reduces matcher allocations from 3 to 0 per operation.
+- New additive APIs: facade batch operations and result types, mutation-safe codec capability discovery, and limits-checked archive planning.
+- Correctness fixes: overflow-safe archive-plan size accounting and panic isolation for batch progress callbacks, each covered by a focused regression test.
+- The unverified Base64 hot-path experiment was fully reverted before Beta 2. No new Base64 optimization or speed improvement is included.
+- Final capped full-suite, Linux build, fuzz/soak, FP/EICAR, and size checks remain pending.
 
 ## Fawusk Beta 1 / Engine 2.0.0 - final
 - Versions: Engine 2.0.0 / lawo-av/2.0.0 / appVersion beta 1; module path `engine/v2`.

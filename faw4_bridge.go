@@ -13,10 +13,14 @@ import (
 // root services (settings, CustomAV, preview/sink, work progress).
 
 type (
-	faw4Options  = faw4.Options
-	archiveEntry = faw4.Entry
-	entryVisitor = faw4.EntryVisitor
-	report       = faw4.Report
+	faw4Options      = faw4.Options
+	faw4Capabilities = faw4.Capabilities
+	faw4ArchiveStats = faw4.ArchiveStats
+	faw4VerifyReport = faw4.VerifyReport
+	faw4RepairPlan   = faw4.RepairPlan
+	archiveEntry     = faw4.Entry
+	entryVisitor     = faw4.EntryVisitor
+	report           = faw4.Report
 )
 
 const (
@@ -119,4 +123,18 @@ func faw4VolumeSuffix(p string) (string, int, bool) { return faw4.VolumeSuffix(p
 
 func readFAW4Catalogue(ctx context.Context, p string) (*faw4.Catalogue, error) {
 	return faw4.ReadCatalogue(ctx, p)
+}
+
+func faw4FormatCapabilities() faw4Capabilities { return faw4.FormatCapabilities() }
+
+func inspectFAW4(ctx context.Context, p string) (faw4ArchiveStats, error) {
+	return faw4.Inspect(ctx, p)
+}
+
+func verifyFAW4(ctx context.Context, p string, progress report) (faw4VerifyReport, error) {
+	return faw4.Verify(ctx, p, progress)
+}
+
+func previewFAW4Repair(ctx context.Context, p string) (faw4RepairPlan, error) {
+	return faw4.PreviewRepair(ctx, p)
 }

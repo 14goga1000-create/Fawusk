@@ -1,13 +1,20 @@
-# Fawusk — Beta 1.1 (Engine 2.0.1, bugfix release)
+# Fawusk — Beta 2 (Engine 2.1.0)
 
-> **Beta 1.1 is out — bugfix release after the first beta.** 44 real bugs found and fixed in a deep bug hunt across engine, root/FAW 4, CLI and web UI (each with regression tests), on top of **Beta 1**: stable **FAW 4 v1** format (Zstd / LZMA2 / auto, scrypt + AES-256-GCM, Reed–Solomon recovery, volumes), own **Engine 2.0.1** (zero third-party dependencies), **CustomAV v6**, **CLI** (`pack`/`unpack`/`list`/`verify`/`repair`), Windows GUI and Linux web UI. After Beta 1: external crypto audit, signing/SmartScreen, real Linux/clean-VM checks, CI `-race`. See [docs/WHAT_IS_NEW_BETA1.md](docs/WHAT_IS_NEW_BETA1.md), [docs/BETA1.md](docs/BETA1.md), [docs/UPGRADING.md](docs/UPGRADING.md), [docs/FAQ.md](docs/FAQ.md).
+> **Beta 2 is the core API and workflow release.** Engine 2.1.0 adds batch operations, codec capabilities and archive planning. FAW 4 v1 gains read-only Inspect / Verify / PreviewRepair APIs without changing its frozen format. Windows and Linux/web interfaces gain isolated concurrent progress, speed/ETA/stall feedback and privacy-safe session history. See [docs/WHAT_IS_NEW_BETA2.md](docs/WHAT_IS_NEW_BETA2.md), [docs/UPGRADING.md](docs/UPGRADING.md), [docs/FAQ.md](docs/FAQ.md), and [Map.md](Map.md).
 
-**A minimal local Windows/Linux archiver being developed as a competitor to WinRAR and 7-Zip.** Beta 1.1; no demonstrated speed/compression/security superiority. Test on copies of important files.
+**A local Windows/Linux archiver being developed as a competitor to WinRAR and 7-Zip.** Beta 2; no demonstrated overall compression or security superiority. Test on copies of important files.
 
 ## Структура репозитория / Repository layout
 Краткая карта каталогов и правила размещения нового кода: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## English
+
+### New in Beta 2 (main) — core API, safer verification and workflow UI (Engine 2.1.0)
+- **Engine 2.1.0:** `CodecCapabilities()`, limits-checked `archive.Plan`, and batch Verify/Inspect/Scan with cancellation and partial results. Fixed total-size overflow and panic-prone observer callbacks.
+- **FAW 4 v1:** public read-only capabilities, Inspect, one-pass Verify and PreviewRepair; full-write and recovery-layout validation; changed/replaced volume detection; no format or crypto change.
+- **Measured improvements:** large catalogue decode about 11-17% faster and ~39% lower memory; class pattern matching about 1.7-2.0x faster with 3 -> 0 allocations; same-command stripped Linux binary 8,192 bytes smaller than Beta 1.1 baseline. No claim from the noisy filesystem benchmark.
+- **UI/workflow:** per-operation concurrent progress, speed/ETA/stalls, session-only 20-row sanitized activity history, bounded server state, Windows overflow-safe progress and better multivolume unpack naming.
+- **Security:** archive hashing rejects symlink/reparse substitution and detects mutation; public progress callbacks cannot crash the process; history stores no passwords, tokens or full paths.
 
 ### New in Beta 1.1 (main) — bugfix release, 44 fixes (Engine 2.0.1)
 - **Engine 2.0.1 — 18 fixes (each with regression test):** short writes/errors in faweng Indexed/Writer, archive Pack and WriteEntry (writer errors no longer masked as ErrCorrupt; context.Canceled preserved), zstd Encoder and ZstdEncoder (Write after Close errors, sticky Close error); nil-argument/nil-context validation in faweng Compress/Decompress, deflate, xz and facade ScanArchive/Extract; parser correctness for RAR3 ext times (n=1/2), invalid DOS dates in ZIP, PDF CR line endings, truncated CFB streams, strconvx `0x_1` prefix underscore, full read with io.EOF in archive ReaderAt and pefmt.

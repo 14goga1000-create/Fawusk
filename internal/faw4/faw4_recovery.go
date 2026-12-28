@@ -390,7 +390,7 @@ func faw4WriteRecovery(ctx context.Context, f *os.File, protectedLen int64, perc
 				}
 				for j := 0; j < m; j++ {
 					at := int64(parityStart) + int64(pl.parityIndex+j)*sliceSize
-					if _, e := f.WriteAt(parity[j], at); e != nil {
+					if e := faw4WriteFullAt(f, parity[j], at); e != nil {
 						results[idx].err = e
 						bad = true
 						break
@@ -430,10 +430,10 @@ func faw4WriteRecovery(ctx context.Context, f *os.File, protectedLen int64, perc
 	binary.LittleEndian.PutUint64(recHeader[40:48], parityBytes)
 	binary.LittleEndian.PutUint32(recHeader[48:52], crc32.ChecksumIEEE(meta))
 	binary.LittleEndian.PutUint32(recHeader[56:60], crc32.ChecksumIEEE(recHeader[:56]))
-	if _, e := f.WriteAt(recHeader, protectedLen); e != nil {
+	if e := faw4WriteFullAt(f, recHeader, protectedLen); e != nil {
 		return 0, e
 	}
-	if _, e := f.WriteAt(meta, protectedLen+int64(faw4RecoveryHdrSize)); e != nil {
+	if e := faw4WriteFullAt(f, meta, protectedLen+int64(faw4RecoveryHdrSize)); e != nil {
 		return 0, e
 	}
 	stored := int64(faw4RecoveryHdrSize) + int64(metadataLen) + int64(parityBytes)
@@ -737,10 +737,35 @@ func openFAW4Patcher(path string) (faw4Patcher, error) {
 // written to the archive or its volumes.
 func faw4RepairPass(ctx context.Context, p faw4Patcher, info *faw4RecoveryInfo, write bool) (int, error) {
 	bad := errors.New("Повреждена запись восстановления FAW 4")
-	if info == nil || info.SliceSize != faw4RecoverySlice || info.ProtectedLen == 0 || info.ParityOffset < info.ProtectedLen {
+	if p == nil || info == nil || info.SliceSize != faw4RecoverySlice || info.ProtectedLen == 0 || info.ParityOffset < info.ProtectedLen {
 		return 0, bad
 	}
 	sliceSize := info.SliceSize
+	fileSize := p.Size()
+	if fileSize < 0 || info.ProtectedLen > uint64(fileSize) || info.ParityOffset > uint64(fileSize) {
+		return 0, bad
+	}
+	// Validate the complete recovery layout before allocating stripe buffers or
+	// writing anything. Parsed archives already satisfy these invariants, but
+	// repair is also an internal API and must reject malformed direct inputs.
+	expectedData := (info.ProtectedLen + uint64(sliceSize) - 1) / uint64(sliceSize)
+	var dataSlices, paritySlices uint64
+	for _, st := range info.Stripes {
+		if st.K < 1 || st.K > faw4RecoveryMaxData || st.M < 1 || st.K+st.M > 256 || len(st.CRCs) != st.K+st.M {
+			return 0, bad
+		}
+		if dataSlices > ^uint64(0)-uint64(st.K) || paritySlices > ^uint64(0)-uint64(st.M) {
+			return 0, bad
+		}
+		dataSlices += uint64(st.K)
+		paritySlices += uint64(st.M)
+	}
+	if dataSlices != expectedData || paritySlices > (^uint64(0)-info.ParityOffset)/uint64(sliceSize) {
+		return 0, bad
+	}
+	if parityEnd := info.ParityOffset + paritySlices*uint64(sliceSize); parityEnd > uint64(fileSize) {
+		return 0, bad
+	}
 	fixed := 0
 	sliceCursor := uint64(0)
 	parityCursor := uint64(0)
@@ -819,7 +844,7 @@ func faw4RepairPass(ctx context.Context, p faw4Patcher, info *faw4RecoveryInfo, 
 					actual = int64(info.ProtectedLen - uint64(off))
 				}
 				if actual > 0 {
-					if _, e := p.WriteAt(data[i][:actual], off); e != nil {
+					if e := faw4WriteFullAt(p, data[i][:actual], off); e != nil {
 						return fixed, e
 					}
 				}
@@ -827,7 +852,7 @@ func faw4RepairPass(ctx context.Context, p faw4Patcher, info *faw4RecoveryInfo, 
 			}
 			for _, j := range badP {
 				off := int64(info.ParityOffset + (parityCursor+uint64(j))*uint64(sliceSize))
-				if _, e := p.WriteAt(parity[j], off); e != nil {
+				if e := faw4WriteFullAt(p, parity[j], off); e != nil {
 					return fixed, e
 				}
 				fixed++

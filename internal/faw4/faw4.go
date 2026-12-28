@@ -540,6 +540,7 @@ func decodeFAW4Catalogue(raw []byte, blockSize uint32, encrypted bool) (*faw4Cat
 	if bc != expectedBlocks || bc > maxFiles {
 		return nil, bad
 	}
+	cat.Blocks = make([]faw4Block, 0, int(bc))
 	var blockBytes uint64
 	overhead := uint64(0)
 	if encrypted {
@@ -588,6 +589,7 @@ func decodeFAW4Catalogue(raw []byte, blockSize uint32, encrypted bool) (*faw4Cat
 	if e != nil || ec > maxFiles {
 		return nil, bad
 	}
+	cat.Entries = make([]faw4Entry, 0, int(ec))
 	guard := newNameGuard()
 	var cursor uint64
 	for i := uint64(0); i < ec; i++ {
@@ -735,6 +737,7 @@ func faw4FirstInputFile(p string) string {
 type faw4Source struct {
 	paths  []string
 	files  []*os.File
+	infos  []os.FileInfo
 	starts []int64
 	sizes  []int64
 	total  int64
@@ -792,6 +795,7 @@ func openFAW4Source(p string) (*faw4Source, error) {
 			return fail(errors.New("Слишком большой файл FAW 4"))
 		}
 		s.files = append(s.files, f)
+		s.infos = append(s.infos, st)
 		s.starts = append(s.starts, total)
 		s.sizes = append(s.sizes, st.Size())
 		total += st.Size()
@@ -802,6 +806,33 @@ func openFAW4Source(p string) (*faw4Source, error) {
 
 func (s *faw4Source) Size() int64 { return s.total }
 
+// ensureUnchanged verifies that each volume still matches the regular-file
+// snapshot accepted by openFAW4Source. Reads use the open descriptor, but a
+// successful verification must not silently refer to a path replaced during
+// the operation.
+func (s *faw4Source) ensureUnchanged() error {
+	changed := errors.New("Архив FAW 4 изменён во время операции")
+	if s == nil || len(s.paths) != len(s.files) || len(s.files) != len(s.infos) || len(s.files) != len(s.sizes) {
+		return changed
+	}
+	for i, f := range s.files {
+		if f == nil || s.infos[i] == nil {
+			return changed
+		}
+		st, err := f.Stat()
+		if err != nil || !st.Mode().IsRegular() || st.Size() != s.sizes[i] ||
+			!st.ModTime().Equal(s.infos[i].ModTime()) || !os.SameFile(s.infos[i], st) {
+			return changed
+		}
+		lst, err := os.Lstat(s.paths[i])
+		if err != nil || !lst.Mode().IsRegular() || isLink(lst) || platformUnsafe(s.paths[i], lst) ||
+			lst.Size() != s.sizes[i] || !lst.ModTime().Equal(s.infos[i].ModTime()) || !os.SameFile(s.infos[i], lst) {
+			return changed
+		}
+	}
+	return nil
+}
+
 func (s *faw4Source) Close() error {
 	var first error
 	for _, f := range s.files {
@@ -810,6 +841,7 @@ func (s *faw4Source) Close() error {
 		}
 	}
 	s.files = nil
+	s.infos = nil
 	return first
 }
 
@@ -819,6 +851,11 @@ func (s *faw4Source) ReadAt(p []byte, off int64) (int, error) {
 	}
 	if len(p) == 0 {
 		return 0, nil
+	}
+	// The overwhelmingly common case is a single archive file. Avoid a
+	// binary search and the joined-volume loop on every block read.
+	if len(s.files) == 1 {
+		return s.files[0].ReadAt(p, off)
 	}
 	read := 0
 	for len(p) > 0 {
@@ -866,4 +903,17 @@ func faw4ReadFullAt(r io.ReaderAt, buf []byte, off int64) error {
 		return io.ErrUnexpectedEOF
 	}
 	return e
+}
+
+// faw4WriteFullAt rejects a successful short write. Trailers and recovery
+// slices are valid only when every requested byte reaches the file.
+func faw4WriteFullAt(w io.WriterAt, buf []byte, off int64) error {
+	n, e := w.WriteAt(buf, off)
+	if e != nil {
+		return e
+	}
+	if n != len(buf) {
+		return io.ErrShortWrite
+	}
+	return nil
 }

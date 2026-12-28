@@ -891,7 +891,7 @@ func packFAW4(ctx context.Context, inputs []string, output string, level int, pr
 	if len(catStored) > 0 {
 		clear(catStored)
 	}
-	if _, e := tmp.WriteAt(trailerBytes, offset); e != nil {
+	if e := faw4WriteFullAt(tmp, trailerBytes, offset); e != nil {
 		return e
 	}
 	offset += faw4TrailerSize

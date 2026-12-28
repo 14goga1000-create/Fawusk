@@ -70,7 +70,7 @@ jobs:
         shell: pwsh
         run: |
           python installer/build_linux.py
-          python installer/update_sums.py dist
+          python installer/update_sums.py dist Fawusk-beta2
       - name: Show artifacts and checksums
         shell: pwsh
         run: |
@@ -78,11 +78,11 @@ jobs:
           Get-Content dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Fawusk-beta1.1-windows-linux-x64
+          name: Fawusk-beta2-windows-linux-x64
           path: |
-            dist/Fawusk-beta1.1*.exe
-            dist/Fawusk-beta1.1*-linux-x64.tar.gz
-            dist/Fawusk-beta1.1*-linux-x64-installer.run
+            dist/Fawusk-beta2*.exe
+            dist/Fawusk-beta2*-linux-x64.tar.gz
+            dist/Fawusk-beta2*-linux-x64-installer.run
             dist/SHA256SUMS.txt
             README.md
             LICENSE

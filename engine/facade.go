@@ -46,3 +46,9 @@ func Default() *Engine { return facade.Default() }
 // DetectFormat detects engine containers, common executable/document/archive
 // magic and otherwise falls back to a bounded text/binary heuristic.
 func DetectFormat(data []byte) FormatInfo { return facade.DetectFormat(data) }
+
+// Batch API types for multi-file inspect/verify operations.
+type BatchOptions = facade.BatchOptions
+type BatchProgress = facade.BatchProgress
+type BatchItemResult = facade.BatchItemResult
+type BatchResult = facade.BatchResult

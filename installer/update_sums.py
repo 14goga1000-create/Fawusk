@@ -10,9 +10,6 @@ import os
 import re
 import sys
 
-out = sys.argv[1] if len(sys.argv) > 1 else 'dist'
-prefix = sys.argv[2] if len(sys.argv) > 2 else None
-
 _VERSION_GROUP_RE = re.compile(r'^Fawusk-((?:alpha-\d+(?:\.\d+)?)|(?:beta\d+(?:\.\d+)?))(?=[-.])')
 
 
@@ -23,41 +20,55 @@ def version_group(name):
     return 'Fawusk-' + m.group(1)
 
 
-candidates = []
-for f in os.listdir(out):
-    full = os.path.join(out, f)
-    if not os.path.isfile(full):
-        continue
-    if not (f.endswith('.exe') or f.endswith('.tar.gz') or f.endswith('.run')):
-        continue
-    if not (f.startswith('Fawusk-alpha-') or f.startswith('Fawusk-beta') or version_group(f)):
-        continue
-    if prefix and not f.startswith(prefix):
-        continue
-    candidates.append(f)
-
-if prefix:
-    names = sorted(candidates)
-elif candidates:
-    groups = {}
-    for f in candidates:
-        g = version_group(f)
-        if g is None:
+def artifact_names(out, prefix=None):
+    candidates = []
+    for name in os.listdir(out):
+        full = os.path.join(out, name)
+        if not os.path.isfile(full):
             continue
-        groups.setdefault(g, []).append(f)
-    newest = max(groups, key=lambda g: max(os.path.getmtime(os.path.join(out, f)) for f in groups[g]))
-    names = sorted(groups[newest])
-else:
-    names = []
+        if not (name.endswith('.exe') or name.endswith('.tar.gz') or name.endswith('.run')):
+            continue
+        if version_group(name) is None:
+            continue
+        if prefix and not name.startswith(prefix):
+            continue
+        candidates.append(name)
 
-lines = []
-for n in names:
-    h = hashlib.sha256()
-    with open(os.path.join(out, n), 'rb') as f:
-        for chunk in iter(lambda: f.read(1 << 20), b''):
-            h.update(chunk)
-    lines.append('%s  %s\n' % (h.hexdigest(), n))
-with open(os.path.join(out, 'SHA256SUMS.txt'), 'w', encoding='ascii', newline='\n') as f:
-    f.writelines(lines)
-for l in lines:
-    print(l.rstrip())
+    if prefix:
+        return sorted(candidates)
+    if not candidates:
+        return []
+
+    groups = {}
+    for name in candidates:
+        groups.setdefault(version_group(name), []).append(name)
+    newest = max(
+        groups,
+        key=lambda group: max(os.path.getmtime(os.path.join(out, name)) for name in groups[group]),
+    )
+    return sorted(groups[newest])
+
+
+def write_sums(out, prefix=None):
+    lines = []
+    for name in artifact_names(out, prefix):
+        h = hashlib.sha256()
+        with open(os.path.join(out, name), 'rb') as artifact:
+            for chunk in iter(lambda: artifact.read(1 << 20), b''):
+                h.update(chunk)
+        lines.append('%s  %s\n' % (h.hexdigest(), name))
+    with open(os.path.join(out, 'SHA256SUMS.txt'), 'w', encoding='ascii', newline='\n') as sums:
+        sums.writelines(lines)
+    return lines
+
+
+def main(argv=None):
+    args = sys.argv[1:] if argv is None else argv
+    out = args[0] if args else 'dist'
+    prefix = args[1] if len(args) > 1 else None
+    for line in write_sums(out, prefix):
+        print(line.rstrip())
+
+
+if __name__ == '__main__':
+    main()

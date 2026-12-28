@@ -1,6 +1,19 @@
-# Engine 2.0.1 Roadmap
+# Engine 2.1.0 Roadmap
 
-## Current milestone: engine 2.0.1 (Fawusk Beta 1.1 - bugfix release)
+## Current milestone: Engine 2.1.0 / lawo-av/2.1.0 (Fawusk Beta 2)
+
+- [x] Pattern matcher scratch pooling: measured `MatchClass64KiB` improvement from 1.050-1.097 ms / 65-68 MB/s / 3 allocs to 567-617 us / 116-126 MB/s / 0 allocs, approximately **1.7-2.0x**.
+- [x] Batch facade API: `VerifyBatch`, `InspectBatch`, `ScanBatch`, batch options/progress/item/result types, limits, cancellation, partial results, and panic-isolated progress callbacks.
+- [x] Mutation-safe `CodecCapabilities()` registry for built-in codec metadata.
+- [x] Limits-checked `archive.Plan` / `PlanReport` preflight API.
+- [x] Fix archive-plan `uint64` total-size overflow and add boundary/wrap regression tests.
+- [x] Fix progress callback panic escaping a batch and add a regression test.
+- [x] Revert the unverified Base64 hot-path experiment before Beta 2. No new Base64 optimization or speed claim is included.
+- [ ] Final capped gofmt/vet/tests/Linux build, fuzz/soak, FP/EICAR, and binary-size comparison.
+
+## Historical milestone: Engine 2.0.1 (Fawusk Beta 1.1 - bugfix release)
+
+Engine 2.0.1 / lawo-av/2.0.1 shipped the Beta 1.1 bug-hunt fixes and remains the compatibility baseline documented in the release history below.
 
 Two branches are maintained:
 

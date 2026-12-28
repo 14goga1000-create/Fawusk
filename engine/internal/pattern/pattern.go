@@ -16,6 +16,17 @@
 // Compile and safe for concurrent use.
 package pattern
 
+import "sync"
+
+type matchScratch struct {
+	seen  []uint32
+	cur   []int32
+	next  []int32
+	stack []int32
+}
+
+var matchScratchPool = sync.Pool{New: func() any { return &matchScratch{} }}
+
 // Regexp is a compiled bounded regular expression.
 type Regexp struct {
 	prog   []inst
@@ -69,10 +80,23 @@ func (r *Regexp) Match(data []byte) bool {
 	}
 	prog := r.prog
 	n := len(prog)
-	seen := make([]uint32, n)
-	cur := make([]int32, 0, 16)
-	next := make([]int32, 0, 16)
-	stack := make([]int32, 0, 16)
+	s := matchScratchPool.Get().(*matchScratch)
+	if cap(s.seen) < n {
+		s.seen = make([]uint32, n)
+	} else {
+		s.seen = s.seen[:n]
+		clear(s.seen)
+	}
+	s.cur = s.cur[:0]
+	s.next = s.next[:0]
+	s.stack = s.stack[:0]
+	seen, cur, next, stack := s.seen, s.cur, s.next, s.stack
+	defer func() {
+		s.cur = cur
+		s.next = next
+		s.stack = stack
+		matchScratchPool.Put(s)
+	}()
 	gen := nextGen(seen, 0)
 	for pos := 0; ; pos++ {
 		var matched bool

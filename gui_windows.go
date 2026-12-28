@@ -622,6 +622,11 @@ func launchReviewedPack(r *packReview) {
 	}()
 }
 func doUnpack() { doUnpackChoice(false) }
+
+func windowsUnpackFolderName(archivePath string) string {
+	return cliDefaultUnpackName(filepath.Base(archivePath)) + "-unpacked"
+}
+
 func doUnpackChoice(onlySelected bool) {
 	if busy || currentKind != "archive" {
 		return
@@ -646,11 +651,16 @@ func doUnpackChoice(onlySelected bool) {
 	if parent == "" {
 		return
 	}
-	base := strings.TrimSuffix(filepath.Base(currentPath), filepath.Ext(currentPath)) + "-unpacked"
+	base := windowsUnpackFolderName(currentPath)
 	dest := filepath.Join(parent, base)
 	for n := 2; ; n++ {
-		if _, e := os.Lstat(dest); os.IsNotExist(e) {
+		_, e := os.Lstat(dest)
+		if os.IsNotExist(e) {
 			break
+		}
+		if e != nil {
+			message(tr("Ошибка"), e.Error(), 0x10)
+			return
 		}
 		if n > 9999 {
 			message(tr("Ошибка"), tr("Не найдено свободное имя папки"), 0x10)
@@ -756,7 +766,7 @@ func popup(id int, opening bool) {
 	case 1014:
 		showSettings()
 	case 1009:
-		message("Fawusk "+appVersion, "Fawusk "+appVersion+tr("\n\nОдин путь на окно.\nFAW 3: индексированные solid-группы, SHA-256.\nFAW 2: отдельное сжатие файлов.\nЧтение: FAW 1/2/3, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ, ZST.\n\nПроект развивается как конкурент WinRAR и 7-Zip.\nЭто альфа, превосходство пока не доказано.\nСоздание: FAW и ZIP. RAR, 7z, ISO и TAR читаются нативно, без WinRAR и 7-Zip.\nFAW 4: выбор кодека (Zstd — скорость, LZMA2 — максимум), шифрование паролем AES-256-GCM, восстановление 1–5% и тома."), 0x40)
+		message("Fawusk "+appVersion, "Fawusk "+appVersion+tr("\n\nАрхиватор для Windows и Linux на собственном Engine 2.1.0.\nFAW 4 v1: Zstd/LZMA2/автовыбор, AES-256-GCM, восстановление 1–5% и многотомные архивы.\nСоздание: FAW 1–4 и ZIP.\nЧтение: FAW 1–4, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ и ZST.\n\nФормат FAW 4 v1 совместим с Beta 1/1.1. Внешние архиваторы и облачные сервисы не требуются.\nCustomAV выполняет ограниченный статический анализ и не заменяет полноценный антивирус.\nBeta-версия: храните резервные копии важных данных."), 0x40)
 	}
 }
 func pathProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
