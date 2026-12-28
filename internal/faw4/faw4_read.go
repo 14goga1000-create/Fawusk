@@ -889,7 +889,7 @@ func newFAW4BlockPrefetcher(ctx context.Context, parsed *faw4Parsed, src *faw4So
 	p.ahead = parallel - 1
 	n := len(parsed.cat.Blocks)
 	p.done = make([]bool, n)
-	if p.keep && p.ahead >= 1 && n > 1 {
+	if p.ahead >= 1 && n > 1 {
 		// Decode blocks that start many file entries first: a block holding
 		// hundreds of tiny files is on the extraction critical path even if
 		// it is late in the archive.
@@ -1009,7 +1009,7 @@ func (p *faw4BlockPrefetcher) schedule(from int) {
 	if p.closed || p.ahead <= 0 {
 		return
 	}
-	if len(p.priority) == 0 {
+	if !p.keep || len(p.priority) == 0 {
 		limit := from + p.ahead
 		if limit >= len(p.parsed.cat.Blocks) {
 			limit = len(p.parsed.cat.Blocks) - 1
@@ -1304,8 +1304,12 @@ func walkFAW4(ctx context.Context, p, dest string, progress report, visit entryV
 			return e
 		}
 		hash := sha256.New()
-		e = func() error {
-			defer w.Close()
+		e = func() (e error) {
+			defer func() {
+				if ce := w.Close(); e == nil && ce != nil {
+					e = ce
+				}
+			}()
 			cursor, left := a.Start, a.Size
 			blockSize := uint64(parsed.header.BlockSize)
 			for left > 0 {

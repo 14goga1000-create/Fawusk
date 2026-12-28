@@ -240,6 +240,9 @@ func decodeAndCheck(rawLen, compLen uint32, codec uint8, crc uint32, payload []b
 
 // Compress streams src into an engine container written to dst.
 func Compress(dst io.Writer, src io.Reader, opts Options) error {
+	if src == nil {
+		return errors.New("lawo: nil source")
+	}
 	w, err := NewWriter(dst, opts)
 	if err != nil {
 		return err
@@ -256,6 +259,9 @@ func Compress(dst io.Writer, src io.Reader, opts Options) error {
 // Decompress streams an engine container from src into dst, verifying block
 // CRCs, the index/footer and the whole-stream SHA-256 on completion.
 func Decompress(dst io.Writer, src io.Reader) error {
+	if dst == nil {
+		return errors.New("lawo: nil writer")
+	}
 	r, err := NewReader(src)
 	if err != nil {
 		return err

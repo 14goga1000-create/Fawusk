@@ -1,7 +1,7 @@
-# Engine 2.0.0 compatibility
+# Engine 2.0.1 compatibility
 
-- **Versions:** Engine 2.0.0 / lawo-av/2.0.0 / Fawusk Beta 1.
-- **Go module:** `engine/v2` (root `go.mod`: `require engine/v2 v2.0.0`, `replace engine/v2 => ./engine`). Zero third-party dependencies.
+- **Versions:** Engine 2.0.1 / lawo-av/2.0.1 / Fawusk Beta 1.1.
+- **Go module:** `engine/v2` (root `go.mod`: `require engine/v2 v2.0.1`, `replace engine/v2 => ./engine`). Zero third-party dependencies.
 - **Platforms:** Windows amd64, Linux amd64 (Go 1.25+).
 - **Archive formats:** FAW 1-3 read; FAW 4 v1 read/write, format frozen at Beta 1 (golden fixtures in `internal/faw4/testdata/`, SHA-256 pinned); legacy PBKDF2 (KDF ids 0/1) readable, new default scrypt + AES-256-GCM.
 - **Public API:** `facade.Engine.Inspect/InspectWithOptions`, `Verify/VerifyWithOptions`; codecs/archive/AV packages keep their Beta 1 signatures.
@@ -19,3 +19,9 @@
 - CustomAV v6: FP audit on 1200 clean local files (System32/GOROOT src/repo) -> 0 findings; EICAR 100 / FP clear 0 PASS.
 - Public API: `facade.Engine.Inspect/InspectWithOptions` and `Verify/VerifyWithOptions`; `DecodeBlock(0, data)` canonical-empty fix; CustomAV v6 detectors (wave1 scripts, wave2 PE/ELF/Office).
 - Build: `go vet ./...` = 0; `go test -p 1 -count=1 -timeout=600s ./...` PASS; `GOOS=linux go build ./...` = 0; zero-byte `.go` = 0.
+
+## Fawusk Beta 1.1 / Engine 2.0.1 - bug-hunt pass (working tree)
+- Versions Engine 2.0.1 / lawo-av/2.0.1, module engine/v2.
+- 18 real fixes with regression tests: short-write/error propagation in internal/faweng (ReadAll/Extract/Writer/NewWriter), archive Pack/WriteEntry, internal/zstd Encoder and zstd writer Write-after-Close; nil args/nil ctx validation (faweng Compress/Decompress, deflate reader/writer, xz NewReaderOptions, facade ScanArchive/Extract); parser correctness (RAR3 ext times n=1/2, ZIP DOS invalid-date rejection, PDF CR EOL, CFB truncated stream rejection, strconvx prefix underscore parity); full-read+EOF acceptance in archive ReaderAt and pefmt readExact.
+- Fuzz 15s/target sequential GOMAXPROCS=2 -p 1 PASS, no crashes: FuzzLZMA1 367434, FuzzLZMA2 83074, FuzzNewReader(xz) 105453, FuzzDecodeBlock 557855, FuzzScanAVInput 426838, FuzzOpenIndexed 91944, FuzzCompileMatch 720585 execs.
+- Build: go vet ./... = 0; go test -p 1 -count=1 -timeout=600s ./... PASS; GOOS=linux go build ./... = 0; zero-byte .go = 0.

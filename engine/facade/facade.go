@@ -90,6 +90,9 @@ func (e *Engine) ScanFAWENG(ctx contextx.Context, path string) (av.Report, error
 // FAWARC01 -> ScanFAWARC, FAWENG01 -> ScanFAWENG, otherwise the file is
 // streamed to ScanReader with its base name as the virtual input name.
 func (e *Engine) ScanArchive(ctx contextx.Context, path string) (av.Report, error) {
+	if ctx == nil {
+		ctx = contextx.Background()
+	}
 	if err := ctx.Err(); err != nil {
 		return av.Report{}, err
 	}
@@ -135,6 +138,9 @@ func (e *Engine) Pack(w iox.Writer, roots []string) error {
 // configured archive options and per-call ExtractOptions. Cancellation is
 // checked before opening, after validation and after extraction completes.
 func (e *Engine) Extract(ctx contextx.Context, path, dst string, opts archive.ExtractOptions) error {
+	if ctx == nil {
+		ctx = contextx.Background()
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}

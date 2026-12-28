@@ -1,4 +1,14 @@
-# Fawusk Beta 1 — первый бета-релиз (Engine 2.0.0)
+# Fawusk Beta 1 → Beta 1.1 — бета-релизы (Engine 2.0.1)
+
+**Beta 1.1 (Engine 2.0.1)** — багфикс-релиз после первой беты: **44 реальных бага** исправлено в глубоком баг-ханте (18 engine + 8 Fawusk/FAW 4 + 18 web UI/UI-сервер), у каждого регресс-тест. Формат FAW 4 v1, криптография и дефолты не менялись. Версии: `beta 1.1`, Engine `2.0.1`, `lawo-av/2.0.1`, Windows-ресурсы `1.1.0.0`. Подробно — `CHANGELOG.md`, `RELEASE_RU.md`, `docs/TESTING.md`.
+
+## Что исправлено в Beta 1.1
+- **Engine 2.0.1 (18):** короткие записи/ошибки записи (faweng Indexed/Writer, archive Pack/WriteEntry, zstd Encoder, ZstdEncoder Write-after-Close); nil-аргументы/контекст (faweng, deflate, xz, facade); парсеры (RAR3 ext times, ZIP DOS-даты, PDF CR, CFB truncated, strconvx `0x_1`, полное чтение + `io.EOF` в archive/pefmt).
+- **Fawusk / FAW 4 (8):** паники ELF при переполнении `phoff`/`poff+pfilesz`; CFB циклическая FAT-цепочка (69 КБ → 50 МБ); потеря больших base64-блоков (>2 МиБ); мёртвая приоритетная раскладка FAW 4; потеря ошибки `Close()` при распаковке; порча выбора формата в GUI после смены языка; неправильное имя архива для dot-файлов (`.env`).
+- **Web UI / UI-сервер (18):** методы HTTP (`GET /api/quit`), строгий JSON, валидация snooze/пароля/путей, обычный файл вместо FIFO, симлинк-папки, Content-Disposition для не-ASCII, inline-видео, единый state snapshot, счётчик активных операций; фронт: sessionStorage-токен, локализованный 403, пароль после unlock, имя распаковки для многотомных/относительных путей, bold-заголовки модалки.
+- **Проверки:** engine/root vet 0, тесты PASS, Linux build OK; fuzz engine 15 с × 7 PASS; GUI smoke PASS; `node --check` и UI-тесты PASS; fpCheck/EICAR — см. `docs/TESTING.md`.
+
+## Beta 1 (Engine 2.0.0) — первый бета-релиз
 
 **Beta 1 (Engine 2.0.0)** — первая бета Fawusk. Движок собственный, без сторонних зависимостей; формат **FAW 4 v1** заморожен и закреплён golden-фикстурами совместимости (SHA-256 в тестах). Старые архивы FAW 1–3 и FAW 4 (включая PBKDF2-шифрованные) читаются; новые по умолчанию — scrypt + AES-256-GCM. Подробный дайджест: `docs/WHAT_IS_NEW_BETA1.md`, обновление с альф: `docs/UPGRADING.md`, вопросы: `docs/FAQ.md`.
 

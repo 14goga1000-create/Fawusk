@@ -126,12 +126,19 @@ func (d *ZstdDecoder) Close() error { return d.d.Close() }
 // ZstdEncoder wraps the own Zstandard encoder: Write/Close for streaming and
 // concurrency-safe EncodeAll for independent blocks. The underlying writer is
 // never closed by Close.
+var errZstdClosed = errors.New("lawo: zstd writer closed")
+
+// ZstdEncoder wraps the own Zstandard encoder: Write/Close for streaming and
+// concurrency-safe EncodeAll for independent blocks. The underlying writer is
+// never closed by Close.
 type ZstdEncoder struct {
-	opts   lazstd.EncodeOptions
-	w      io.Writer
-	mu     sync.Mutex
-	stream *lazstd.Encoder
-	pool   sync.Pool
+	opts     lazstd.EncodeOptions
+	w        io.Writer
+	mu       sync.Mutex
+	stream   *lazstd.Encoder
+	pool     sync.Pool
+	closed   bool
+	closeErr error
 }
 
 // NewZstdWriter creates an encoder writing standard frames to w. A nil w is
@@ -185,6 +192,9 @@ func (e *ZstdEncoder) Write(p []byte) (int, error) {
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.closed {
+		return 0, errZstdClosed
+	}
 	if e.stream == nil {
 		enc, err := lazstd.NewWriter(e.w, e.opts)
 		if err != nil {
@@ -199,10 +209,15 @@ func (e *ZstdEncoder) Write(p []byte) (int, error) {
 func (e *ZstdEncoder) Close() error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.closed {
+		return e.closeErr
+	}
+	e.closed = true
 	if e.stream == nil {
 		return nil
 	}
 	err := e.stream.Close()
 	e.stream = nil
+	e.closeErr = err
 	return err
 }

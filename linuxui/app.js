@@ -4,7 +4,10 @@
 
   var TOKEN = new URLSearchParams(location.search).get('t') || '';
   var START_PATH = new URLSearchParams(location.search).get('p') || '';
-  try { sessionStorage.setItem('fawusk_token', TOKEN); } catch (e) {}
+  try {
+    if (TOKEN) sessionStorage.setItem('fawusk_token', TOKEN);
+    else TOKEN = sessionStorage.getItem('fawusk_token') || '';
+  } catch (e) {}
 
   var I18N = {
     ru: {
@@ -40,7 +43,7 @@
       fmtFaw3: 'FAW 3 · рекомендуемый', fmtFaw2: 'FAW 2 · классический', fmtFaw1: 'FAW 1 · совместимость', fmtZip: 'ZIP · совместимый',
       lvlFast: 'Быстрый', lvlGood: 'Хороший', lvlMax: 'Максимальный',
       welcomeTitle: 'Откройте файл или папку', welcomeHint: 'Локальный интерфейс Fawusk работает только на этом компьютере (127.0.0.1).',
-      plainFile: 'Обычный файл', plainFileHint: 'Двойной клик по пути откроет его через системное приложение; ниже можно упаковать файл в архив.',
+      plainFile: 'Обычный файл', plainFileHint: 'Ниже можно упаковать этот файл в архив.',
       emptyDir: 'Папка пуста', emptyArchiveDir: 'В этой папке архива нет файлов', notScanned: 'Архив не прочитан',
       reading: 'Чтение и проверка…', avIntro: 'CustomAV · проверка при открытии и создании архива', avIntroSub: 'Статический анализ без запуска файлов. Угрозы ищутся по понятным правилам, а не «на глаз».',
       rows: 'элементов', sel: 'выбрано', footL: 'Windows-версия ставится установщиком; на Linux это локальный веб-интерфейс в браузере.', footR: 'Бета 1: тестируйте на копиях важных файлов',
@@ -97,7 +100,7 @@
       fmtFaw3: 'FAW 3 · recommended', fmtFaw2: 'FAW 2 · classic', fmtFaw1: 'FAW 1 · compatible', fmtZip: 'ZIP · compatible',
       lvlFast: 'Fast', lvlGood: 'Good', lvlMax: 'Maximum',
       welcomeTitle: 'Open a file or folder', welcomeHint: 'The local Fawusk interface works on this computer only (127.0.0.1).',
-      plainFile: 'Plain file', plainFileHint: 'Double-click the path to open it with a system application; below you can pack the file into an archive.',
+      plainFile: 'Plain file', plainFileHint: 'You can pack this file into an archive below.',
       emptyDir: 'Folder is empty', emptyArchiveDir: 'No files in this archive folder', notScanned: 'Archive not read',
       reading: 'Reading and scanning…', avIntro: 'CustomAV · scanning on archive open and creation', avIntroSub: 'Static analysis without running files. Threats are matched by explainable rules, not guessed.',
       rows: 'items', sel: 'selected', footL: 'The Windows build has an installer; on Linux this is a local web interface in your browser.', footR: 'Beta 1: test on copies of important files',
@@ -362,6 +365,14 @@
   }
   function isAbort(e) { return !!e && (e.name === 'AbortError' || e.code === 20); }
   function apiErr(e) { return e && e.message ? e.message : String(e); }
+  function apiErrorMessage(status, j, statusText) {
+    if (j && j.error) {
+      if (status === 403 && j.error === 'forbidden') return t('forbidden');
+      return j.error;
+    }
+    if (status === 403) return t('forbidden');
+    return statusText || t('badResp');
+  }
 
   function api(path, body, opts) {
     opts = opts || {};
@@ -373,7 +384,7 @@
         var j = null;
         if (txt) { try { j = JSON.parse(txt); } catch (e) { j = null; } }
         if (!r.ok) {
-          var er = new Error(j && j.error ? j.error : (r.status === 403 ? t('forbidden') : (r.statusText || t('badResp'))));
+          var er = new Error(apiErrorMessage(r.status, j, r.statusText));
           er.code = (j && j.code) || '';
           er.status = r.status;
           throw er;
@@ -1056,13 +1067,17 @@
     return cand;
   }
   function suggestUnpackName() {
-    var b = basename(S.path); var e = extOf(b); if (e) b = b.slice(0, b.length - e.length);
+    var b = basename(S.path); var e = extOf(b);
+    var vm = /^(.*)\.faw\.\d{3}$/i.exec(b);
+    if (vm) b = vm[1];
+    else if (e) b = b.slice(0, b.length - e.length);
     return joinPath(dirname(S.path), b + '-unpacked');
   }
   function nextDestName(d) {
-    var m = /^(.*-unpacked)(?:-(\d+))?$/.exec(d);
-    if (m) return m[1] + '-' + ((parseInt(m[2], 10) || 1) + 1);
-    return d + '-2';
+    var m = /^(.*?)(?:-(\d+))?$/.exec(String(d));
+    var base = m ? m[1] : String(d);
+    var n = m && m[2] ? (parseInt(m[2], 10) || 1) : 1;
+    return base + '-' + (n + 1);
   }
   function formatName(fmt) {
     switch (fmt) {
@@ -1611,8 +1626,10 @@
     }).then(function (res) {
       if (!res) return;
       applyOpen(res.value, '', true);
+      setPwValue('unpackPassword', res.password || '');
       toast(t('unlocked'), 'ok');
-      if (document.activeElement === document.body) focusTable();
+      var ae = document.activeElement;
+      if (!ae || ae === document.body || ae.offsetParent === null) focusTable();
     }).catch(function (e) {
       if (!isAbort(e)) toast(apiErr(e), 'err');
     });
@@ -2059,10 +2076,8 @@
       } else {
         msg = t('unpackedOk') + ': ' + outDest;
       }
-      if ($('unpackDest').value.trim() === outDest) {
-        $('unpackDest').value = nextDestName(outDest);
-        S.unpackInit = true;
-      }
+      $('unpackDest').value = nextDestName(outDest);
+      S.unpackInit = true;
       renderAll();
       toast(msg, 'ok');
       return;
@@ -2103,7 +2118,7 @@
       if (!r.ok) {
         return r.text().then(function (txt) {
           var j = null; try { j = txt ? JSON.parse(txt) : null; } catch (e) {}
-          throw new Error(j && j.error ? j.error : (r.statusText || t('badResp')));
+          throw new Error(apiErrorMessage(r.status, j, r.statusText));
         });
       }
       return r.blob();
@@ -2355,6 +2370,7 @@
       var tagCls = tagKey === 'betaTagDone' ? 'done' : 'todo';
       var text = t(items[i][1]);
       var cut = text.indexOf(' — ');
+      if (cut < 0) cut = text.indexOf(' - ');
       var head = cut > 0 ? text.slice(0, cut) : '';
       var body = cut > 0 ? text.slice(cut + 3) : text;
       html += '<li class="beta-item"><span class="beta-tag ' + tagCls + '">' + esc(t(tagKey)) + '</span>' +

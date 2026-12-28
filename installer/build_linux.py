@@ -5,8 +5,8 @@ Usage (from the repository root, works on Windows and Linux):
     python installer/build_linux.py [--binary dist/fawusk-linux-amd64] [--skip-build] [--out dist]
 
 Outputs:
-    dist/Fawusk-beta1-linux-x64.tar.gz            portable (extract and run ./fawusk)
-    dist/Fawusk-beta1-linux-x64-installer.run     self-extracting installer (sh)
+    dist/Fawusk-beta1.1-linux-x64.tar.gz            portable (extract and run ./fawusk)
+    dist/Fawusk-beta1.1-linux-x64-installer.run     self-extracting installer (sh)
 """
 import argparse
 import hashlib
@@ -20,8 +20,8 @@ import tarfile
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-VERSION = 'beta1'
-VERSION_FULL = 'beta 1'
+VERSION = 'beta1.1'
+VERSION_FULL = 'beta 1.1'
 BASE = 'Fawusk-%s-linux-x64' % VERSION
 
 README = """Fawusk %(vf)s for Linux x64 (portable)
@@ -425,3 +425,6 @@ def main():
 
 if __name__ == '__main__':
     main()
+    # Keep SHA256SUMS.txt in sync with all release artifacts (Windows exe/setup
+    # and both Linux files), not just the Windows ones written by build.ps1.
+    subprocess.run([sys.executable, os.path.join(ROOT, 'installer', 'update_sums.py'), os.path.join(ROOT, 'dist')], cwd=ROOT, check=False)

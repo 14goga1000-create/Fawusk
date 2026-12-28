@@ -107,7 +107,11 @@ func dosTimeToTime(date, tm uint16) time.Time {
 	if month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 58 {
 		return time.Time{}
 	}
-	return time.Date(year, time.Month(month), day, hour, minute, second, 0, time.UTC)
+	t := time.Date(year, time.Month(month), day, hour, minute, second, 0, time.UTC)
+	if t.Year() != year || int(t.Month()) != month || t.Day() != day {
+		return time.Time{}
+	}
+	return t
 }
 
 // timeToDosTime converts t's calendar fields to MS-DOS date and time fields.

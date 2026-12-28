@@ -381,7 +381,7 @@ func parseR3ExtTimes(b *blockHeader, c *cursor) {
 			return
 		}
 		var d time.Duration
-		for j := 3 - int(n); j < int(n); j++ {
+		for j := 3 - int(n); j < 3; j++ {
 			v, _ := c.u8()
 			d |= time.Duration(v) << uint(j*8)
 		}

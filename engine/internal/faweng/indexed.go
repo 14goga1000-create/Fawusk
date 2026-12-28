@@ -278,10 +278,14 @@ func (x *Indexed) ReadAllContext(ctx context.Context, w io.Writer) (uint64, erro
 		if err != nil {
 			return total, err
 		}
-		if _, err := w.Write(data); err != nil {
+		n, err := w.Write(data)
+		total += uint64(n)
+		if err != nil {
 			return total, err
 		}
-		total += uint64(len(data))
+		if n != len(data) {
+			return total, io.ErrShortWrite
+		}
 	}
 	return total, nil
 }
@@ -590,6 +594,9 @@ func (x *Indexed) ExtractContext(ctx context.Context, w io.Writer, offset, lengt
 			written += uint64(n)
 			if err != nil {
 				return written, err
+			}
+			if n != hi-lo {
+				return written, io.ErrShortWrite
 			}
 		}
 		start = blockEnd

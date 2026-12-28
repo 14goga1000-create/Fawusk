@@ -1,6 +1,6 @@
-# Engine 2.0.0 - own zero-dependency engine for Fawusk and CustomAV
+# Engine 2.0.1 - own zero-dependency engine for Fawusk and CustomAV
 
-This directory is the **engine/** module (`module engine`, Go 1.25 directive) used by Fawusk on the `main` branch. It is a single self-contained Go engine: **no external modules, no third-party libraries, no downloads**. The Go standard library is used only behind documented ABI boundary seams (`internal/iox`, `contextx`, `timex`, `sys`, `fmtx`) to keep `io`/`context`/`time`/`os` types in public Go signatures; production `av`, `archive`, `cmd/fawarc` and `facade` contain no direct stdlib imports and every codec/parser is implemented inside the module.
+This directory is the **engine/** module (`module engine/v2`, Go 1.25 directive) used by Fawusk on the `main` branch. It is a single self-contained Go engine: **no external modules, no third-party libraries, no downloads**. The Go standard library is used only behind documented ABI boundary seams (`internal/iox`, `contextx`, `timex`, `sys`, `fmtx`) to keep `io`/`context`/`time`/`os` types in public Go signatures; production `av`, `archive`, `cmd/fawarc` and `facade` contain no direct stdlib imports and every codec/parser is implemented inside the module.
 
 ## What is inside
 
@@ -16,7 +16,7 @@ This directory is the **engine/** module (`module engine`, Go 1.25 directive) us
   - `NewXZReader`, `NewXZReaderOptions`, `NewXZWriter`;
   - `OpenRARReader`, `NewRARReader`, `RARFileHeader`, `RAROptions`, `RARLink*`, `ErrRAR*`;
   - `OpenSevenZip`, `NewSevenZipReader`, `SevenZipFile`, `SevenZipReader`, `SevenZipReadCloser`, `SevenZipReadError`, `ErrSevenZipUnsupported`;
-  - `Version = "1.6.1"`.
+  - `Version = "2.0.1"`.
 - **Subpackages of the same module:** `engine/archive` (FAWARC01 archive layer + context-aware APIs, `cmd/fawarc`), `engine/av` (library-free CustomAV v2 static antivirus engine: streaming `Scan`/`ScanReader`, `SignatureDB` v1/v2, report v2, PE/ELF/PDF/Office/CFB/MS-OVBA detectors, `ScanFAWARC`/`ScanFAWENG`), `engine/cmd/engine` CLI.
 
 ## Usage
@@ -24,8 +24,8 @@ This directory is the **engine/** module (`module engine`, Go 1.25 directive) us
 From the Fawusk repository root, `Fawusk/go.mod` contains only a local module reference — no external `require`, no `go.sum`:
 
 ```go
-require engine v1.6.1
-replace engine => ./engine
+require engine/v2 v2.0.1
+replace engine/v2 => ./engine
 ```
 
 `main` is the primary branch and carries the engine build (it fully replaced `new-engine` on 26.12.2026). The old library-based branch is archived as `legacy-library` (last library release `alpha0.16-main`).
@@ -45,7 +45,7 @@ All external imports are forbidden in engine and Fawusk; `go list -deps ./...` c
 
 ## Roadmap
 
-See `ROADMAP.md`. Current milestone: **engine 2.0.0 / Fawusk Beta 1** - module `engine/v2`, pattern/CRC64/MD5/Base64 optimizations, fuzz 7x30 s, FP audit 1200 clean = 0, Inspect/Verify API; FAW 4 v1 frozen, scrypt, fsync/locks, CLI, CustomAV v6. Next: external crypto audit, signing/SmartScreen, real Linux/clean VM, CI -race.
+See `ROADMAP.md`. Current milestone: **engine 2.0.1 / Fawusk Beta 1.1** - module `engine/v2`, 18 bug fixes from the Beta 1.1 bug-hunt pass with regression tests; engine 2.0.0 (Beta 1) delivered pattern/CRC64/MD5/Base64 optimizations, fuzz 30 s, FP audit 1200 clean = 0, Inspect/Verify API, FAW 4 v1 frozen, scrypt, fsync/locks, CLI, CustomAV v6. Next: external crypto audit, signing/SmartScreen, real Linux/clean VM, CI -race.
 
 ## E1-3 design (AV v3 / engine 1.0-dev, working tree, no release bump)
 
@@ -139,3 +139,9 @@ See `ROADMAP.md`. Current milestone: **engine 2.0.0 / Fawusk Beta 1** - module `
 - CustomAV v6: FP audit on 1200 clean local files (System32/GOROOT src/repo) -> 0 findings; EICAR 100 / FP clear 0 PASS.
 - Public API: `facade.Engine.Inspect/InspectWithOptions` and `Verify/VerifyWithOptions`; `DecodeBlock(0, data)` canonical-empty fix; CustomAV v6 detectors (wave1 scripts, wave2 PE/ELF/Office).
 - Build: `go vet ./...` = 0; `go test -p 1 -count=1 -timeout=600s ./...` PASS; `GOOS=linux go build ./...` = 0; zero-byte `.go` = 0.
+
+## Fawusk Beta 1.1 / Engine 2.0.1 - bug-hunt pass (working tree)
+- Versions Engine 2.0.1 / lawo-av/2.0.1, module engine/v2.
+- 18 real fixes with regression tests: short-write/error propagation in internal/faweng (ReadAll/Extract/Writer/NewWriter), archive Pack/WriteEntry, internal/zstd Encoder and zstd writer Write-after-Close; nil args/nil ctx validation (faweng Compress/Decompress, deflate reader/writer, xz NewReaderOptions, facade ScanArchive/Extract); parser correctness (RAR3 ext times n=1/2, ZIP DOS invalid-date rejection, PDF CR EOL, CFB truncated stream rejection, strconvx prefix underscore parity); full-read+EOF acceptance in archive ReaderAt and pefmt readExact.
+- Fuzz 15s/target sequential GOMAXPROCS=2 -p 1 PASS, no crashes: FuzzLZMA1 367434, FuzzLZMA2 83074, FuzzNewReader(xz) 105453, FuzzDecodeBlock 557855, FuzzScanAVInput 426838, FuzzOpenIndexed 91944, FuzzCompileMatch 720585 execs.
+- Build: go vet ./... = 0; go test -p 1 -count=1 -timeout=600s ./... PASS; GOOS=linux go build ./... = 0; zero-byte .go = 0.

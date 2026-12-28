@@ -112,7 +112,7 @@ func avV2CFBOpen(data []byte) (*avV2CFB, bool) {
 		return nil, false
 	}
 	if root.size > 0 && root.start < 0xFFFFFFFA {
-		if rootBytes, ok := c.readChain(root.start, root.size); ok {
+		if rootBytes, ok := c.readChain(root.start, root.size); ok && uint64(len(rootBytes)) == root.size {
 			c.miniData = rootBytes
 		}
 	}
@@ -188,5 +188,9 @@ func (c *avV2CFB) readStream(e avV2CFBEntry) ([]byte, bool) {
 		}
 		return out[:e.size], true
 	}
-	return c.readChain(e.start, e.size)
+	data, ok := c.readChain(e.start, e.size)
+	if !ok || uint64(len(data)) != e.size {
+		return nil, false
+	}
+	return data, true
 }

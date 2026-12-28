@@ -14,7 +14,7 @@ func TestUpdateVersionBetaParsing(t *testing.T) {
 		{"alpha 0.27", 0, 27, true, "alpha 0.27"},
 		{"beta1", 1001, 0, true, "Beta 1"},
 		{"beta-2", 1002, 0, true, "Beta 2"},
-		{"beta1.1", 1001, 0, true, "Beta 1"},
+		{"beta1.1", 1001, 1, true, "Beta 1.1"},
 		{"v1.0.0", 0, 0, false, ""},
 	}
 	for _, c := range cases {

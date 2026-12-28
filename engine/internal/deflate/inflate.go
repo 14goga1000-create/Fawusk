@@ -44,6 +44,9 @@ type streamDecoder struct {
 func newStreamDecoder(r io.Reader, maxOutput int64) *streamDecoder {
 	d := &streamDecoder{maxOutput: maxOutput}
 	d.br = newBitReader(r)
+	if r == nil {
+		d.br.srcErr = errNilReader
+	}
 	return d
 }
 
@@ -63,6 +66,9 @@ type ReaderOptions struct {
 // It has no decoded-size limit; use NewReaderOptions or DecodeAllLimit to
 // impose one. Close does not close r.
 func NewReader(r io.Reader) (io.ReadCloser, error) {
+	if r == nil {
+		return nil, errNilReader
+	}
 	return newStreamDecoder(r, 0), nil
 }
 

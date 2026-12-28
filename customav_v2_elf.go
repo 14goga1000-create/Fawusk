@@ -74,10 +74,22 @@ func avAnalyzeELFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 	if class == 2 {
 		minPHEnt = 56
 	}
+	endWithin := func(off, size uint64) uint64 {
+		if off >= uint64(len(b)) {
+			return 0
+		}
+		if size > uint64(len(b))-off {
+			return uint64(len(b))
+		}
+		return off + size
+	}
 	if phentsize >= uint16(minPHEnt) {
 		for i := uint64(0); i < maxPH; i++ {
+			if phoff > uint64(len(b)) || i*uint64(phentsize) > uint64(len(b))-phoff {
+				break
+			}
 			off := phoff + i*uint64(phentsize)
-			if off+uint64(phentsize) > uint64(len(b)) {
+			if uint64(phentsize) > uint64(len(b))-off {
 				break
 			}
 			ph := b[off : off+uint64(phentsize)]
@@ -94,15 +106,17 @@ func avAnalyzeELFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 			}
 			if ptype == 1 { // PT_LOAD
 				p.Segments++
-				if poff < uint64(len(b)) && poff+pfilesz > maxEnd {
-					maxEnd = minU64(poff+pfilesz, uint64(len(b)))
+				if poff < uint64(len(b)) {
+					if end := endWithin(poff, pfilesz); end > maxEnd {
+						maxEnd = end
+					}
 				}
 				if pflags&1 != 0 && pflags&2 != 0 && pfilesz > 0 {
 					p.RWX = true
 				}
 			}
 			if ptype == 3 && poff < uint64(len(b)) && p.Interp == "" { // PT_INTERP
-				end := minU64(poff+pfilesz, uint64(len(b)))
+				end := endWithin(poff, pfilesz)
 				interp := bytes.TrimRight(b[poff:end], "\x00")
 				if len(interp) > 0 && len(interp) <= 256 {
 					p.Interp = string(interp)

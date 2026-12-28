@@ -4,7 +4,27 @@ import (
 	"engine/v2/archive/internal/compat"
 	"engine/v2/internal/bytex"
 	"engine/v2/internal/iox"
+	"io"
 )
+
+type writeTracker struct {
+	w   iox.Writer
+	err error
+}
+
+func (t *writeTracker) Write(p []byte) (int, error) {
+	if t.err != nil {
+		return 0, t.err
+	}
+	n, err := t.w.Write(p)
+	if err == nil && n != len(p) {
+		err = io.ErrShortWrite
+	}
+	if err != nil {
+		t.err = err
+	}
+	return n, err
+}
 
 type archiveHash interface {
 	Write([]byte) (int, error)
@@ -30,8 +50,12 @@ func (a *Archive) WriteEntry(w iox.Writer, path string) error {
 	if err != nil {
 		return err
 	}
-	n, err := idx.Extract(w, e.DataOffset, e.Size)
+	tw := &writeTracker{w: w}
+	n, err := idx.Extract(tw, e.DataOffset, e.Size)
 	if err != nil {
+		if tw.err != nil {
+			return tw.err
+		}
 		return wrapCorrupt(err)
 	}
 	if n != e.Size {

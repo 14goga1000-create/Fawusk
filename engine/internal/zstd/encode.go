@@ -363,13 +363,24 @@ func (e *Encoder) resetFrame(window uint64) {
 	}
 }
 
+func writeAll(w io.Writer, p []byte) error {
+	n, err := w.Write(p)
+	if err != nil {
+		return err
+	}
+	if n != len(p) {
+		return io.ErrShortWrite
+	}
+	return nil
+}
+
 func (e *Encoder) startStream() error {
 	if e.streamOn {
 		return nil
 	}
 	wd, actual := windowDescriptor(e.reqWindow)
 	hdr := [6]byte{0x28, 0xb5, 0x2f, 0xfd, 0x04, wd}
-	if _, err := e.w.Write(hdr[:]); err != nil {
+	if err := writeAll(e.w, hdr[:]); err != nil {
 		return err
 	}
 	e.streamOn = true
@@ -638,8 +649,7 @@ func (e *Encoder) flushBlocks(final bool) error {
 			}
 			out := appendBlockHeader(e.outbuf[:0], blockRaw, 0, true)
 			e.outbuf = out
-			_, err := e.w.Write(out)
-			return err
+			return writeAll(e.w, out)
 		}
 		n := pending
 		if n > e.blockSize {
@@ -651,7 +661,7 @@ func (e *Encoder) flushBlocks(final bool) error {
 		if e.checksum {
 			e.xxh.update(e.buf[e.histLen : e.histLen+n])
 		}
-		if _, err := e.w.Write(out); err != nil {
+		if err := writeAll(e.w, out); err != nil {
 			return err
 		}
 		e.slide(n)
@@ -686,7 +696,7 @@ func (e *Encoder) Close() error {
 	}
 	var cs [4]byte
 	binary.LittleEndian.PutUint32(cs[:], uint32(e.xxh.digest()))
-	if _, err := e.w.Write(cs[:]); err != nil {
+	if err := writeAll(e.w, cs[:]); err != nil {
 		e.err = err
 		return err
 	}

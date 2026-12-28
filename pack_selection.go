@@ -37,7 +37,9 @@ func packOutputName(inputs []string, current, ext string) string {
 	if len(inputs) == 1 {
 		// Files use a base name without extension, folders preserve their full name.
 		if info, err := os.Lstat(source); err == nil && !info.IsDir() {
-			base = strings.TrimSuffix(base, filepath.Ext(base))
+			if trimmed := strings.TrimSuffix(base, filepath.Ext(base)); trimmed != "" {
+				base = trimmed
+			}
 		}
 	}
 	if base == "." || base == string(filepath.Separator) || strings.Contains(base, ":") {

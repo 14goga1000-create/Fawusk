@@ -180,6 +180,9 @@ type Writer struct {
 // NewWriter creates a raw DEFLATE writer sending compressed data to w at the
 // given compression level.
 func NewWriter(w io.Writer, level Level) (*Writer, error) {
+	if w == nil {
+		return nil, errNilWriter
+	}
 	cfg, err := configFor(level)
 	if err != nil {
 		return nil, err

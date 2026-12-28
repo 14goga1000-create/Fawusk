@@ -161,8 +161,8 @@ func avV2ExtractCandidates(data []byte, lang string, flags []bool) []avV2Cand {
 				break
 			}
 			tok := data[m[0]:m[1]]
-			if len(tok) > (avV2MaxStageBytes*4/3)+8 {
-				tok = tok[:(avV2MaxStageBytes*4/3)+8]
+			if maxTok := avV2MaxStageBytes / 3 * 4; len(tok) > maxTok {
+				tok = tok[:maxTok]
 			}
 			addB64("base64", tok, false)
 		}

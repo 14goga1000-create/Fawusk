@@ -7,7 +7,19 @@ import (
 	"engine/v2/internal/iox"
 	"engine/v2/internal/sortx"
 	"engine/v2/internal/sys"
+	"io"
 )
+
+func writeExact(w iox.Writer, p []byte) error {
+	n, err := w.Write(p)
+	if err != nil {
+		return err
+	}
+	if n != len(p) {
+		return io.ErrShortWrite
+	}
+	return nil
+}
 
 type countWriter struct {
 	w iox.Writer
@@ -85,7 +97,7 @@ func Pack(w iox.Writer, roots []string, opts Options) (err error) {
 		}
 	}
 	hdr := encodeHeader(uint32(opts.Engine.BlockSize), opts.Engine.Level)
-	if _, err := w.Write(hdr[:]); err != nil {
+	if err := writeExact(w, hdr[:]); err != nil {
 		return err
 	}
 	cw := &countWriter{w: w}
@@ -118,7 +130,7 @@ func Pack(w iox.Writer, roots []string, opts Options) (err error) {
 		return err
 	}
 	indexOffset := uint64(HeaderSize) + cw.n
-	if _, err = w.Write(indexData); err != nil {
+	if err = writeExact(w, indexData); err != nil {
 		return err
 	}
 	ft := encodeFooter(footer{
@@ -129,7 +141,7 @@ func Pack(w iox.Writer, roots []string, opts Options) (err error) {
 		entryCount:    uint32(len(entries)),
 		indexCRC:      indexCRC(indexData),
 	})
-	if _, err = w.Write(ft[:]); err != nil {
+	if err = writeExact(w, ft[:]); err != nil {
 		return err
 	}
 	return nil

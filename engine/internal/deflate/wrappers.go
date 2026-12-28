@@ -124,6 +124,9 @@ type ZlibWriter struct {
 
 // NewZlibWriter creates a zlib stream writer at the given compression level.
 func NewZlibWriter(w io.Writer, level Level) (*ZlibWriter, error) {
+	if w == nil {
+		return nil, errNilWriter
+	}
 	if _, err := configFor(level); err != nil {
 		return nil, err
 	}
@@ -357,6 +360,9 @@ type GzipWriter struct {
 
 // NewGzipWriter creates a gzip stream writer at the given compression level.
 func NewGzipWriter(w io.Writer, level Level) (*GzipWriter, error) {
+	if w == nil {
+		return nil, errNilWriter
+	}
 	if _, err := configFor(level); err != nil {
 		return nil, err
 	}

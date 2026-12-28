@@ -54,6 +54,8 @@ var (
 	ErrOutputTooLarge = errors.New("deflate: output limit exceeded")
 	ErrInvalidLevel   = errors.New("deflate: invalid compression level")
 	ErrClosed         = errors.New("deflate: reader or writer closed")
+	errNilReader      = errors.New("deflate: nil reader")
+	errNilWriter      = errors.New("deflate: nil writer")
 )
 
 // DefaultMaxOutput is the decoded-size cap used by DecodeAll (1 GiB).

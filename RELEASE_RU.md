@@ -1,64 +1,49 @@
-# Fawusk Beta 1 — первый бета-релиз (Engine 2.0.0)
+# Fawusk Beta 1.1 — багфикс-релиз после первой беты (Engine 2.0.1)
 
-**Beta 1** — первый бета-релиз Fawusk. Собственный движок **Engine 2.0.0** без сторонних зависимостей, формат **FAW 4 v1** заморожен и закреплён golden-фикстурами совместимости, **CustomAV v6**, CLI и оба интерфейса (Windows GUI + веб-UI Linux). Старые архивы FAW 1–3 и FAW 4 (включая PBKDF2-шифрованные) читаются; новые по умолчанию — scrypt + AES-256-GCM. Подробный дайджест: `docs/WHAT_IS_NEW_BETA1.md`; переезд с альф: `docs/UPGRADING.md`; вопросы: `docs/FAQ.md`.
+**Beta 1.1** — исправление багов после первого бета-релиза. Проведён глубокий баг-хант по движку, Fawusk/FAW 4/CLI и веб-интерфейсу: **44 реальных бага исправлено** (18 в engine, 8 в Fawusk/FAW 4, 18 в web UI/UI-сервере), у каждого — регресс-тест. Формат **FAW 4 v1** остаётся замороженным, совместимость чтения FAW 1–3/4, криптография, дефолты и скорость не менялись. Версии: приложение `beta 1.1`, Engine `2.0.1`, `lawo-av/2.0.1`, Windows-ресурсы `1.1.0.0`.
 
 ## Файлы релиза
-- `Fawusk-beta1.exe` — Windows x64 portable (GUI + CLI в одном exe), FileVersion 1.0.0.0 / ProductVersion `beta 1`.
-- `Fawusk-beta1-setup.exe` — Windows-установщик (NSIS, per-user, RU/EN).
-- `Fawusk-beta1-linux-x64.tar.gz` — Linux x64 portable (`fawusk` + встроенный веб-UI).
-- `Fawusk-beta1-linux-x64-installer.run` — Linux-установщик (self-extracting `sh`).
-- `SHA256SUMS.txt` — SHA-256 только этих четырёх файлов Beta 1.
+- `Fawusk-beta1.1.exe` — Windows x64 portable (GUI + CLI в одном exe), FileVersion 1.1.0.0 / ProductVersion `beta 1.1`.
+- `Fawusk-beta1.1-setup.exe` — Windows-установщик (NSIS, per-user, RU/EN).
+- `Fawusk-beta1.1-linux-x64.tar.gz` — Linux x64 portable (`fawusk` + встроенный веб-UI).
+- `Fawusk-beta1.1-linux-x64-installer.run` — Linux-установщик (self-extracting `sh`).
+- `SHA256SUMS.txt` — SHA-256 только этих четырёх файлов Beta 1.1 (без self-строки).
 
-Обложка: `docs/covers/RELEASE_COVER_BETA1.png` (1600×900, новый современный стиль Fawusk: глубокий синий hero-панель, чистый светлый фон, карточка релиз-ноутов).
+Обложка: `docs/covers/RELEASE_COVER_BETA11.png` (1600×900, 310 606 Б, sha256 `f4873cff71a5cd0f1f92af15f49c24fda96d28f8e07e4f8513d8f95e30f295d5`) — современный стиль Fawusk, без кибер-неона; текст «Fawusk Beta 1.1 · Engine 2.0.1».
 
-## Engine 2.0.0
-- Go-модуль переведён на честный путь `engine/v2` (`module engine/v2`, в Fawusk `require engine/v2 v2.0.0` + `replace engine/v2 => ./engine`), всё дерево импортов обновлено; `go vet` чистый в обоих модулях.
-- Ноль сторонних зависимостей: архивы, кодеки (deflate/zstd/LZMA/xz/zip/bzip2 и др.), крипто/хеши, финализатор, AV-движок и т.д. — свои.
-- **Pattern matcher:** prefilter ведущего байта (`engine/internal/pattern/lead.go`, `pattern.go`): `BenchmarkMatchLiteral64KiB` 620,3 ns → 348,7 ns (~1,78×), `BenchmarkMatchClass64KiB` 536,8 мкс → 255,9 мкс (~2,1×).
-- **CRC-64 ECMA slicing-by-16** (`engine/internal/checksum/crc64.go`): 29 156 → 21 032–21 067 нс (~1,38×, 2248 → 3110–3116 МБ/с), 0 allocs.
-- **MD5 branchless** (4 цикла по 16 раундов, `engine/internal/checksum/md5.go`): 166 850 → 139 198 нс (~1,20×, 393 → 471 МБ/с), 0 allocs.
-- **Base64 12-битные парные таблицы** (`engine/internal/encode/base64.go`, `base64_table.go`): 71 244 → 54 775–55 147 нс (~1,3×, 920 → 1188–1196 МБ/с), 2 allocs.
-- **Fuzz Engine 30 с × 7 целей** (GOMAXPROCS=2, последовательно): LZMA1 142 786, LZMA2 121 492, xz NewReader 216 328, DecodeBlock 1 037 204, ScanAVInput 980 159, OpenIndexed 397 050, CompileMatch 1 563 873 execs — падений нет. Soak: `go test -count=2 archive/av/zip/zstd/xz/lzma/facade` PASS.
-- Версии: `2.0.0`, `lawo-av/2.0.0`; обновлены engine README/ROADMAP/COMPATIBILITY и av README.
+## Engine 2.0.1 — 18 исправлений
+- **Короткие записи и ошибки записи:** `internal/faweng` `Indexed.ReadAllContext`/`ExtractContext`/`Writer`/`NewWriter` теперь возвращают `io.ErrShortWrite` вместо тихого успеха; `archive.Pack` проверяет короткие записи header/index/footer; `archive.WriteEntry`/`WriteEntryContext` больше не заворачивают ошибки writer-а в `ErrCorrupt` (короткая запись → `io.ErrShortWrite`, `context.Canceled` сохраняется); `internal/zstd` Encoder проверяет записи; `ZstdEncoder.Write` после `Close` возвращает ошибку, ошибка `Close` sticky.
+- **nil-аргументы и nil-контекст:** `faweng.Compress/Decompress` (раньше паника и утечка воркеров), `internal/deflate` reader/writer, `internal/xz` `NewReaderOptions`, `facade.Engine.ScanArchive/Extract` (нормализация в `contextx.Background`).
+- **Парсеры:** `internal/rar` `parseR3ExtTimes` — цикл `j < 3` (для n=1/2 съедал лишние байты); `internal/zip` — невалидные DOS-даты (31.02, 31.04 и т.п.) отклоняются; PDF — bare CR после `stream` принимается как EOL; CFB — обрезанный поток отклоняется; `internal/strconvx` — корректный `_` после префикса (`0x_1`, `0b_101`, `0o_7`); `archive` `readAtFull` и `internal/pefmt.readExact` принимают `n == len(p)` вместе с `io.EOF`.
 
-## FAW 4 v1 — формат заморожен
-- **12 golden-фикстур** в `internal/faw4/testdata/` (79 347 Б декодированных данных): plain zstd/lzma2/auto/empty, encrypted legacy PBKDF2 / PBKDF2 / scrypt, recovery 2 %, тома (768+768+51 Б), metadata (mode/symlink/mtime). 6 непрозрачных фикстур (шифрованные и тома) хранятся как `.b64`, чтобы исходники чисто проходили CustomAV-скан; SHA-256 закреплены для декодированных байт в `faw4_compat_fixtures_test.go` — это исполняемый контракт совместимости v1.
-- Тесты: парсинг заголовков, побайтовое извлечение (cached + streaming), неверный пароль (без создания dest), auto-repair после порчи байта, граница томов, metadata/symlink, детерминизм plain-архивов. `faw4_fixtures_gen_test.go` (`-tags faw4fixtures`) — генератор только для новой версии формата.
-- **Fuzz (30 с × 6 целей, GOMAXPROCS=2, последовательно):** catalogue 1 126 374, password 146 197, read-archive 60 719, recovery-record 1 039 543, names/paths 1 255 799, KDF-params 187 193 ≈ **3,82 млн execs**, находок нет.
-- **Soak** (`FAW_FAW4_SOAK=1`, GOMAXPROCS=4): 256 MiB streaming — pack 358,2 мс / unpack 405,9 мс (SHA-256 OK, архив 9 236 Б); 2 MiB random → 129 томов по 16 KiB OK; 5 циклов encrypted + recovery 5 % + volumes + неверный пароль OK.
+## Fawusk / FAW 4 — 8 исправлений
+- **ELF-анализатор CustomAV:** устранены паники при переполнении `phoff + i*phentsize` (большое `e_phoff`) и `poff + pfilesz` в `PT_INTERP`/`PT_LOAD` — проверки границ до вычисления смещений (`endWithin`), тесты `TestZoneBeta11ELFPhdrOverflowNoPanic`, `TestZoneBeta11ELFInterpOverflowNoPanic`.
+- **CFB (OLE/Office):** циклическая FAT-цепочка больше не раздувает память: 69 632-байтный вход ранее разворачивался в 50 421 760 Б; лимит шагов и байт ограничен размером входного файла (`TestZoneBeta11CFBChainBounded`).
+- **CustomAV v2 base64:** большие base64-блоки (>2 МиБ) больше не отбрасываются молча — обрезка токена кратна 4 и укладывается в лимит stage (`TestZoneBeta11Base64LargeBlobStage`).
+- **FAW 4 prefetch:** приоритетная раскладка блоков реально включается при `keep` (список `priority` строился после конструктора и был пуст) — `TestBeta11FAW4PrefetcherPriorityEnabled`.
+- **FAW 4 распаковка:** ошибка `Close()` файла назначения теперь пробрасывается в общем и потоковом путях (`TestBeta11FAW4FileCloseErrorPropagated`).
+- **Windows GUI + локализация:** после смены языка комбобокс формата заполнялся 4 старыми пунктами против 7 реальных — выбор «FAW 3» создавал FAW 4, «ZIP» создавал FAW 3 и т.д. Теперь единый список `archiveFormatChoices`/`archiveFormatLabels()` (7 форматов, EN-подписи FAW 4) — `TestZoneBeta11FormatChoicesComplete`.
+- **Имя архива для dot-файлов:** `.env`/`.gitignore` давали `.faw` вместо `.env.faw`/`.gitignore.faw` — `TestZoneBeta11PackOutputNameDotfile`.
 
-## CustomAV v6
-- 15 новых детекторов; **FP-аудит на 1200 чистых файлах** (System32 / GOROOT src / репозиторий) — **0 находок**, EICAR — 100.
-- FP-аудит закреплён в `engine/av/fp_audit_test.go` (опционально `FAW_FP_AUDIT=1`), регрессионные тесты v6.
-- Исправлен реальный FP, найденный релизным `fpCheck`: имена томов FAW 4 (`archive.faw.001`, `.faw.NNN`) больше не дают `FORMAT_EXTENSION_MISMATCH`; покрыто тестом `TestCustomAVFAWVolumeExtensionNotMismatch` (реальный mismatch с чужим расширением по-прежнему ловится). Политика «encrypted/split nested = incomplete» не ослаблялась.
+## Web UI / UI-сервер — 18 исправлений
+- **Сервер/API:** строгий JSON в `readUIBody` (мусор после объекта отклоняется); проверка HTTP-методов (`GET /api/quit` больше не выключает приложение; `Allow` + 405); `/api/update-snooze` валидирует тело и версию; лимит пароля ≤1024 во всех операциях (pack/open/unpack/preview); пустые пути упаковки отклоняются; unpack/preview требуют обычный файл (FIFO больше не вешает обработчик); симлинк на папку отображается как папка; `Content-Disposition` через `mime.FormatMediaType` (не-ASCII имена); inline-просмотр `.mkv/.avi/.mov/.m4v`; один снимок state в `/api/state`; счётчик `activeN` для одновременных операций (`work_progress_web.go`).
+- **Фронтенд:** токен читается из `sessionStorage` (пустой `?t=` его не стирает); 403 показывается локализованно; после разблокировки зашифрованного архива пароль не теряется; правильное следующее имя распаковки для относительных/уже распакованных/многотомных архивов (`archive.faw.001` → `archive-unpacked`); bold-заголовки модалки Beta рендерятся; корректная подсказка для обычного файла.
+- **Проверки:** `node --check linuxui/app.js` OK; headless-сценарии FORBID/TOKEN/UNLOCK/UNPACK PASS; UI Go-тесты PASS (кроме известного `TestUIServerThreatBlocked` на Windows с Defender, блокирующем EICAR в temp); RU/EN ключи согласованы.
 
-## CLI и интерфейсы
-- **CLI:** `pack | unpack | list | verify | repair`, `--help`, `--version` (`Fawusk beta 1 (engine 2.0.0; windows/amd64)`), кодеки/уровни (`--codec`, `--level`), пароль/переменные окружения, recovery 1–5 %, тома, `--skip-scan`, `--yes`.
-- **Windows GUI:** реальный прогресс, отмена, модалка пароля, доступность, горячие клавиши; исправления Esc/IDCANCEL и default-кнопок из 0.27; расширенный `scripts/windows_gui_smoke.ps1`.
-- **Веб-UI Linux:** баннер/модалка **Beta 1 вышла** (RU/EN, новый ключ `beta1ReleaseNoticeDismissed`, старые alpha-ключи удаляются); реальный прогресс `/api/progress`, отмена, ARIA-роли оверлея занятости, тосты ≤3, следующее имя архива; `node --check` и headless-проверки.
-- **Обновления:** проверка понимает бета-теги (`beta1`, `beta 1`, `beta-2`; Beta 1 новее любой alpha 0.27); `updateChannel` = `new-engine`; alpha 0.27 бета-теги не видит — перейти на Beta 1 нужно вручную (см. `docs/UPGRADING.md`).
-
-## Документация
-- Новые: `docs/UPGRADING.md`, `docs/FAQ.md`, `docs/WHAT_IS_NEW_BETA1.md`.
-- Обновлены: `docs/USER_GUIDE.md`, `docs/CLI.md`, `docs/SECURITY.md`, `docs/QA_CHECKLIST.md`, `docs/PERF.md`, `docs/LINUX.md`, `docs/ARCHIVE_FORMATS.md`, `docs/SETTINGS.md`, `docs/FAW4.md`, `docs/CUSTOMAV.md`, `docs/BETA1.md`, `engine/README.md`, `engine/ROADMAP.md`, `engine/COMPATIBILITY.md`, `engine/av/README.md`.
-- Версии: `beta 1` в приложении/локализации, `1.0.0.0` в Windows-ресурсах, `engine 2.0.0`, `lawo-av/2.0.0`.
-
-## Сборка и CI
-- Артефакты: `dist/Fawusk-beta1.exe`, `dist/Fawusk-beta1-setup.exe`, `dist/Fawusk-beta1-linux-x64.tar.gz`, `dist/Fawusk-beta1-linux-x64-installer.run`, `SHA256SUMS.txt`.
-- `.github/workflows/build.yml`: путь артефактов обновлён на `Fawusk-beta1*`; CI matrix (Windows/Linux), advisory race/GUI smoke.
-- `installer/update_sums.py` пишет SHA-256 только для группы самой новой версии в `dist` (без накопления старых альф).
-- Установщики: NSIS `VERSION 1.0.0`, `VERSION_FULL "beta 1"`; Linux-installer `VERSION='beta1'`, `VERSION_FULL='beta 1'`.
+## Обновления и сборка
+- Парсер версий понимает `beta N.M` (`beta1.1` новее `beta1` и всех альф).
+- `installer/update_sums.py` выделяет `Fawusk-beta1.1` в отдельную группу; `build_linux.py` обновляет `SHA256SUMS.txt` после сборки Linux-артефактов.
+- CI-пути артефактов `Fawusk-beta1.1*`; NSIS `1.1.0` / `beta 1.1`; winres `1.1.0.0`; имена артефактов `Fawusk-beta1.1*`.
 
 ## Проверки
-- Engine: `go vet ./...` 0; `go test -p 1 -count=1 -timeout=600s ./...` PASS (все пакеты); `GOOS=linux go build ./...` OK.
-- Fawusk: `go vet ./...` 0; `go test -p 1 -count=1 -timeout=600s ./...` PASS (`fawusk` 13,3 с, `internal/faw4` 8,6 с, `internal/l10n`, `security`; `GOMAXPROCS=4`); Linux build OK; `node --check linuxui/app.js` OK.
-- `windows_gui_smoke.ps1` PASS на `dist/Fawusk-beta1.exe`; `--version` → `Fawusk beta 1 (engine 2.0.0; windows/amd64)`; VersionInfo 1.0.0.0 / `beta 1`.
-- `fawusk.fpCheck` на релизном EXE и дереве исходников: **PASS** — 761 файл, raw 15 433 811 Б, zip 8 891 470 Б, **857/857 coverage**, clean score 0, findings 0, EICAR 100.
-- Артефакты: `Fawusk-beta1.exe` 9 774 592 Б, `Fawusk-beta1-setup.exe` 3 333 487 Б, `Fawusk-beta1-linux-x64.tar.gz` 4 151 144 Б, `Fawusk-beta1-linux-x64-installer.run` 4 164 058 Б; `SHA256SUMS.txt` 371 Б — ровно 4 строки Beta 1 (без старых альф и без self-строки).
+- **Engine:** `go vet ./...` 0; `go test -p 1 -count=1 -timeout=600s ./...` PASS; `GOOS=linux go build ./...` OK; fuzz 15 с × 7 целей последовательно (GOMAXPROCS=2): LZMA1 367 434, LZMA2 83 074, xz 105 453, DecodeBlock 557 855, ScanAVInput 426 838, OpenIndexed 91 944, CompileMatch 720 585 execs — падений нет.
+- **Fawusk:** `go vet ./...` 0; `go test -p 1 -count=1 -timeout=600s ./...` PASS (`fawusk` 21.165 с, `internal/faw4` 14.605 с, `internal/l10n` 0.024 с, `security/fawsecurity` 0.154 с; GOMAXPROCS=4); `GOOS=linux go build ./...` OK; `node --check linuxui/app.js` OK.
+- **Релизный exe:** `Fawusk-beta1.1.exe --version` → `Fawusk beta 1.1 (engine 2.0.1; windows/amd64)`; `scripts/windows_gui_smoke.ps1` → PASS (main window, settings open/Esc/WM_CLOSE, graceful exit).
+- **fpCheck:** PASS — verdict NO POSITIVE MALWARE INDICATORS, score 0, findings 0, coverage full, EICAR 100.
+- **Артефакты:** exe 9 775 616 Б, setup 3 334 841 Б, tar.gz 4 152 875 Б, installer.run 4 165 207 Б; `SHA256SUMS.txt` 379 Б, 4 строки (sha256 `36f63e136ac48e266c70a12576ee2517cdee3aa2015956c9339d3dfed4bf88b6`).
 
-## Честно: что осталось после Beta 1
-- Внешний криптоаудит scrypt/AES-GCM/формата FAW 4 v1.
-- Подпись сборок и политика SmartScreen (сборки пока неподписанные).
-- Реальные прогоны Linux-дистрибутива и чистой Windows VM; CI `-race` (advisory, локально нет gcc/cgo).
-- Длинные 60 с+ fuzz/soak кампании; 32-битная сборка/запуск (фикс счётчика томов проверен тестом логики).
-- Известные ограничения: encrypted unpack последовательный по KDF; KDF-горутина при отмене pack досчитывается; публикация томов нетранзакционная (rollback best-effort); CustomAV — не антивирус; `--yes` help vs код — открытый пункт QA; fuzz-кампании Beta 1 — 30 с на цель (не 60 с+), soak Engine — `count=2`, `-race` локально не запускался (нет gcc/cgo); FAW 4/скорость упаковки переизмерялись в alpha 0.26/0.27 (Engine 1.6.x), в Beta 1 новые замеры — точечные оптимизации выше.
+## Честно: что осталось после Beta 1.1
+- Внешний криптоаудит (scrypt/AES-GCM/FAW 4 v1), подпись сборок/SmartScreen, реальные прогоны Linux-дистрибутива и чистой Windows VM, CI `-race` (локально нет gcc/cgo), длинные fuzz 60 с+ (в этот раз 15 с × 7) и soak.
+- 32-битной сборки не запускали; concurrency/resource-leak проверены точечно.
+- Фикс формата после смены языка подтверждён модульным тестом, без интерактивного клика по GUI; реальные far-future timestamp (>2262) на NTFS не проверялись (ограничение stdlib Go).
+- Известные ограничения прежние: encrypted unpack последовательный по KDF; KDF-горутина при отмене pack досчитывается; публикация томов нетранзакционная (rollback best-effort); recovery/repair — verify-before-write, не crash-atomic.

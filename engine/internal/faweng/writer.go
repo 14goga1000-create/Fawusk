@@ -9,6 +9,17 @@ import (
 	"sync"
 )
 
+func writeAll(w io.Writer, p []byte) error {
+	n, err := w.Write(p)
+	if err != nil {
+		return err
+	}
+	if n != len(p) {
+		return io.ErrShortWrite
+	}
+	return nil
+}
+
 type encodeJob struct {
 	raw  []byte
 	done chan encodeResult
@@ -68,7 +79,7 @@ func NewWriter(w io.Writer, opts Options) (*Writer, error) {
 		rawHash:   sha256.New(),
 	}
 	hdr := encodeHeader(wr.blockSize, wr.level)
-	if _, err := w.Write(hdr[:]); err != nil {
+	if err := writeAll(w, hdr[:]); err != nil {
 		return nil, err
 	}
 	wr.pos = HeaderSize
@@ -160,11 +171,11 @@ func (w *Writer) emitOne() error {
 	off := w.pos
 	var hdr [FrameHeaderSize]byte
 	encodeFrameHeader(hdr[:], res.rawLen, res.compLen, res.codec, res.crc)
-	if _, err := w.w.Write(hdr[:]); err != nil {
+	if err := writeAll(w.w, hdr[:]); err != nil {
 		return err
 	}
 	if len(res.payload) > 0 {
-		if _, err := w.w.Write(res.payload); err != nil {
+		if err := writeAll(w.w, res.payload); err != nil {
 			return err
 		}
 	}
@@ -230,7 +241,7 @@ func (w *Writer) Close() error {
 	if w.err == nil {
 		var sent [sentinelSize]byte
 		sent[8] = 0xFF
-		if _, err := w.w.Write(sent[:]); err != nil {
+		if err := writeAll(w.w, sent[:]); err != nil {
 			w.err = err
 		} else {
 			w.pos += sentinelSize
@@ -243,7 +254,7 @@ func (w *Writer) Close() error {
 			encodeIndexEntry(index[i*IndexEntrySize:], b)
 		}
 		if len(index) > 0 {
-			if _, err := w.w.Write(index); err != nil {
+			if err := writeAll(w.w, index); err != nil {
 				w.err = err
 			}
 		}
@@ -257,7 +268,7 @@ func (w *Writer) Close() error {
 				TotalRaw:    w.total,
 				RawSHA:      sum,
 			}, index)
-			if _, err := w.w.Write(f[:]); err != nil {
+			if err := writeAll(w.w, f[:]); err != nil {
 				w.err = err
 			} else {
 				w.pos += FooterSize

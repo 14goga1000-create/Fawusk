@@ -63,8 +63,16 @@ func parseUpdateVersion(s string) (major, minor int, ok bool) {
 		return 0, 0, false
 	}
 	if strings.EqualFold(m[1], "beta") {
-		// Any beta ranks above all alphas; beta 2 > beta 1 via the major value.
-		return 1000 + n, 0, true
+		// Any beta ranks above all alphas; beta 1.2 > beta 1.1 via the minor value.
+		mi := 0
+		if len(m) >= 4 && m[3] != "" {
+			var err error
+			mi, err = strconv.Atoi(m[3])
+			if err != nil {
+				return 0, 0, false
+			}
+		}
+		return 1000 + n, mi, true
 	}
 	if len(m) < 4 || m[3] == "" {
 		return 0, 0, false
@@ -78,6 +86,9 @@ func parseUpdateVersion(s string) (major, minor int, ok bool) {
 
 func formatUpdateLabel(major, minor int) string {
 	if major >= 1000 {
+		if minor > 0 {
+			return fmt.Sprintf("Beta %d.%d", major-1000, minor)
+		}
 		return fmt.Sprintf("Beta %d", major-1000)
 	}
 	return fmt.Sprintf("alpha %d.%d", major, minor)

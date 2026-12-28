@@ -282,9 +282,9 @@ func localizeUI() {
 	for id, s := range map[int]string{idAdd: tr("Открыть…"), idUp: tr("Вверх"), idFormatLabel: tr("Формат архива"), idLevelLabel: tr("Сжатие"), idPack: tr("Упаковать"), idUnpack: tr("Распаковать…"), idCancel: tr("Отмена"), idSecurityReport: tr("Отчёт…")} {
 		setText.Call(controls[id], ptr(u(s)))
 	}
-	for id, values := range map[int][]string{idFormat: {tr("FAW 3 · рекомендуемый"), tr("FAW 2 · классический"), tr("FAW 1 · совместимость"), tr("ZIP · совместимый")}, idLevel: {tr("Быстрый"), tr("Хороший"), tr("Максимальный")}} {
+	for id, values := range map[int][]string{idFormat: archiveFormatLabels(), idLevel: {tr("Быстрый"), tr("Хороший"), tr("Максимальный")}} {
 		selected, _, _ := send.Call(controls[id], 0x147, 0, 0)
-		if selected > 3 {
+		if selected >= uintptr(len(values)) {
 			selected = 0
 		}
 		send.Call(controls[id], 0x14b, 0, 0)

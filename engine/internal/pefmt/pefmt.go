@@ -1,6 +1,9 @@
 package pefmt
 
-import "engine/v2/internal/encode"
+import (
+	"engine/v2/internal/encode"
+	"io"
+)
 
 type ReaderAt interface {
 	ReadAt(p []byte, off int64) (n int, err error)
@@ -74,7 +77,7 @@ func readExact(r ReaderAt, off int64, p []byte) bool {
 		return false
 	}
 	n, err := r.ReadAt(p, off)
-	return err == nil && n == len(p)
+	return n == len(p) && (err == nil || err == io.EOF)
 }
 
 func NewFile(r ReaderAt) (*File, error) {

@@ -45,8 +45,8 @@ func TestUpdateCheckAgainstMockAPI(t *testing.T) {
 	next := fmt.Sprintf("alpha-0.%d", curMin+1)
 	nextLabel := fmt.Sprintf("alpha 0.%d", curMin+1)
 	if curMaj >= 1000 {
-		next = fmt.Sprintf("beta-%d", curMaj-1000+1)
-		nextLabel = fmt.Sprintf("Beta %d", curMaj-1000+1)
+		next = fmt.Sprintf("beta-%d.%d", curMaj-1000, curMin+1)
+		nextLabel = fmt.Sprintf("Beta %d.%d", curMaj-1000, curMin+1)
 	}
 	nextMain := next + "-main"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

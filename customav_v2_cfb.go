@@ -138,19 +138,19 @@ func (c *avV2CFB) readChain(start uint32, maxBytes uint64) ([]byte, bool) {
 	if start >= 0xFFFFFFFA {
 		return nil, false
 	}
-	maxSectors := len(c.data)/c.sector + 2
-	if maxBytes > 0 && maxBytes < uint64(len(c.data)) {
-		maxSectors = int(maxBytes/uint64(c.sector)) + 2
+	if maxBytes == 0 || maxBytes > uint64(len(c.data)) {
+		maxBytes = uint64(len(c.data))
 	}
+	maxSectors := int(maxBytes/uint64(c.sector)) + 2
 	out := make([]byte, 0, 512)
 	sid := start
-	for steps := 0; sid < 0xFFFFFFFA && steps <= maxSectors+len(c.fat)+2; steps++ {
+	for steps := 0; sid < 0xFFFFFFFA && steps < maxSectors; steps++ {
 		sec, ok := c.rawSector(sid)
 		if !ok {
 			return nil, false
 		}
 		out = append(out, sec...)
-		if maxBytes > 0 && uint64(len(out)) >= maxBytes {
+		if uint64(len(out)) >= maxBytes {
 			break
 		}
 		if int(sid) >= len(c.fat) {
@@ -176,11 +176,11 @@ func (c *avV2CFB) readStream(e avV2CFBEntry) ([]byte, bool) {
 		sid := e.start
 		maxSteps := len(c.miniFat) + 2
 		for steps := 0; sid < 0xFFFFFFFA && uint64(len(out)) < e.size && steps <= maxSteps; steps++ {
-			off := int(sid) * c.mini
-			if off < 0 || off+c.mini > len(c.miniData) || int(sid) >= len(c.miniFat) {
+			off := uint64(sid) * uint64(c.mini)
+			if off > uint64(len(c.miniData)) || uint64(c.mini) > uint64(len(c.miniData))-off || int(sid) >= len(c.miniFat) {
 				return nil, false
 			}
-			out = append(out, c.miniData[off:off+c.mini]...)
+			out = append(out, c.miniData[int(off):int(off)+c.mini]...)
 			sid = c.miniFat[sid]
 		}
 		if uint64(len(out)) < e.size {

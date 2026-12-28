@@ -78,8 +78,10 @@ func avAnalyzePDFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 		ds := pos + 6
 		if ds < len(b) && b[ds] == '\r' {
 			ds++
-		}
-		if ds < len(b) && b[ds] == '\n' {
+			if ds < len(b) && b[ds] == '\n' {
+				ds++
+			}
+		} else if ds < len(b) && b[ds] == '\n' {
 			ds++
 		} else {
 			from = pos + 6

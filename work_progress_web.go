@@ -7,9 +7,9 @@ import (
 )
 
 var webWork struct {
-	mu     sync.Mutex
-	p      workProgress
-	active bool
+	mu      sync.Mutex
+	p       workProgress
+	activeN int
 }
 
 // withWebWorkProgress attaches a thread-safe progress observer for the web UI.
@@ -19,7 +19,7 @@ func withWebWorkProgress(ctx context.Context) context.Context {
 	now := time.Now()
 	webWork.mu.Lock()
 	webWork.p = workProgress{Phase: "prepare", Started: now, Updated: now}
-	webWork.active = true
+	webWork.activeN++
 	webWork.mu.Unlock()
 	return context.WithValue(ctx, workProgressKey{}, workProgressObserver(func(p workProgress) {
 		webWork.mu.Lock()
@@ -39,14 +39,16 @@ func withWebWorkProgress(ctx context.Context) context.Context {
 
 func endWebWorkProgress() {
 	webWork.mu.Lock()
-	webWork.active = false
+	if webWork.activeN > 0 {
+		webWork.activeN--
+	}
 	webWork.mu.Unlock()
 }
 
 func webWorkProgressSnapshot() map[string]any {
 	webWork.mu.Lock()
 	defer webWork.mu.Unlock()
-	if !webWork.active {
+	if webWork.activeN <= 0 {
 		return map[string]any{"ok": true, "active": false}
 	}
 	p := webWork.p

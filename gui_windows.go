@@ -259,12 +259,36 @@ func layout() {
 	move(idProgress, m, h-73, full, 8)
 	move(idStatus, m, h-52, full, 38)
 }
+
+type archiveFormatChoice struct {
+	code string
+	key  string
+}
+
+var archiveFormatChoices = []archiveFormatChoice{
+	{"faw4", "FAW 4 · Авто (макс.)"},
+	{"faw4-zstd", "FAW 4 · Zstd (быстро)"},
+	{"faw4-lzma2", "FAW 4 · LZMA2 (максимум)"},
+	{"faw3", "FAW 3 · рекомендуемый"},
+	{"faw2", "FAW 2 · классический"},
+	{"faw1", "FAW 1 · совместимость"},
+	{"zip", "ZIP · совместимый"},
+}
+
+func archiveFormatLabels() []string {
+	labels := make([]string, len(archiveFormatChoices))
+	for i, c := range archiveFormatChoices {
+		labels[i] = tr(c.key)
+	}
+	return labels
+}
+
 func chooseFormat() string {
 	r, _, _ := send.Call(controls[idFormat], 0x147, 0, 0)
-	if r > 6 {
-		return "faw4"
+	if r >= uintptr(len(archiveFormatChoices)) {
+		return archiveFormatChoices[0].code
 	}
-	return []string{"faw4", "faw4-zstd", "faw4-lzma2", "faw3", "faw2", "faw1", "zip"}[r]
+	return archiveFormatChoices[r].code
 }
 func outputExt() string {
 	if chooseFormat() == "zip" {
@@ -803,10 +827,7 @@ func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 		send.Call(controls[idFormatLabel], 0x30, smallFont, 1)
 		send.Call(controls[idLevelLabel], 0x30, smallFont, 1)
 		control(idFormat, "COMBOBOX", "", 0x3|0x10000|0x00200000)
-		for _, s := range []string{"FAW 4 · Авто (макс.)", "FAW 4 · Zstd (быстро)", "FAW 4 · LZMA2 (максимум)"} {
-			send.Call(controls[idFormat], 0x143, 0, ptr(u(s)))
-		}
-		for _, s := range []string{tr("FAW 3 · рекомендуемый"), tr("FAW 2 · классический"), tr("FAW 1 · совместимость"), tr("ZIP · совместимый")} {
+		for _, s := range archiveFormatLabels() {
 			send.Call(controls[idFormat], 0x143, 0, ptr(u(s)))
 		}
 		send.Call(controls[idFormat], 0x14e, 0, 0)

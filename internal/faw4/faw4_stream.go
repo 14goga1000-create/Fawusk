@@ -342,7 +342,9 @@ func faw4WalkExtractStream(ctx context.Context, parsed *faw4Parsed, sink extract
 			done += n
 			mark(a.Name)
 		}
-		w.Close()
+		if ce := w.Close(); e == nil {
+			e = ce
+		}
 		if e == nil && !equalBytes(hash.Sum(nil), a.Hash[:]) {
 			e = errors.New(faw4Tr("SHA-256 файла не совпадает"))
 		}

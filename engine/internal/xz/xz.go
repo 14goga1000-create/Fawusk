@@ -233,6 +233,9 @@ func NewReader(r io.Reader) (io.Reader, error) {
 // The stream header magic and options are validated immediately; the rest
 // of the stream is parsed lazily as it is read.
 func NewReaderOptions(r io.Reader, opts Options) (io.Reader, error) {
+	if r == nil {
+		return nil, fmt.Errorf("%w: nil reader", ErrFormat)
+	}
 	maxMem := opts.MaxMemory
 	if maxMem == 0 {
 		maxMem = defaultMaxMemory

@@ -7,18 +7,20 @@ are included (for example Fawusk-beta1*), so old releases are not accumulated.
 """
 import hashlib
 import os
+import re
 import sys
 
 out = sys.argv[1] if len(sys.argv) > 1 else 'dist'
 prefix = sys.argv[2] if len(sys.argv) > 2 else None
 
+_VERSION_GROUP_RE = re.compile(r'^Fawusk-((?:alpha-\d+(?:\.\d+)?)|(?:beta\d+(?:\.\d+)?))(?=[-.])')
+
 
 def version_group(name):
-    if name.startswith('Fawusk-beta') and not name.startswith('Fawusk-beta-'):
-        return 'Fawusk-' + name.split('-')[1].split('.')[0]
-    if name.startswith('Fawusk-alpha-'):
-        return 'Fawusk-' + '-'.join(name.split('-')[:3])
-    return None
+    m = _VERSION_GROUP_RE.match(name)
+    if not m:
+        return None
+    return 'Fawusk-' + m.group(1)
 
 
 candidates = []
@@ -28,7 +30,7 @@ for f in os.listdir(out):
         continue
     if not (f.endswith('.exe') or f.endswith('.tar.gz') or f.endswith('.run')):
         continue
-    if not (f.startswith('Fawusk-alpha-') or f.startswith('Fawusk-beta')):
+    if not (f.startswith('Fawusk-alpha-') or f.startswith('Fawusk-beta') or version_group(f)):
         continue
     if prefix and not f.startswith(prefix):
         continue
@@ -40,6 +42,8 @@ elif candidates:
     groups = {}
     for f in candidates:
         g = version_group(f)
+        if g is None:
+            continue
         groups.setdefault(g, []).append(f)
     newest = max(groups, key=lambda g: max(os.path.getmtime(os.path.join(out, f)) for f in groups[g]))
     names = sorted(groups[newest])

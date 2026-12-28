@@ -99,6 +99,11 @@ func uiFSListing(p string) (uiListing, error) {
 			continue
 		}
 		full := filepath.Join(abs, d.Name())
+		if info.Mode()&os.ModeSymlink != 0 {
+			if target, se := os.Stat(full); se == nil {
+				info = target
+			}
+		}
 		en := uiEntry{Name: d.Name(), Path: full, Dir: info.IsDir(), Kind: "file"}
 		if info.IsDir() {
 			en.Kind = "folder"
@@ -158,6 +163,28 @@ func readUIBody(r *http.Request, v any) error {
 	dec.DisallowUnknownFields()
 	if e = dec.Decode(v); e != nil {
 		return errors.New("invalid request")
+	}
+	var extra any
+	if e = dec.Decode(&extra); e != io.EOF {
+		return errors.New("invalid request")
+	}
+	return nil
+}
+
+func uiMethodAllowed(w http.ResponseWriter, r *http.Request, methods ...string) bool {
+	for _, m := range methods {
+		if r.Method == m {
+			return true
+		}
+	}
+	w.Header().Set("Allow", strings.Join(methods, ", "))
+	uiError(w, http.StatusMethodNotAllowed, errors.New("method not allowed"))
+	return false
+}
+
+func uiPasswordOK(password string) error {
+	if len(password) > 1024 {
+		return errors.New("password is too long")
 	}
 	return nil
 }
@@ -232,11 +259,14 @@ func (s *uiServer) serveAsset(w http.ResponseWriter, name, ctype string) {
 func (s *uiServer) api(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/api/state":
+		if !uiMethodAllowed(w, r, http.MethodGet) {
+			return
+		}
+		cur := currentSettings()
 		home, _ := os.UserHomeDir()
-		writeUIJSON(w, 200, map[string]any{"ok": true, "version": appVersion, "language": currentSettings().Language, "settings": currentSettings(), "home": home})
+		writeUIJSON(w, 200, map[string]any{"ok": true, "version": appVersion, "language": cur.Language, "settings": cur, "home": home})
 	case "/api/settings":
-		if r.Method != http.MethodPost {
-			uiError(w, 405, errors.New("method not allowed"))
+		if !uiMethodAllowed(w, r, http.MethodPost) {
 			return
 		}
 		var req struct {
@@ -263,6 +293,9 @@ func (s *uiServer) api(w http.ResponseWriter, r *http.Request) {
 		}
 		writeUIJSON(w, 200, map[string]any{"ok": true, "settings": next})
 	case "/api/fs":
+		if !uiMethodAllowed(w, r, http.MethodGet) {
+			return
+		}
 		l, e := uiFSListing(r.URL.Query().Get("path"))
 		if e != nil {
 			uiError(w, 400, e)
@@ -278,21 +311,40 @@ func (s *uiServer) api(w http.ResponseWriter, r *http.Request) {
 	case "/api/preview":
 		s.apiPreview(w, r)
 	case "/api/progress":
+		if !uiMethodAllowed(w, r, http.MethodGet) {
+			return
+		}
 		writeUIJSON(w, 200, webWorkProgressSnapshot())
 	case "/api/update-check":
+		if !uiMethodAllowed(w, r, http.MethodGet, http.MethodPost) {
+			return
+		}
 		startup := r.URL.Query().Get("startup") == "1"
 		writeUIJSON(w, 200, updateCheckResponse(startup))
 	case "/api/update-snooze":
+		if !uiMethodAllowed(w, r, http.MethodPost) {
+			return
+		}
 		var req struct {
 			Version string `json:"version"`
 		}
-		_ = readUIBody(r, &req)
+		if e := readUIBody(r, &req); e != nil {
+			uiError(w, 400, e)
+			return
+		}
+		if strings.TrimSpace(req.Version) == "" {
+			uiError(w, 400, errors.New("version is required"))
+			return
+		}
 		if e := apiSnoozeUpdate(req.Version); e != nil {
 			uiError(w, 500, e)
 			return
 		}
 		writeUIJSON(w, 200, map[string]any{"ok": true})
 	case "/api/quit":
+		if !uiMethodAllowed(w, r, http.MethodPost) {
+			return
+		}
 		writeUIJSON(w, 200, map[string]any{"ok": true})
 		if s.onQuit != nil {
 			go s.onQuit()
@@ -303,8 +355,7 @@ func (s *uiServer) api(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *uiServer) apiOpen(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		uiError(w, 405, errors.New("method not allowed"))
+	if !uiMethodAllowed(w, r, http.MethodPost) {
 		return
 	}
 	var req struct {
@@ -312,6 +363,10 @@ func (s *uiServer) apiOpen(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 	}
 	if e := readUIBody(r, &req); e != nil {
+		uiError(w, 400, e)
+		return
+	}
+	if e := uiPasswordOK(req.Password); e != nil {
 		uiError(w, 400, e)
 		return
 	}
@@ -374,8 +429,7 @@ func (s *uiServer) apiOpen(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *uiServer) apiPack(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		uiError(w, 405, errors.New("method not allowed"))
+	if !uiMethodAllowed(w, r, http.MethodPost) {
 		return
 	}
 	var req struct {
@@ -422,6 +476,10 @@ func (s *uiServer) apiPack(w http.ResponseWriter, r *http.Request) {
 	}
 	inputs := make([]string, 0, len(req.Paths))
 	for _, p := range req.Paths {
+		if strings.TrimSpace(p) == "" {
+			uiError(w, 400, errors.New(tr("Выберите файл или папку")))
+			return
+		}
 		abs, e := filepath.Abs(p)
 		if e != nil {
 			uiError(w, 400, e)
@@ -481,8 +539,7 @@ func (s *uiServer) apiPack(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *uiServer) apiUnpack(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		uiError(w, 405, errors.New("method not allowed"))
+	if !uiMethodAllowed(w, r, http.MethodPost) {
 		return
 	}
 	var req struct {
@@ -495,9 +552,22 @@ func (s *uiServer) apiUnpack(w http.ResponseWriter, r *http.Request) {
 		uiError(w, 400, e)
 		return
 	}
+	if e := uiPasswordOK(req.Password); e != nil {
+		uiError(w, 400, e)
+		return
+	}
 	abs, e := filepath.Abs(req.Path)
 	if e != nil {
 		uiError(w, 400, e)
+		return
+	}
+	st, se := os.Stat(abs)
+	if se != nil {
+		uiError(w, 400, se)
+		return
+	}
+	if !st.Mode().IsRegular() {
+		uiError(w, 400, errors.New(tr("Файл не является архивом")))
 		return
 	}
 	if v, ve := archiveVersion(abs); ve != nil || v == 0 {
@@ -543,15 +613,14 @@ func (s *uiServer) apiUnpack(w http.ResponseWriter, r *http.Request) {
 	writeUIJSON(w, 200, resp)
 }
 
-var uiPreviewInlineExt = map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".gif": true, ".bmp": true, ".webp": true, ".tif": true, ".tiff": true, ".mp4": true, ".webm": true, ".mp3": true, ".wav": true, ".flac": true, ".ogg": true, ".txt": true, ".md": true, ".csv": true, ".pdf": true}
+var uiPreviewInlineExt = map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".gif": true, ".bmp": true, ".webp": true, ".tif": true, ".tiff": true, ".mp4": true, ".webm": true, ".mkv": true, ".avi": true, ".mov": true, ".m4v": true, ".mp3": true, ".wav": true, ".flac": true, ".ogg": true, ".txt": true, ".md": true, ".csv": true, ".pdf": true}
 
 // apiPreview extracts only the selected entry into a private temp directory,
 // checks that CustomAV permits the archive and that the file passes the safe
 // preview policy, then streams the bytes to the browser for inline viewing or
 // download. The entry is never executed.
 func (s *uiServer) apiPreview(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		uiError(w, 405, errors.New("method not allowed"))
+	if !uiMethodAllowed(w, r, http.MethodPost) {
 		return
 	}
 	var req struct {
@@ -563,6 +632,10 @@ func (s *uiServer) apiPreview(w http.ResponseWriter, r *http.Request) {
 		uiError(w, 400, e)
 		return
 	}
+	if e := uiPasswordOK(req.Password); e != nil {
+		uiError(w, 400, e)
+		return
+	}
 	if e := previewAllowed(req.Name); e != nil {
 		uiError(w, 403, e)
 		return
@@ -570,6 +643,15 @@ func (s *uiServer) apiPreview(w http.ResponseWriter, r *http.Request) {
 	abs, e := filepath.Abs(req.Path)
 	if e != nil {
 		uiError(w, 400, e)
+		return
+	}
+	st, se := os.Stat(abs)
+	if se != nil {
+		uiError(w, 400, se)
+		return
+	}
+	if !st.Mode().IsRegular() {
+		uiError(w, 400, errors.New(tr("Просмотр доступен только для обычного файла")))
 		return
 	}
 	ctx := withFAW4Options(r.Context(), faw4Options{Password: req.Password})
@@ -615,7 +697,12 @@ func (s *uiServer) apiPreview(w http.ResponseWriter, r *http.Request) {
 		disposition = "inline"
 	}
 	w.Header().Set("Content-Type", ctype)
-	w.Header().Set("Content-Disposition", disposition+`; filename="`+strings.NewReplacer(`"`, "", "\r", "", "\n", "").Replace(filepath.Base(p))+`"`)
+	base := strings.NewReplacer(`"`, "", "\r", "", "\n", "").Replace(filepath.Base(p))
+	cd := mime.FormatMediaType(disposition, map[string]string{"filename": base})
+	if cd == "" {
+		cd = disposition + `; filename="` + base + `"`
+	}
+	w.Header().Set("Content-Disposition", cd)
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	w.Header().Set("Cache-Control", "no-store")
 	if st, e := f.Stat(); e == nil {

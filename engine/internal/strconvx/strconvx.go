@@ -91,6 +91,8 @@ func parseUint(s string, base int, bitSize int, fn string) (uint64, error) {
 		return 0, &NumError{Func: fn, Num: orig, Err: ErrSyntax}
 	}
 	underOK := false
+	prefixUnderscore := false
+	hadBasePrefix := false
 	if base == 0 {
 		base = 10
 		underOK = true
@@ -104,18 +106,26 @@ func parseUint(s string, base int, bitSize int, fn string) (uint64, error) {
 		if prefix == "0x" || prefix == "0X" {
 			base = 16
 			s = s[2:]
+			hadBasePrefix = true
 		} else if prefix == "0b" || prefix == "0B" {
 			base = 2
 			s = s[2:]
+			hadBasePrefix = true
 		} else if prefix == "0o" || prefix == "0O" {
 			base = 8
 			s = s[2:]
+			hadBasePrefix = true
 		} else if len(s) >= 1 && s[0] == '0' {
 			base = 8
 			s = s[1:]
+			hadBasePrefix = true
 		}
 		if s == "" {
 			return 0, &NumError{Func: fn, Num: orig, Err: ErrSyntax}
+		}
+		if hadBasePrefix && s[0] == '_' {
+			s = s[1:]
+			prefixUnderscore = true
 		}
 	}
 	bits, _ := bitSizeValue(bitSize, false)
@@ -132,7 +142,7 @@ func parseUint(s string, base int, bitSize int, fn string) (uint64, error) {
 	}
 	var v uint64
 	digits := 0
-	sawUnderscore := false
+	sawUnderscore := prefixUnderscore
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		if c == '_' && underOK {
