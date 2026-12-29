@@ -4,7 +4,11 @@ package engine
 // over the FAWENG01 container, CustomAV (engine/av) and FAWARC archives
 // (engine/archive). Implementation lives in engine/facade.
 
-import "engine/v2/facade"
+import (
+	"context"
+
+	"engine/v2/facade"
+)
 
 // Engine is an immutable, concurrency-safe unified facade.
 type Engine = facade.Engine
@@ -52,3 +56,12 @@ type BatchOptions = facade.BatchOptions
 type BatchProgress = facade.BatchProgress
 type BatchItemResult = facade.BatchItemResult
 type BatchResult = facade.BatchResult
+
+// Convert API types for archive conversion/repack operations.
+type ConvertOptions = facade.ConvertOptions
+type ConvertStats = facade.ConvertStats
+
+// Convert repacks src (ZIP, FAWARC01 or FAW 5) into dst atomically.
+func Convert(ctx context.Context, src, dst string, opts ConvertOptions) (ConvertStats, error) {
+	return facade.Convert(ctx, src, dst, opts)
+}

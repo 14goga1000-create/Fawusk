@@ -234,7 +234,7 @@ func Pack(dst io.Writer, roots []string, opts Options) (Stats, error) {
 		var fileRaw uint64
 		err = forEachChunk(f, cutter, func(chunk []byte) error {
 			fileRaw += uint64(len(chunk))
-			h := sha256.Sum256(chunk)
+			h := cctx.hashChunk(chunk)
 			if idx, ok := dedup[h]; ok {
 				refs = append(refs, idx)
 				return nil
@@ -306,7 +306,7 @@ func Pack(dst io.Writer, roots []string, opts Options) (Stats, error) {
 	payloadStart := uint64(HeaderSize)
 	var flags uint8
 	if cctx.encrypted {
-		flags |= flagEncrypted
+		flags |= flagEncrypted | flagKeyedDedup
 		payloadStart += CryptoHeaderSize
 	}
 	h := header{

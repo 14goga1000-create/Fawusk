@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"syscall"
-	"time"
 )
 
 // Fawusk for Linux: the same native Go core (FAW/ZIP/RAR/7z/ISO/TAR readers,
@@ -49,7 +48,7 @@ func main() {
 		}
 	}
 	s := newUIServer()
-	s.onQuit = func() { time.Sleep(150 * time.Millisecond); os.Exit(0) }
+	s.onQuit = func() { s.shutdown() }
 	addr := "127.0.0.1:0"
 	if port != "" {
 		addr = net.JoinHostPort("127.0.0.1", port)
@@ -76,7 +75,7 @@ func main() {
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	go func() {
 		<-sig
-		os.Exit(0)
+		s.shutdown()
 	}()
 	if e := s.serve(ln); e != nil && !errors.Is(e, http.ErrServerClosed) {
 		fmt.Fprintln(os.Stderr, "Fawusk:", e)

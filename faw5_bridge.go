@@ -243,9 +243,10 @@ func walkFAW5(ctx context.Context, p, dest string, progress report, visit entryV
 		return err
 	}
 	defer arc.Close()
+	limits := extractLimitsFrom(ctx)
 	raw := arc.Entries()
-	if len(raw) > maxFiles {
-		return errors.New(tr("Лимит alpha: 100 000 элементов"))
+	if len(raw) > limits.MaxFiles {
+		return limits.filesError()
 	}
 	guard := newNameGuard()
 	entries := make([]archiveEntry, 0, len(raw))
@@ -255,14 +256,17 @@ func walkFAW5(ctx context.Context, p, dest string, progress report, visit entryV
 		if name == "" {
 			return errors.New(tr("Пустой путь в архиве"))
 		}
+		if err := limits.checkDepth(name); err != nil {
+			return err
+		}
 		if err := guard.validate(name, fe.IsDir); err != nil {
 			return err
 		}
 		var size uint64
 		if !fe.IsDir {
 			size = fe.Size
-			if size > maxSingle || size > maxTotal-total {
-				return errors.New(tr("Превышен безопасный лимит распаковки: 8 ГиБ/файл, 20 ГиБ/архив"))
+			if size > limits.MaxEntryBytes || size > limits.MaxTotalBytes-total {
+				return limits.sizeError()
 			}
 			total += size
 		}

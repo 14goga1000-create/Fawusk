@@ -10,6 +10,7 @@ import (
 
 var kernel = syscall.NewLazyDLL("kernel32.dll")
 var moveFile = kernel.NewProc("MoveFileW")
+var moveFileEx = kernel.NewProc("MoveFileExW")
 
 func platformUnsafe(path string, _ os.FileInfo) bool {
 	p, e := syscall.UTF16PtrFromString(nativePath(path))
@@ -29,6 +30,21 @@ func publishFile(from, to string) error {
 		return e
 	}
 	r, _, err := moveFile.Call(uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(b)))
+	if r == 0 {
+		return err
+	}
+	return nil
+}
+func publishReplaceFile(from, to string) error {
+	a, e := syscall.UTF16PtrFromString(nativePath(from))
+	if e != nil {
+		return e
+	}
+	b, e := syscall.UTF16PtrFromString(nativePath(to))
+	if e != nil {
+		return e
+	}
+	r, _, err := moveFileEx.Call(uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(b)), 1|8)
 	if r == 0 {
 		return err
 	}

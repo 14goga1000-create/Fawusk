@@ -9,10 +9,11 @@ import (
 )
 
 const (
-	flagEncrypted = 1 << 0
-	maxCount      = 10_000_000
-	maxRefs       = 50_000_000
-	maxChunkMax   = 16 << 20
+	flagEncrypted  = 1 << 0
+	flagKeyedDedup = 1 << 1
+	maxCount       = 10_000_000
+	maxRefs        = 50_000_000
+	maxChunkMax    = 16 << 20
 )
 
 type header struct {
@@ -77,7 +78,10 @@ func parseHeader(b []byte, size int64) (header, error) {
 	if len(b) != HeaderSize || string(b[0:8]) != string(magic[:]) || b[8] != Version {
 		return h, ErrCorrupt
 	}
-	if b[9]&^flagEncrypted != 0 {
+	if b[9]&^(flagEncrypted|flagKeyedDedup) != 0 {
+		return h, ErrCorrupt
+	}
+	if b[9]&flagKeyedDedup != 0 && b[9]&flagEncrypted == 0 {
 		return h, ErrCorrupt
 	}
 	h.flags = b[9]

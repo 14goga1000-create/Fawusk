@@ -47,6 +47,7 @@ var (
 	ErrPasswordWrong    = errors.New("faw5: wrong password")
 	ErrCorrupt          = errors.New("faw5: corrupt archive")
 	ErrNotFound         = errors.New("faw5: entry not found")
+	ErrLimit            = errors.New("faw5: limit exceeded")
 )
 
 var magic = [8]byte{'F', 'A', 'W', 'U', 'S', 'K', '\r', '\n'}

@@ -19,6 +19,8 @@ import (
 	"strings"
 
 	"engine/v2"
+	"engine/v2/facade"
+	"engine/v2/faw5"
 )
 
 const (
@@ -37,7 +39,7 @@ func cliInvoked(args []string) bool {
 		return false
 	}
 	switch args[0] {
-	case "pack", "unpack", "list", "verify", "repair", "help", "version", "--help", "-h", "--version":
+	case "pack", "unpack", "list", "verify", "repair", "update", "convert", "help", "version", "--help", "-h", "--version":
 		return true
 	}
 	return false
@@ -305,6 +307,10 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 		return runCLIVerify(rest, stdout, stderr)
 	case "repair":
 		return runCLIRepair(rest, stdout, stderr)
+	case "update":
+		return runCLIUpdate(rest, stdout, stderr)
+	case "convert":
+		return runCLIConvert(rest, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "fawusk: unknown command %q\n", cmd)
 		printCLIUsage(stderr)
@@ -331,6 +337,10 @@ func runCLIHelp(args []string, stdout, stderr io.Writer) int {
 		printCLIVerifyHelp(stdout)
 	case "repair":
 		printCLIRepairHelp(stdout)
+	case "update":
+		printCLIUpdateHelp(stdout)
+	case "convert":
+		printCLIConvertHelp(stdout)
 	case "help", "version":
 		printCLIUsage(stdout)
 	default:
@@ -558,6 +568,10 @@ func runCLIUnpack(args []string, stdout, stderr io.Writer) int {
 		{name: "dest", short: "d", hasValue: true},
 		{name: "password", hasValue: true},
 		{name: "selected", hasValue: true, repeat: true},
+		{name: "max-files", hasValue: true},
+		{name: "max-total-mb", hasValue: true},
+		{name: "max-entry-mb", hasValue: true},
+		{name: "max-depth", hasValue: true},
 		{name: "yes"},
 		{name: "quiet", short: "q"},
 	}
@@ -634,7 +648,14 @@ func runCLIUnpack(args []string, stdout, stderr io.Writer) int {
 		return cliOpErrorf(stderr, "destination parent directory is unavailable: %s", filepath.Dir(destAbs))
 	}
 
-	ctx := withFAW4Options(context.Background(), faw4Options{Password: password})
+	limits, err := cliParseExtractLimits(p)
+	if err != nil {
+		return usage(err.Error())
+	}
+	if !limits.isDefault() && version >= 1 && version <= 4 {
+		return cliOpErrorf(stderr, "custom extraction limits are supported for FAW 5, ZIP and external archives")
+	}
+	ctx := withExtractLimits(withFAW4Options(context.Background(), faw4Options{Password: password}), limits)
 	// Read the catalogue first: this validates the password and gives
 	// directory flags for --selected before any content is decoded.
 	entries, err := scanArchive(ctx, abs, nil)
@@ -943,6 +964,349 @@ func runCLIRepair(args []string, stdout, stderr io.Writer) int {
 
 // ---- help text ----
 
+func cliParseExtractLimits(p *cliParsed) (extractLimits, error) {
+	lim := defaultExtractLimits()
+	parseInt := func(name string, min, max int) (int, bool, error) {
+		if !p.has(name) {
+			return 0, false, nil
+		}
+		n, err := strconv.Atoi(strings.TrimSpace(p.value(name)))
+		if err != nil || n < min || n > max {
+			return 0, false, fmt.Errorf("--%s requires an integer from %d to %d", name, min, max)
+		}
+		return n, true, nil
+	}
+	if n, ok, err := parseInt("max-files", 1, 10000000); err != nil {
+		return lim, err
+	} else if ok {
+		lim.MaxFiles = n
+	}
+	if n, ok, err := parseInt("max-total-mb", 1, 1048576); err != nil {
+		return lim, err
+	} else if ok {
+		lim.MaxTotalBytes = uint64(n) << 20
+	}
+	if n, ok, err := parseInt("max-entry-mb", 1, 1048576); err != nil {
+		return lim, err
+	} else if ok {
+		lim.MaxEntryBytes = uint64(n) << 20
+	}
+	if n, ok, err := parseInt("max-depth", 1, 1024); err != nil {
+		return lim, err
+	} else if ok {
+		lim.MaxDepth = n
+	}
+	if lim.MaxEntryBytes > lim.MaxTotalBytes {
+		return lim, errors.New("--max-entry-mb cannot exceed --max-total-mb")
+	}
+	return lim.normalized(), nil
+}
+
+func cliParseFaw5Codec(s string) (faw5.Codec, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "auto":
+		return faw5.CodecAuto, nil
+	case "fe1":
+		return faw5.CodecFE1, nil
+	case "zstd":
+		return faw5.CodecZstd, nil
+	case "store":
+		return faw5.CodecStore, nil
+	}
+	return 0, fmt.Errorf("unknown FAW 5 codec %q (use auto, fe1, zstd or store)", s)
+}
+
+func cliParseFaw5Level(level int) (faw5.Level, error) {
+	switch level {
+	case 1:
+		return faw5.LevelFast, nil
+	case 6:
+		return faw5.LevelBalanced, nil
+	case 9:
+		return faw5.LevelBest, nil
+	}
+	return 0, fmt.Errorf("unsupported FAW 5 level %d (use 1, 6 or 9)", level)
+}
+
+func cliSplitPair(raw string) (string, string, bool) {
+	i := strings.Index(raw, "=")
+	if i < 0 {
+		return strings.TrimSpace(raw), "", false
+	}
+	return strings.TrimSpace(raw[:i]), strings.TrimSpace(raw[i+1:]), true
+}
+
+func runCLIUpdate(args []string, stdout, stderr io.Writer) int {
+	specs := []cliFlag{
+		{name: "password", hasValue: true},
+		{name: "add", hasValue: true, repeat: true},
+		{name: "replace", hasValue: true, repeat: true},
+		{name: "delete", hasValue: true, repeat: true},
+		{name: "rename", hasValue: true, repeat: true},
+		{name: "codec", hasValue: true},
+		{name: "level", hasValue: true},
+		{name: "quiet", short: "q"},
+	}
+	p, err := parseCLIFlags(args, specs)
+	if err != nil {
+		return cliUsageErrorf(stderr, "update", err.Error())
+	}
+	if p.bools["help"] {
+		printCLIUpdateHelp(stdout)
+		return cliExitOK
+	}
+	usage := func(msg string) int { return cliUsageErrorf(stderr, "update", msg) }
+	if len(p.pos) != 1 {
+		return usage("exactly one FAW 5 archive path is required")
+	}
+	password, err := cliResolvePassword(p)
+	if err != nil {
+		return usage(err.Error())
+	}
+	if len(password) > faw4MaxPasswordLen {
+		return usage("password is too long")
+	}
+	var req faw5UpdateRequest
+	for _, raw := range p.values["add"] {
+		path, source, hasEq := cliSplitPair(raw)
+		if hasEq {
+			if path == "" || source == "" {
+				return usage("--add expects <archive-path>=<source> or <source>")
+			}
+		} else {
+			source = path
+			path = ""
+		}
+		absSource, e := filepath.Abs(source)
+		if e != nil {
+			return usage(e.Error())
+		}
+		req.Changes = append(req.Changes, faw5.Change{Kind: faw5.ChangeAdd, Path: path, Source: absSource})
+	}
+	for _, raw := range p.values["replace"] {
+		path, source, hasEq := cliSplitPair(raw)
+		if !hasEq || path == "" || source == "" {
+			return usage("--replace expects <archive-path>=<source>")
+		}
+		absSource, e := filepath.Abs(source)
+		if e != nil {
+			return usage(e.Error())
+		}
+		req.Changes = append(req.Changes, faw5.Change{Kind: faw5.ChangeReplace, Path: path, Source: absSource})
+	}
+	for _, raw := range p.values["delete"] {
+		if strings.TrimSpace(raw) == "" {
+			return usage("--delete requires an archive path")
+		}
+		req.Changes = append(req.Changes, faw5.Change{Kind: faw5.ChangeDelete, Path: strings.TrimSpace(raw)})
+	}
+	for _, raw := range p.values["rename"] {
+		from, to, hasEq := cliSplitPair(raw)
+		if !hasEq || from == "" || to == "" {
+			return usage("--rename expects <old-path>=<new-path>")
+		}
+		req.Changes = append(req.Changes, faw5.Change{Kind: faw5.ChangeRename, Path: from, NewName: to})
+	}
+	if len(req.Changes) == 0 {
+		return usage("specify at least one of --add, --replace, --delete or --rename")
+	}
+	if p.has("codec") {
+		c, e := cliParseFaw5Codec(p.value("codec"))
+		if e != nil {
+			return usage(e.Error())
+		}
+		req.Codec = &c
+	}
+	if p.has("level") {
+		n, e := strconv.Atoi(strings.TrimSpace(p.value("level")))
+		if e != nil {
+			return usage("--level requires 1, 6 or 9")
+		}
+		l, e := cliParseFaw5Level(n)
+		if e != nil {
+			return usage(e.Error())
+		}
+		req.Level = &l
+	}
+	abs, err := cliResolveArchivePath(p.pos[0])
+	if err != nil {
+		return cliOpErrorf(stderr, "%v", err)
+	}
+	version, err := archiveVersion(abs)
+	if err != nil {
+		return cliOpErrorf(stderr, "%v", cliArchiveError(err))
+	}
+	if version != 5 {
+		return cliOpErrorf(stderr, "update supports only FAW 5 archives")
+	}
+	ctx := withFAW4Options(context.Background(), faw4Options{Password: password})
+	stats, err := updateFAW5Archive(ctx, abs, req, nil)
+	if err != nil {
+		fmt.Fprintf(stderr, "fawusk: update failed: %v\n", cliArchiveError(faw5Error(err)))
+		return cliExitError
+	}
+	if !p.bools["quiet"] {
+		fmt.Fprintf(stdout, "Updated: %s\n", abs)
+		fmt.Fprintf(stdout, "FAW 5: %d files, %d dirs; raw %d bytes, unique %d bytes, stored %d bytes, dedup saved %d bytes\n",
+			stats.Files, stats.Dirs, stats.RawBytes, stats.UniqueBytes, stats.StoredBytes, stats.DedupSaved)
+		fmt.Fprintf(stdout, "Chunks: reused %d, new %d, removed %d\n", stats.ReusedChunks, stats.NewChunks, stats.RemovedChunks)
+	}
+	return cliExitOK
+}
+
+func runCLIConvert(args []string, stdout, stderr io.Writer) int {
+	specs := []cliFlag{
+		{name: "to", hasValue: true},
+		{name: "format", hasValue: true},
+		{name: "password", hasValue: true},
+		{name: "output-password", hasValue: true},
+		{name: "overwrite"},
+		{name: "codec", hasValue: true},
+		{name: "level", hasValue: true},
+		{name: "max-files", hasValue: true},
+		{name: "max-total-mb", hasValue: true},
+		{name: "max-entry-mb", hasValue: true},
+		{name: "max-depth", hasValue: true},
+		{name: "quiet", short: "q"},
+	}
+	p, err := parseCLIFlags(args, specs)
+	if err != nil {
+		return cliUsageErrorf(stderr, "convert", err.Error())
+	}
+	if p.bools["help"] {
+		printCLIConvertHelp(stdout)
+		return cliExitOK
+	}
+	usage := func(msg string) int { return cliUsageErrorf(stderr, "convert", msg) }
+	if len(p.pos) != 2 {
+		return usage("exactly source and destination archive paths are required")
+	}
+	if p.has("to") && p.has("format") {
+		return usage("use either --to or --format, not both")
+	}
+	password, err := cliResolvePassword(p)
+	if err != nil {
+		return usage(err.Error())
+	}
+	outputPassword := p.value("output-password")
+	if len(password) > faw4MaxPasswordLen || len(outputPassword) > faw4MaxPasswordLen {
+		return usage("password is too long")
+	}
+	limits, err := cliParseExtractLimits(p)
+	if err != nil {
+		return usage(err.Error())
+	}
+	srcAbs, err := filepath.Abs(p.pos[0])
+	if err != nil {
+		return cliOpErrorf(stderr, "%v", err)
+	}
+	dstAbs, err := filepath.Abs(p.pos[1])
+	if err != nil {
+		return cliOpErrorf(stderr, "%v", err)
+	}
+	chosen := p.value("to")
+	if chosen == "" {
+		chosen = p.value("format")
+	}
+	if chosen != "" && (p.has("to") || p.has("format")) && p.value("to") == "" && p.value("format") == "" {
+		return usage("--to requires a format")
+	}
+	target, err := normalizeConvertTarget(chosen, dstAbs)
+	if err != nil {
+		return usage(err.Error())
+	}
+	opts := facade.ConvertOptions{
+		Format:         target,
+		Overwrite:      p.bools["overwrite"],
+		Password:       []byte(password),
+		OutputPassword: []byte(outputPassword),
+	}
+	if p.has("codec") {
+		if target != "faw5" {
+			return usage("--codec is supported only with --to faw5")
+		}
+		c, e := cliParseFaw5Codec(p.value("codec"))
+		if e != nil {
+			return usage(e.Error())
+		}
+		opts.Faw5.Codec = c
+	}
+	if p.has("level") {
+		if target != "faw5" {
+			return usage("--level is supported only with --to faw5")
+		}
+		n, e := strconv.Atoi(strings.TrimSpace(p.value("level")))
+		if e != nil {
+			return usage("--level requires 1, 6 or 9")
+		}
+		l, e := cliParseFaw5Level(n)
+		if e != nil {
+			return usage(e.Error())
+		}
+		opts.Faw5.Level = l
+	}
+	ctx := withExtractLimits(context.Background(), limits)
+	stats, err := convertArchive(ctx, srcAbs, dstAbs, opts, nil)
+	if err != nil {
+		fmt.Fprintf(stderr, "fawusk: convert failed: %v\n", cliArchiveError(faw5Error(err)))
+		return cliExitError
+	}
+	if !p.bools["quiet"] {
+		fmt.Fprintf(stdout, "Converted: %s (%s) -> %s (%s)\n", srcAbs, stats.SourceFormat, dstAbs, stats.TargetFormat)
+		fmt.Fprintf(stdout, "Files: %d, dirs: %d; raw %d bytes, output %d bytes\n",
+			stats.Files, stats.Dirs, stats.RawBytes, stats.OutputBytes)
+	}
+	return cliExitOK
+}
+
+func printCLIUpdateHelp(w io.Writer) {
+	fmt.Fprint(w, `Usage: fawusk update [options] <archive.faw>
+
+Updates an existing FAW 5 archive without repacking unchanged files: their
+chunks are reused and only new content, changed files and metadata are written.
+The updated archive is validated by CustomAV before it replaces the original.
+
+Options:
+      --add <source>                 Add a file/folder using its base name
+      --add <archive-path>=<source>  Add at an explicit archive path
+      --replace <archive-path>=<source>  Replace an existing file
+      --delete <archive-path>        Delete a file or folder
+      --rename <old-path>=<new-path> Rename/move an entry
+      --codec <name>                 Codec for new chunks: auto, fe1, zstd, store
+      --level <1|6|9>                Level for new chunks (default: keep archive)
+      --password <pw>                FAW 5 password (or env FAWUSK_PASSWORD)
+      --quiet, -q                    Suppress normal output
+  -h, --help                         Show this help
+
+Options may be repeated. At least one change is required.
+`)
+}
+
+func printCLIConvertHelp(w io.Writer) {
+	fmt.Fprint(w, `Usage: fawusk convert [options] <source> <destination>
+
+Converts archives between ZIP, FAWARC, FAW 4 and FAW 5. If --to/--format is
+omitted, the target format is chosen from the destination extension
+(.zip, .fawarc, .faw5, .faw/.faw4).
+
+Options:
+      --to <fmt>                 Target: zip, fawarc, faw4, faw5 (--format also works)
+      --password <pw>            Password of the source archive (FAW 4/5)
+      --output-password <pw>     Password for the created FAW 5/FAW 4 archive
+      --overwrite                Replace an existing destination file
+      --codec <name>             Target FAW 5 codec: auto, fe1, zstd, store
+      --level <1|6|9>            Target FAW 5 level (default 6)
+      --max-files <N>            Extraction limit: maximum entries
+      --max-total-mb <N>         Extraction limit: total uncompressed MiB
+      --max-entry-mb <N>         Extraction limit: MiB per entry
+      --max-depth <N>            Extraction limit: path depth (default 64)
+      --quiet, -q                Suppress normal output
+  -h, --help                     Show this help
+
+The converted archive is checked by CustomAV before it is published.
+`)
+}
+
 func printCLIUsage(w io.Writer) {
 	fmt.Fprintf(w, `Fawusk %s - command-line interface
 
@@ -955,6 +1319,8 @@ Commands:
   list     List entries:         fawusk list [options] <archive>
   verify   Check integrity:      fawusk verify [options] <archive>
   repair   Repair a FAW 4 file:  fawusk repair [options] <archive>
+  update   Edit a FAW 5 archive: fawusk update [options] <archive.faw>
+  convert  Convert archives:     fawusk convert [options] <source> <destination>
   help     Show help:            fawusk help [command]
 
 Options:
@@ -1015,6 +1381,10 @@ Options:
       --selected <names> Extract only the listed entries; comma-separated,
                          repeatable; a folder selects its whole subtree
       --password <pw>    Password for FAW 4/5 archives (or env FAWUSK_PASSWORD)
+      --max-files <N>    Maximum number of extracted entries
+      --max-total-mb <N> Maximum total uncompressed size in MiB
+      --max-entry-mb <N> Maximum uncompressed size of one entry in MiB
+      --max-depth <N>    Maximum archive path depth in components (default 64)
       --yes              Allow extraction of an archive with warnings/blocks at
                          your own risk; requires an intact archive and a scan
                          covering all entries (damaged or partially scanned

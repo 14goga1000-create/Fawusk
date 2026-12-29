@@ -28,6 +28,8 @@ type avFindingMeta struct {
 	Confidence string
 	Stage      string
 	Tags       []string
+	Evidence   []string
+	Snippet    string
 }
 
 type avPEAnalysis struct {

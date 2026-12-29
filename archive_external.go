@@ -275,6 +275,7 @@ func walkExternal(ctx context.Context, p string, kind int, dest string, progress
 		sink.selected = selectedName(ctx)
 		defer sink.cleanup()
 	}
+	limits := extractLimitsFrom(ctx)
 	guard := newNameGuard()
 	seen := map[string]archiveEntry{}
 	var total uint64
@@ -320,9 +321,15 @@ func walkExternal(ctx context.Context, p string, kind int, dest string, progress
 			return ne
 		}
 		meta.Name = name
+		if e = limits.checkDepth(name); e != nil {
+			return e
+		}
 		count++
-		if count > maxFiles {
-			return errors.New(tr("Слишком много элементов архива"))
+		if count > limits.MaxFiles {
+			if limits.MaxFiles == maxFiles {
+				return errors.New(tr("Слишком много элементов архива"))
+			}
+			return errors.New(tr("Превышен заданный лимит распаковки"))
 		}
 		key := strings.ToLower(name)
 		if old, ok := seen[key]; ok {
@@ -335,8 +342,8 @@ func walkExternal(ctx context.Context, p string, kind int, dest string, progress
 			return e
 		}
 		if !meta.Directory {
-			if meta.SizeKnown && (meta.Size > maxSingle || meta.Size > maxTotal-total) {
-				return errors.New(tr("Превышен безопасный лимит распаковки: 8 ГиБ/файл, 20 ГиБ/архив"))
+			if meta.SizeKnown && (meta.Size > limits.MaxEntryBytes || meta.Size > limits.MaxTotalBytes-total) {
+				return limits.sizeError()
 			}
 		}
 		seen[key] = meta
@@ -392,7 +399,7 @@ func walkExternal(ctx context.Context, p string, kind int, dest string, progress
 			srcReader = io.LimitReader(src, int64(meta.Size)+1)
 		} else {
 			// Unknown declared size: enforce the per-file limit while reading.
-			srcReader = &externalLimitReader{r: src, left: int64(maxSingle) + 1}
+			srcReader = &externalLimitReader{r: src, left: int64(limits.MaxEntryBytes) + 1}
 		}
 		var n int64
 		var ce error
@@ -413,11 +420,11 @@ func walkExternal(ctx context.Context, p string, kind int, dest string, progress
 				return errors.New(tr("Размер файла не совпадает с каталогом архива"))
 			}
 		} else {
-			if uint64(n) > maxSingle {
-				return errors.New(tr("Превышен безопасный лимит распаковки: 8 ГиБ/файл, 20 ГиБ/архив"))
+			if uint64(n) > limits.MaxEntryBytes {
+				return limits.sizeError()
 			}
-			if uint64(n) > maxTotal-total {
-				return errors.New(tr("Превышен безопасный лимит распаковки: 8 ГиБ/файл, 20 ГиБ/архив"))
+			if uint64(n) > limits.MaxTotalBytes-total {
+				return limits.sizeError()
 			}
 			total += uint64(n)
 		}

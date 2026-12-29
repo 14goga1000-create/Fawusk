@@ -10,6 +10,9 @@ package av
 var avStreamThreshold uint64 = avSampleLimit
 
 func (a *avRun) runV2Analyzers(name string, b []byte, full bool, ext, kind string, s *avStream, depth int) *avFileAnalysis {
+	if a != nil && len(b) > 0 {
+		a.source = b
+	}
 	if len(b) == 0 && kind == "text" {
 		return nil
 	}

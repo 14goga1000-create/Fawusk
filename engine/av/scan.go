@@ -112,6 +112,7 @@ func (e *Engine) ScanReader(ctx contextx.Context, in InputReader) (Report, error
 	if err := ctx.Err(); err != nil {
 		return Report{}, err
 	}
+	run.source = sample
 	if err := cs.finish(ctx, run); err != nil {
 		return Report{}, err
 	}
@@ -143,7 +144,7 @@ func (e *Engine) ScanReader(ctx contextx.Context, in InputReader) (Report, error
 		if desc == "" {
 			desc = en.sig.ID
 		}
-		run.addWithMeta(sev, rule, name, en.sig.ID+": "+desc, en.sig.Classification, 100, avFindingMeta{Confidence: en.sig.Confidence, Tags: en.sig.Tags})
+		run.addWithMeta(sev, rule, name, en.sig.ID+": "+desc, en.sig.Classification, 100, avFindingMeta{Confidence: en.sig.Confidence, Tags: en.sig.Tags, Evidence: []string{en.sig.ID}})
 	}
 	an := run.runV2Analyzers(name, sample, full, ext, kind, nil, 0)
 	if err := ctx.Err(); err != nil {

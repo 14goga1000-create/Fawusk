@@ -218,7 +218,44 @@
     stopping: 'Остановка…',
     brFilterPh: 'Фильтр по имени в папке…',
     brNoMatch: 'В этой папке нет совпадений',
-    brFallback: 'Не удалось открыть папку ({e}). Открываю {path}.'
+    brFallback: 'Не удалось открыть папку ({e}). Открываю {path}.',
+    mgrBtn: 'Архивы',
+    mgrTitle: 'Менеджер архивов',
+    mgrCountAria: 'Менеджер архивов, в списке: {n}',
+    mgrMenuAria: 'Действия с архивом',
+    mgrListAria: 'Сохранённые архивы',
+    mgrPrivacyNote: 'Пароли хранятся только в памяти этой вкладки и нигде не сохраняются. В списке сохраняются лишь название, путь и время.',
+    mgrPwLabel: 'Пароль',
+    mgrPwNote: 'не сохраняется',
+    mgrPassPh: 'пароль (не сохраняется)',
+    mgrPwSet: 'пароль задан',
+    mgrPwNone: 'пароль не задан',
+    mgrActionsFor: 'Действия: {name}',
+    mgrAddCurrent: 'Добавить текущий архив',
+    mgrAddTip: 'Добавить открытый сейчас архив в список',
+    mgrAddDisabled: 'Сначала откройте архив — тогда его можно будет добавить в список',
+    mgrSavedCount: 'В списке: {n}',
+    mgrEmptyTitle: 'Пока нет архивов',
+    mgrEmptyHint: 'Откройте архив в Fawusk или нажмите «Добавить текущий архив» — он появится здесь. Пароль можно ввести прямо в списке: он останется только в памяти вкладки.',
+    mgrOpenedAt: 'открыт {d}',
+    mgrAddedAt: 'добавлен {d}',
+    mgrMenuOpen: 'Открыть архив',
+    mgrMenuUnpack: 'Распаковать…',
+    mgrMenuCopy: 'Копировать путь',
+    mgrMenuRename: 'Переименовать',
+    mgrMenuPass: 'Задать пароль',
+    mgrMenuRemove: 'Убрать из списка',
+    mgrAddedOk: 'Архив добавлен в список',
+    mgrUpdated: 'Запись об архиве обновлена',
+    mgrRemoved: 'Архив убран из списка (файл не удалён)',
+    mgrRenamed: 'Название сохранено',
+    mgrTitleEmpty: 'Введите название',
+    mgrRenameTitle: 'Название архива',
+    mgrRenameLabel: 'Отображаемое название',
+    mgrRenameHint: 'Название нужно только для списка: файл на диске не переименовывается. Путь: {path}',
+    mgrUnpackReady: 'Архив открыт: проверьте папку назначения и нажмите «Распаковать всё».',
+    mgrUnpackBlocked: 'Распаковка недоступна: архив заблокирован или не прошёл проверку CustomAV.',
+    mgrMaxReached: 'Достигнут предел списка архивов ({n})'
   });
 
   Object.assign(I18N.en, {
@@ -312,13 +349,52 @@
     stopping: 'Stopping…',
     brFilterPh: 'Filter names in this folder…',
     brNoMatch: 'No matches in this folder',
-    brFallback: 'Could not open the folder ({e}). Trying {path}.'
+    brFallback: 'Could not open the folder ({e}). Trying {path}.',
+    mgrBtn: 'Archives',
+    mgrTitle: 'Archive Manager',
+    mgrCountAria: 'Archive Manager, in the list: {n}',
+    mgrMenuAria: 'Archive actions',
+    mgrListAria: 'Saved archives',
+    mgrPrivacyNote: 'Passwords live only in this tab’s memory and are never saved. Only the title, path and timestamps are stored in the list.',
+    mgrPwLabel: 'Password',
+    mgrPwNote: 'not saved',
+    mgrPassPh: 'password (not saved)',
+    mgrPwSet: 'password set',
+    mgrPwNone: 'no password',
+    mgrActionsFor: 'Actions: {name}',
+    mgrAddCurrent: 'Add current archive',
+    mgrAddTip: 'Add the archive that is open right now to the list',
+    mgrAddDisabled: 'Open an archive first — then you can add it to the list',
+    mgrSavedCount: 'In the list: {n}',
+    mgrEmptyTitle: 'No archives yet',
+    mgrEmptyHint: 'Open an archive in Fawusk or press “Add current archive” and it will appear here. You can type the password right in the list: it stays in this tab’s memory only.',
+    mgrOpenedAt: 'opened {d}',
+    mgrAddedAt: 'added {d}',
+    mgrMenuOpen: 'Open archive',
+    mgrMenuUnpack: 'Extract…',
+    mgrMenuCopy: 'Copy path',
+    mgrMenuRename: 'Rename title',
+    mgrMenuPass: 'Set password',
+    mgrMenuRemove: 'Remove from list',
+    mgrAddedOk: 'Archive added to the list',
+    mgrUpdated: 'Archive entry updated',
+    mgrRemoved: 'Removed from the list (the file was not deleted)',
+    mgrRenamed: 'Title saved',
+    mgrTitleEmpty: 'Enter a title',
+    mgrRenameTitle: 'Archive title',
+    mgrRenameLabel: 'Display title',
+    mgrRenameHint: 'The title is used in the list only: the file on disk is not renamed. Path: {path}',
+    mgrUnpackReady: 'Archive opened: check the destination folder and click “Extract all”.',
+    mgrUnpackBlocked: 'Extraction is unavailable: the archive is locked or did not pass the CustomAV scan.',
+    mgrMaxReached: 'The archive list limit is reached ({n})'
   });
 
   var FORMATS = ['faw5', 'faw4', 'faw4-zstd', 'faw4-lzma2', 'faw3', 'faw2', 'faw1', 'zip'];
   var PREFS_KEY = 'fawusk.ui.prefs.v1';
   var ACTIVITY_KEY = 'fawusk.ui.activity.v1';
+  var ARCHIVES_KEY = 'fawusk.ui.archives.v1';
   var ACTIVITY_MAX = 20;
+  var MGR_MAX = 100;
   var ROW_STEP = 400;
 
   var S = {
@@ -335,6 +411,9 @@
   var modalSerial = 0, modalDismiss = null, lastFocus = null, queuedUpdate = null;
   var rowsCache = null;
   var pwSync = {};
+  var mgrItems = [];
+  var archivePw = new Map();
+  var mgrOpen = false, mgrMenuPath = '', mgrMenuBtn = null, mgrPendingUnpack = '', mgrRenamePath = '';
 
   function t(k, vars) {
     var d = I18N[String(S.lang || 'RU').toLowerCase()] || I18N.ru;
@@ -898,6 +977,7 @@
     $('footL').textContent = t('footL');
     $('footR').textContent = t('footR');
     document.title = S.version ? ('Fawusk ' + S.version) : 'Fawusk';
+    mgrRefreshUI();
   }
 
   /* ---------------- Rows / filtering / sorting ---------------- */
@@ -1327,6 +1407,7 @@
 
   function openDir(path) {
     if (S.busy) return;
+    mgrClearPendingUnpack();
     var run = startRun({ title: t('loading'), detail: path, input: path, cancel: false, kind: 'browse' });
     api('/api/fs?path=' + encodeURIComponent(path)).then(function (j) {
       if (!isCurrentRun(run)) return;
@@ -1353,6 +1434,12 @@
       endRun(run, openFailed ? 'failed' : 'done');
       run.applied = true;
       var code = j.kind === 'archive' ? (j.entries_code || '') : '';
+      var realPath = j.kind === 'archive' ? (j.path || path) : path;
+      if (j.kind === 'archive') {
+        if (password && !code) mgrSetPassword(realPath, password);
+        else if (password) mgrClearPassword(realPath);
+        mgrTouch(realPath);
+      }
       if (j.kind === 'archive' && code === 'password_required' && !password) {
         applyOpen(j, code, true);
         unlockArchive(path, { opener: $('btnUnlock') || null });
@@ -1364,7 +1451,10 @@
         return;
       }
       applyOpen(j, code, j.kind === 'archive' && (code === 'password_required' || code === 'wrong_password'));
+      if (j.kind === 'archive') mgrAfterOpen(realPath);
+      else mgrClearPendingUnpack();
     }).catch(function (e) {
+      mgrClearPendingUnpack(path);
       if (!isCurrentRun(run)) { if (run.applied && !isAbort(e)) toast(apiErr(e), 'err'); return; }
       endRun(run, isAbort(e) ? 'cancelled' : 'failed');
       if (isAbort(e)) return;
@@ -1525,6 +1615,7 @@
   }
   function openModal(title, bodyHTML, actions, wide, opts) {
     opts = opts || {};
+    mgrOpen = false;
     var modal = $('modal');
     if (modal.classList.contains('hidden')) lastFocus = opts.opener || document.activeElement;
     modalSerial++;
@@ -1561,6 +1652,9 @@
   function closeModal() {
     var modal = $('modal');
     if (!modal || modal.classList.contains('hidden')) return;
+    mgrOpen = false;
+    mgrRenamePath = '';
+    mgrCloseMenu(false);
     modalSerial++;
     modal.classList.add('hidden');
     $('modalBody').innerHTML = '';
@@ -1696,10 +1790,14 @@
         });
       }
     }).then(function (res) {
-      if (!res) return;
+      if (!res) { mgrClearPendingUnpack(path); return; }
       applyOpen(res.value, '', true);
       setPwValue('unpackPassword', res.password || '');
+      var real = (res.value && res.value.path) || path;
+      mgrSetPassword(real, res.password || '');
+      mgrTouch(real);
       toast(t('unlocked'), 'ok');
+      mgrAfterOpen(real);
       var ae = document.activeElement;
       if (!ae || ae === document.body || ae.offsetParent === null) focusTable();
     }).catch(function (e) {
@@ -1727,6 +1825,7 @@
       }
     }).then(function (res) {
       if (!res) return;
+      if (res.password && S.path) mgrSetPassword(S.path, res.password);
       finishUnpack(res.value, selected, dest, stat, res.extra || 0, res.password);
     }).catch(function (e) {
       if (!isAbort(e)) toast(apiErr(e), 'err');
@@ -2145,6 +2244,7 @@
   function finishUnpack(j, selected, dest, stat, elapsedMs, pw) {
     if (!j || typeof j !== 'object') { toast(t('badResp'), 'err'); renderAll(); return; }
     if (j.ok) {
+      if (pw && S.path) mgrSetPassword(S.path, pw);
       if (j.av) S.av = j.av;
       setPwValue('unpackPassword', '');
       var outDest = j.dest || dest;
@@ -2498,6 +2598,423 @@
     return true;
   }
 
+  /* ---------------- Archive Manager (metadata persisted, passwords memory-only) ---------------- */
+  function mgrCleanPath(value) {
+    return String(value == null ? '' : value).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 4096);
+  }
+  function mgrDefaultTitle(path) { var b = basename(path); return b || path; }
+  function mgrCleanTitle(value, path) {
+    var s = String(value == null ? '' : value).replace(/\s+/g, ' ').trim().slice(0, 120);
+    return s || mgrDefaultTitle(path);
+  }
+  function mgrFind(path) {
+    for (var i = 0; i < mgrItems.length; i++) if (mgrItems[i].path === path) return i;
+    return -1;
+  }
+  function mgrTitleOf(path) { var i = mgrFind(path); return i >= 0 ? mgrItems[i].title : mgrDefaultTitle(path); }
+  function mgrGetPassword(path) { return archivePw.get(path) || ''; }
+  function mgrSetPassword(path, pw) {
+    path = mgrCleanPath(path);
+    if (!path || !pw) return;
+    archivePw.set(path, String(pw).slice(0, 1024));
+  }
+  function mgrClearPassword(path) { archivePw.delete(mgrCleanPath(path)); }
+  function mgrClearPendingUnpack(path) {
+    if (!mgrPendingUnpack) return;
+    if (!path || mgrPendingUnpack === mgrCleanPath(path)) mgrPendingUnpack = '';
+  }
+  function mgrLoad() {
+    var rows = null;
+    try { rows = JSON.parse(localStorage.getItem(ARCHIVES_KEY) || 'null'); } catch (e) { rows = null; }
+    if (!Array.isArray(rows)) rows = [];
+    var out = [], seen = {};
+    for (var i = 0; i < rows.length && out.length < MGR_MAX; i++) {
+      var x = rows[i];
+      if (!x || typeof x !== 'object') continue;
+      var path = mgrCleanPath(x.path);
+      if (!path || seen[path]) continue;
+      seen[path] = true;
+      var added = Number(x.added), opened = Number(x.lastOpened);
+      out.push({
+        path: path,
+        title: mgrCleanTitle(x.title, path),
+        added: isFinite(added) && added > 0 ? added : 0,
+        lastOpened: isFinite(opened) && opened > 0 ? opened : 0
+      });
+    }
+    mgrItems = out;
+  }
+  function mgrSave() {
+    var rows = [];
+    for (var i = 0; i < mgrItems.length; i++) {
+      var r = mgrItems[i];
+      rows.push({ path: r.path, title: r.title, added: r.added || 0, lastOpened: r.lastOpened || 0 });
+    }
+    try { localStorage.setItem(ARCHIVES_KEY, JSON.stringify(rows)); } catch (e) {}
+  }
+  function mgrUpsert(path, opts) {
+    opts = opts || {};
+    path = mgrCleanPath(path);
+    if (!path) return null;
+    var idx = mgrFind(path), now = Date.now(), rec, isNew = false;
+    if (idx >= 0) {
+      rec = mgrItems[idx];
+      mgrItems.splice(idx, 1);
+      if (opts.title) rec.title = mgrCleanTitle(opts.title, path);
+      if (opts.touchOpened) rec.lastOpened = now;
+      if (opts.touchAdded || !rec.added) rec.added = now;
+    } else {
+      if (mgrItems.length >= MGR_MAX) return { full: true, path: path };
+      isNew = true;
+      rec = { path: path, title: mgrCleanTitle(opts.title, path), added: now, lastOpened: opts.touchOpened ? now : 0 };
+    }
+    mgrItems.unshift(rec);
+    mgrSave();
+    mgrRefreshUI();
+    return { rec: rec, isNew: isNew };
+  }
+  function mgrTouch(path) { return mgrUpsert(path, { touchOpened: true }); }
+
+  function mgrRefreshUI() {
+    var n = mgrItems.length;
+    var badge = $('mgrBadge');
+    if (badge) {
+      badge.textContent = n > 99 ? '99+' : String(n);
+      badge.classList.toggle('hidden', n === 0);
+    }
+    var btn = $('btnManager');
+    if (btn) {
+      var label = n ? t('mgrCountAria', { n: n }) : t('mgrTitle');
+      btn.title = label;
+      btn.setAttribute('aria-label', label);
+    }
+    if (mgrOpen) mgrRenderPanel();
+  }
+
+  function mgrRowHTML(rec, idx) {
+    var path = rec.path, title = rec.title;
+    var meta = [];
+    if (rec.lastOpened) meta.push(t('mgrOpenedAt', { d: fmtDate(Math.floor(rec.lastOpened / 1000), true) }));
+    if (rec.added) meta.push(t('mgrAddedAt', { d: fmtDate(Math.floor(rec.added / 1000), true) }));
+    var pid = 'mgrPw_' + idx;
+    return '<li class="mgr-item" data-path="' + esc(path) + '">' +
+      '<div class="mgr-item-top">' +
+        '<div class="mgr-item-ico" aria-hidden="true"><svg class="ico"><use href="#i-archive"/></svg></div>' +
+        '<div class="mgr-item-info">' +
+          '<div class="mgr-item-titlerow"><strong class="mgr-item-title">' + esc(title) + '</strong><span class="mgr-pwstate none" data-mgr-pwstate></span></div>' +
+          '<div class="mgr-item-path mono" title="' + esc(path) + '">' + esc(path) + '</div>' +
+          (meta.length ? '<div class="mgr-item-meta">' + esc(meta.join(' · ')) + '</div>' : '') +
+        '</div>' +
+        '<button type="button" class="mgr-dots" data-mgr-menu aria-haspopup="menu" aria-expanded="false" aria-label="' + esc(t('mgrActionsFor', { name: title })) + '" title="' + esc(t('mgrMenuAria')) + '"><span aria-hidden="true">&#8942;</span></button>' +
+      '</div>' +
+      '<div class="mgr-pwrow">' +
+        '<label class="mgr-pwlabel" for="' + pid + '">' + esc(t('mgrPwLabel')) + ' <span class="mgr-pwnote">· ' + esc(t('mgrPwNote')) + '</span></label>' +
+        '<div class="pw-wrap mgr-pwwrap">' +
+          '<input id="' + pid + '" class="inp pw-inp mgr-pw" type="password" autocomplete="off" maxlength="1024" spellcheck="false" placeholder="' + esc(t('mgrPassPh')) + '" data-mgr-pw>' +
+          '<button type="button" class="pw-btn" data-mgr-eye aria-label="' + esc(t('showPass')) + '" title="' + esc(t('showPass')) + '" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-eye"/></svg></button>' +
+          '<button type="button" class="pw-btn hidden" data-mgr-clear aria-label="' + esc(t('clearField')) + '" title="' + esc(t('clearField')) + '"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>' +
+        '</div>' +
+      '</div>' +
+    '</li>';
+  }
+
+  function mgrSyncRowPw(row) {
+    if (!row) return;
+    var inp = row.querySelector('[data-mgr-pw]');
+    var wrap = row.querySelector('.mgr-pwwrap');
+    var eye = row.querySelector('[data-mgr-eye]');
+    var clr = row.querySelector('[data-mgr-clear]');
+    var chip = row.querySelector('[data-mgr-pwstate]');
+    var has = !!(inp && inp.value.length);
+    if (wrap) wrap.classList.toggle('has-val', has);
+    if (clr) clr.classList.toggle('hidden', !has);
+    if (chip) {
+      chip.textContent = has ? t('mgrPwSet') : t('mgrPwNone');
+      chip.className = 'mgr-pwstate ' + (has ? 'set' : 'none');
+    }
+    if (eye && inp) {
+      var shown = inp.type === 'text';
+      var label = t(shown ? 'hidePass' : 'showPass');
+      eye.setAttribute('aria-label', label);
+      eye.setAttribute('title', label);
+      eye.setAttribute('aria-pressed', shown ? 'true' : 'false');
+      var use = eye.querySelector('use');
+      if (use) use.setAttribute('href', shown ? '#i-eye-off' : '#i-eye');
+    }
+  }
+
+  function mgrRenderPanel() {
+    if (!mgrOpen) return;
+    mgrCloseMenu(false);
+    var list = $('mgrList'), empty = $('mgrEmpty'), stat = $('mgrStat'), add = $('mgrAddCur'), addLbl = $('mgrAddLbl'), lead = $('mgrLead');
+    if (!list) return;
+    var titleEl = $('modalTitle');
+    if (titleEl) titleEl.textContent = t('mgrTitle');
+    if (lead) lead.textContent = t('mgrPrivacyNote');
+    list.setAttribute('aria-label', t('mgrListAria'));
+    var n = mgrItems.length;
+    if (stat) stat.textContent = t('mgrSavedCount', { n: n });
+    var canAdd = S.kind === 'archive' && !!S.path;
+    if (add) {
+      add.disabled = !canAdd;
+      var tip = canAdd ? t('mgrAddTip') : t('mgrAddDisabled');
+      add.title = tip;
+      add.setAttribute('aria-label', tip);
+    }
+    if (addLbl) addLbl.textContent = t('mgrAddCurrent');
+    var et = $('mgrEmptyTitle'), eh = $('mgrEmptyHint');
+    if (et) et.textContent = t('mgrEmptyTitle');
+    if (eh) eh.textContent = t('mgrEmptyHint');
+    if (empty) empty.classList.toggle('hidden', n > 0);
+    list.classList.toggle('hidden', n === 0);
+    if (!n) { list.innerHTML = ''; return; }
+    var html = '';
+    for (var i = 0; i < n; i++) html += mgrRowHTML(mgrItems[i], i);
+    list.innerHTML = html;
+    var rows = list.querySelectorAll('.mgr-item');
+    for (var j = 0; j < rows.length; j++) {
+      var inp = rows[j].querySelector('[data-mgr-pw]');
+      if (inp) inp.value = mgrGetPassword(rows[j].getAttribute('data-path'));
+      mgrSyncRowPw(rows[j]);
+    }
+  }
+
+  function showManager(opener) {
+    if (S.busy) return;
+    mgrCloseMenu(false);
+    mgrRenamePath = '';
+    var html = '<div class="mgr">' +
+      '<div class="mgr-lead"><svg class="ico" aria-hidden="true"><use href="#i-shield"/></svg><span id="mgrLead"></span></div>' +
+      '<div class="mgr-bar">' +
+        '<button type="button" class="btn ghost sm" id="mgrAddCur" data-mgr-act="addcur"><svg class="ico" aria-hidden="true"><use href="#i-archive"/></svg><span id="mgrAddLbl"></span></button>' +
+        '<span class="mgr-stat" id="mgrStat" aria-live="polite"></span>' +
+      '</div>' +
+      '<div id="mgrEmpty" class="mgr-empty hidden">' +
+        '<div class="mgr-empty-ico" aria-hidden="true"><svg class="ico big"><use href="#i-archive"/></svg></div>' +
+        '<div id="mgrEmptyTitle" class="mgr-empty-title"></div>' +
+        '<div id="mgrEmptyHint" class="mgr-empty-hint"></div>' +
+      '</div>' +
+      '<ul id="mgrList" class="mgr-list"></ul>' +
+    '</div>';
+    openModal(t('mgrTitle'), html, [{ label: t('close'), cls: 'primary', id: 'mgrClose', act: closeModal }], true, { opener: opener || $('btnManager') || null });
+    mgrOpen = true;
+    mgrRenderPanel();
+  }
+
+  function mgrFindRow(path) {
+    var list = $('mgrList');
+    if (!list) return null;
+    var rows = list.querySelectorAll('.mgr-item');
+    for (var i = 0; i < rows.length; i++) if (rows[i].getAttribute('data-path') === path) return rows[i];
+    return null;
+  }
+  function mgrFocusRow(path, what) {
+    var row = mgrFindRow(path);
+    if (!row) return;
+    var el = row.querySelector(what === 'dots' ? '[data-mgr-menu]' : '[data-mgr-pw]');
+    if (!el) return;
+    try { row.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+    try { el.focus({ preventScroll: true }); } catch (e2) { try { el.focus(); } catch (e3) {} }
+  }
+  function mgrFocusPass(path) {
+    var row = mgrFindRow(path);
+    if (!row) return;
+    var inp = row.querySelector('[data-mgr-pw]');
+    if (!inp) return;
+    try { row.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+    try { inp.focus({ preventScroll: true }); inp.select(); } catch (e2) { try { inp.focus(); } catch (e3) {} }
+  }
+
+  function mgrOpenMenu(path, btn) {
+    var menu = $('mgrMenu');
+    if (!menu || !btn || S.busy) return;
+    if (!menu.classList.contains('hidden') && mgrMenuPath === path && mgrMenuBtn === btn) { mgrCloseMenu(true); return; }
+    mgrCloseMenu(false);
+    var defs = [
+      ['open', 'mgrMenuOpen'],
+      ['unpack', 'mgrMenuUnpack'],
+      ['copy', 'mgrMenuCopy'],
+      ['rename', 'mgrMenuRename'],
+      ['pass', 'mgrMenuPass']
+    ];
+    var html = '<div class="mgr-menu-head" aria-hidden="true">' + esc(mgrTitleOf(path)) + '</div>';
+    for (var i = 0; i < defs.length; i++) html += '<button type="button" class="mgr-mi" role="menuitem" tabindex="-1" data-mgr-act="' + defs[i][0] + '">' + esc(t(defs[i][1])) + '</button>';
+    html += '<div class="mgr-menu-sep" role="separator"></div>' +
+      '<button type="button" class="mgr-mi danger" role="menuitem" tabindex="-1" data-mgr-act="remove">' + esc(t('mgrMenuRemove')) + '</button>';
+    menu.innerHTML = html;
+    menu.classList.remove('hidden');
+    mgrMenuPath = path;
+    mgrMenuBtn = btn;
+    btn.setAttribute('aria-expanded', 'true');
+    var w = menu.offsetWidth, h = menu.offsetHeight;
+    var r = btn.getBoundingClientRect();
+    var vw = window.innerWidth || document.documentElement.clientWidth || 0;
+    var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    var left = Math.max(8, Math.min(r.right - w, vw - w - 8));
+    var top = r.bottom + 4;
+    if (top + h > vh - 8) top = Math.max(8, r.top - h - 4);
+    menu.style.left = Math.round(left) + 'px';
+    menu.style.top = Math.round(top) + 'px';
+    var first = menu.querySelector('.mgr-mi');
+    if (first) { try { first.focus({ preventScroll: true }); } catch (e) { try { first.focus(); } catch (e2) {} } }
+  }
+  function mgrCloseMenu(restore) {
+    var menu = $('mgrMenu');
+    var btn = mgrMenuBtn;
+    mgrMenuPath = '';
+    mgrMenuBtn = null;
+    if (menu && !menu.classList.contains('hidden')) {
+      menu.classList.add('hidden');
+      menu.innerHTML = '';
+      menu.style.left = '';
+      menu.style.top = '';
+    }
+    if (btn) {
+      btn.setAttribute('aria-expanded', 'false');
+      if (restore && document.body.contains(btn) && !S.busy) { try { btn.focus({ preventScroll: true }); } catch (e) { try { btn.focus(); } catch (e2) {} } }
+    }
+  }
+
+  function mgrCopyPath(path, btn) {
+    copyText(path).then(function (ok) {
+      toast(ok ? t('copiedPath') : t('copyFail'), ok ? 'ok' : 'err');
+      if (btn && document.body.contains(btn)) { try { btn.focus({ preventScroll: true }); } catch (e) {} }
+    });
+  }
+
+  function mgrRemove(path, btn) {
+    var idx = mgrFind(path);
+    if (idx < 0) return;
+    mgrItems.splice(idx, 1);
+    archivePw.delete(path);
+    mgrSave();
+    mgrRefreshUI();
+    var n = mgrItems.length, next = null;
+    if (n > 0) {
+      var row = mgrFindRow(mgrItems[Math.min(idx, n - 1)].path);
+      next = row ? row.querySelector('[data-mgr-menu]') : null;
+    }
+    if (!next) next = $('mgrClose');
+    if (next && next.focus) { try { next.focus({ preventScroll: true }); } catch (e) { try { next.focus(); } catch (e2) {} } }
+    toast(t('mgrRemoved'), 'ok');
+  }
+
+  function mgrRenameStart(path) {
+    mgrRenamePath = path;
+    var title = mgrTitleOf(path);
+    var body = '<div class="mgr-rename">' +
+      '<label class="mgr-rename-lbl" for="mgrRenameInput">' + esc(t('mgrRenameLabel')) + '</label>' +
+      '<input id="mgrRenameInput" class="inp" type="text" maxlength="120" autocomplete="off" spellcheck="false" value="' + esc(title) + '" aria-describedby="mgrRenameHint mgrRenameErr">' +
+      '<div id="mgrRenameErr" class="field-hint bad hidden" role="alert"></div>' +
+      '<div id="mgrRenameHint" class="field-hint mgr-rename-hint">' + esc(t('mgrRenameHint', { path: path })) + '</div>' +
+    '</div>';
+    openModal(t('mgrRenameTitle'), body, [
+      { label: t('cancel'), cls: 'ghost', id: 'mgrRenameCancel', act: mgrRenameCancel },
+      { label: t('save'), cls: 'primary', id: 'mgrRenameSave', act: mgrRenameSave }
+    ], 'narrow', { initial: '#mgrRenameInput', opener: $('btnManager') || null, onDismiss: mgrRenameCancel });
+    var inp = $('mgrRenameInput');
+    if (inp) {
+      inp.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); mgrRenameSave(); }
+      });
+      try { inp.select(); } catch (e) {}
+    }
+  }
+  function mgrRenameCancel() {
+    mgrRenamePath = '';
+    closeModal();
+    showManager($('btnManager'));
+  }
+  function mgrRenameSave() {
+    var inp = $('mgrRenameInput');
+    var path = mgrRenamePath;
+    if (!inp || !path) return;
+    var raw = inp.value.replace(/\s+/g, ' ').trim();
+    var err = $('mgrRenameErr');
+    if (!raw) {
+      if (err) { err.textContent = t('mgrTitleEmpty'); err.classList.remove('hidden'); }
+      try { inp.focus(); } catch (e) {}
+      return;
+    }
+    var idx = mgrFind(path);
+    if (idx >= 0) { mgrItems[idx].title = raw.slice(0, 120); mgrSave(); }
+    mgrRenamePath = '';
+    closeModal();
+    showManager($('btnManager'));
+    mgrFocusRow(path, 'dots');
+    toast(t('mgrRenamed'), 'ok');
+  }
+
+  function mgrAddCurrent() {
+    if (S.busy) return;
+    if (S.kind !== 'archive' || !S.path) { toast(t('mgrAddDisabled'), 'info'); return; }
+    var path = mgrCleanPath(S.path);
+    var res = mgrUpsert(path, { touchOpened: true });
+    if (!res) return;
+    if (res.full) { toast(t('mgrMaxReached', { n: MGR_MAX }), 'err'); return; }
+    toast(t(res.isNew ? 'mgrAddedOk' : 'mgrUpdated'), 'ok');
+    mgrFocusRow(path, 'dots');
+  }
+
+  function mgrOpenArchive(path) {
+    if (S.busy) return;
+    mgrCloseMenu(false);
+    closeModal();
+    mgrPendingUnpack = '';
+    var pw = mgrGetPassword(path);
+    openPath(path, pw || undefined);
+  }
+
+  function mgrExtract(path) {
+    if (S.busy) return;
+    mgrCloseMenu(false);
+    closeModal();
+    if (S.kind === 'archive' && S.path === path && !isLockedCode()) {
+      if (!mgrFocusUnpack()) toast(t('mgrUnpackBlocked'), 'err');
+      return;
+    }
+    mgrPendingUnpack = path;
+    var pw = mgrGetPassword(path);
+    openPath(path, pw || undefined);
+  }
+
+  function mgrFocusUnpack() {
+    if (S.kind !== 'archive') return false;
+    if (isLockedCode() || !S.av || !S.av.permitted) return false;
+    var panel = $('unpackPanel');
+    if (panel && panel.scrollIntoView) {
+      var smooth = !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      try { panel.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' }); } catch (e) { try { panel.scrollIntoView(true); } catch (e2) {} }
+    }
+    var dest = $('unpackDest');
+    if (dest) {
+      try { dest.focus({ preventScroll: true }); } catch (e3) { try { dest.focus(); } catch (e4) {} }
+      try { dest.select(); } catch (e5) {}
+    }
+    toast(t('mgrUnpackReady'), 'ok');
+    return true;
+  }
+
+  function mgrAfterOpen(realPath) {
+    if (!mgrPendingUnpack) return;
+    realPath = mgrCleanPath(realPath);
+    if (mgrPendingUnpack !== realPath) { mgrPendingUnpack = ''; return; }
+    if (isLockedCode()) return;
+    mgrPendingUnpack = '';
+    if (!mgrFocusUnpack()) toast(t('mgrUnpackBlocked'), 'err');
+  }
+
+  function mgrMenuAction(act) {
+    var path = mgrMenuPath, btn = mgrMenuBtn;
+    if (!path) return;
+    if (act === 'open') { mgrOpenArchive(path); return; }
+    if (act === 'unpack') { mgrExtract(path); return; }
+    if (act === 'copy') { mgrCloseMenu(false); mgrCopyPath(path, btn); return; }
+    if (act === 'rename') { mgrCloseMenu(false); mgrRenameStart(path); return; }
+    if (act === 'pass') { mgrCloseMenu(false); mgrFocusPass(path); return; }
+    if (act === 'remove') { mgrCloseMenu(false); mgrRemove(path, btn); return; }
+  }
+
   /* ---------------- Global events ---------------- */
   $('modalX').addEventListener('click', dismissModal);
   $('modal').addEventListener('mousedown', function (e) { if (e.target === $('modal')) dismissModal(); });
@@ -2582,6 +3099,98 @@
   $('btnSettings').addEventListener('click', function () { if (!S.busy) showSettings(this); });
   $('btnQuit').addEventListener('click', function () { if (!S.busy) quitApp(this); });
   $('btnKeys').addEventListener('click', function () { if (!S.busy) showShortcutsModal(this); });
+  $('btnManager').addEventListener('click', function () { if (!S.busy) showManager(this); });
+  (function () {
+    var body = $('modalBody'), menu = $('mgrMenu');
+    if (body) {
+      body.addEventListener('click', function (e) {
+        var tgt = e.target && e.target.closest ? e.target.closest('[data-mgr-menu],[data-mgr-eye],[data-mgr-clear],[data-mgr-act]') : null;
+        if (!tgt || !body.contains(tgt)) return;
+        var row, inp;
+        if (tgt.hasAttribute('data-mgr-menu')) {
+          row = tgt.closest('.mgr-item');
+          if (row) mgrOpenMenu(row.getAttribute('data-path'), tgt);
+          return;
+        }
+        if (tgt.hasAttribute('data-mgr-eye')) {
+          row = tgt.closest('.mgr-item');
+          inp = row ? row.querySelector('[data-mgr-pw]') : null;
+          if (!inp) return;
+          inp.type = inp.type === 'password' ? 'text' : 'password';
+          mgrSyncRowPw(row);
+          try { inp.focus({ preventScroll: true }); var n = inp.value.length; if (inp.setSelectionRange) inp.setSelectionRange(n, n); } catch (err) { try { inp.focus(); } catch (err2) {} }
+          return;
+        }
+        if (tgt.hasAttribute('data-mgr-clear')) {
+          row = tgt.closest('.mgr-item');
+          inp = row ? row.querySelector('[data-mgr-pw]') : null;
+          if (!row || !inp) return;
+          inp.value = '';
+          inp.type = 'password';
+          archivePw.delete(row.getAttribute('data-path'));
+          mgrSyncRowPw(row);
+          try { inp.focus(); } catch (err3) {}
+          return;
+        }
+        if (tgt.getAttribute('data-mgr-act') === 'addcur') mgrAddCurrent();
+      });
+      body.addEventListener('input', function (e) {
+        var inp = e.target && e.target.closest ? e.target.closest('[data-mgr-pw]') : null;
+        if (!inp || !body.contains(inp)) return;
+        var row = inp.closest('.mgr-item');
+        if (!row) return;
+        var path = row.getAttribute('data-path');
+        if (inp.value) archivePw.set(path, inp.value); else archivePw.delete(path);
+        mgrSyncRowPw(row);
+      });
+    }
+    if (menu) {
+      menu.addEventListener('click', function (e) {
+        var b = e.target && e.target.closest ? e.target.closest('[data-mgr-act]') : null;
+        if (b) mgrMenuAction(b.getAttribute('data-mgr-act'));
+      });
+      menu.addEventListener('keydown', function (e) {
+        var key = e.key || '';
+        if (key !== 'ArrowDown' && key !== 'ArrowUp' && key !== 'Home' && key !== 'End') return;
+        var items = menu.querySelectorAll('.mgr-mi');
+        if (!items.length) return;
+        e.preventDefault();
+        var cur = -1, i;
+        for (i = 0; i < items.length; i++) if (items[i] === document.activeElement) { cur = i; break; }
+        var next = cur;
+        if (key === 'ArrowDown') next = (cur + 1) % items.length;
+        else if (key === 'ArrowUp') next = (cur - 1 + items.length) % items.length;
+        else if (key === 'Home') next = 0;
+        else next = items.length - 1;
+        try { items[next].focus(); } catch (err) {}
+      });
+    }
+    document.addEventListener('keydown', function (e) {
+      var m = $('mgrMenu');
+      if (!m || m.classList.contains('hidden')) return;
+      var key = e.key || '';
+      if (key === 'Escape') { e.preventDefault(); e.stopPropagation(); mgrCloseMenu(true); }
+      else if (key === 'Tab') { mgrCloseMenu(true); }
+    }, true);
+    function mgrOutside(e) {
+      var m = $('mgrMenu');
+      if (!m || m.classList.contains('hidden')) return;
+      var tgt = e.target;
+      if (tgt && tgt.closest) {
+        if (tgt.closest('#mgrMenu')) return;
+        if (mgrMenuBtn && (tgt === mgrMenuBtn || tgt.closest('[data-mgr-menu]') === mgrMenuBtn)) return;
+      }
+      mgrCloseMenu(false);
+    }
+    document.addEventListener('pointerdown', mgrOutside, true);
+    document.addEventListener('click', mgrOutside, true);
+    window.addEventListener('resize', function () { mgrCloseMenu(false); });
+    document.addEventListener('scroll', function (e) {
+      if (e.target && e.target.id === 'mgrMenu') return;
+      var m = $('mgrMenu');
+      if (m && !m.classList.contains('hidden')) mgrCloseMenu(false);
+    }, true);
+  })();
   $('activityClear').addEventListener('click', function () {
     if (S.busy) return;
     S.activity = [];
@@ -2797,6 +3406,7 @@
   /* ---------------- Init ---------------- */
   loadPrefs();
   loadActivity();
+  mgrLoad();
   syncFaw4Opts();
   setupPwField('packPassword', refreshPackUI);
   setupPwField('unpackPassword');

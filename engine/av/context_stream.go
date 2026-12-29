@@ -143,9 +143,9 @@ func (c *avCtxStream) finish(ctx contextx.Context, a *avRun) error {
 	}
 	detail := "high-risk command indicators: " + strx.Join(ev, ", ")
 	if c.isScript {
-		a.addWithMeta("high", "SCRIPT_CAPABILITY", c.name, detail, "malware", 45, avFindingMeta{Confidence: "high", Tags: []string{"script", "engine/internal/contextx", "lawo-av"}})
+		a.addWithMeta("high", "SCRIPT_CAPABILITY", c.name, detail, "malware", 45, avFindingMeta{Confidence: "high", Tags: []string{"script", "engine/internal/contextx", "lawo-av"}, Evidence: ev})
 	} else if c.ext != ".md" && c.ext != ".go" {
-		a.addWithMeta("medium", "HIGH_RISK_TEXT", c.name, detail, "review", 30, avFindingMeta{Confidence: "medium", Tags: []string{"text", "engine/internal/contextx", "lawo-av"}})
+		a.addWithMeta("medium", "HIGH_RISK_TEXT", c.name, detail, "review", 30, avFindingMeta{Confidence: "medium", Tags: []string{"text", "engine/internal/contextx", "lawo-av"}, Evidence: ev})
 	}
 	return nil
 }

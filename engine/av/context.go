@@ -74,9 +74,9 @@ func (a *avRun) scanContext(ctx contextx.Context, name string, data []byte, ext,
 		}
 		detail := "high-risk command indicators: " + strx.Join(ev, ", ")
 		if isScript {
-			a.addWithMeta("high", "SCRIPT_CAPABILITY", name, detail, "malware", 45, avFindingMeta{Confidence: "high", Tags: []string{"script", "engine/internal/contextx", "lawo-av"}})
+			a.addWithMeta("high", "SCRIPT_CAPABILITY", name, detail, "malware", 45, avFindingMeta{Confidence: "high", Tags: []string{"script", "engine/internal/contextx", "lawo-av"}, Evidence: ev})
 		} else if ext != ".md" && ext != ".go" {
-			a.addWithMeta("medium", "HIGH_RISK_TEXT", name, detail, "review", 30, avFindingMeta{Confidence: "medium", Tags: []string{"text", "engine/internal/contextx", "lawo-av"}})
+			a.addWithMeta("medium", "HIGH_RISK_TEXT", name, detail, "review", 30, avFindingMeta{Confidence: "medium", Tags: []string{"text", "engine/internal/contextx", "lawo-av"}, Evidence: ev})
 		}
 	}
 	return nil

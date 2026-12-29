@@ -22,6 +22,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -31,8 +32,13 @@ var uiFiles embed.FS
 const uiMaxBody = 1 << 20
 
 type uiServer struct {
-	token  string
-	onQuit func()
+	token   string
+	onQuit  func()
+	heavy   chan struct{}
+	mu      sync.Mutex
+	srv     *http.Server
+	baseCtx context.Context
+	cancel  context.CancelFunc
 }
 
 func newUIServer() *uiServer {
@@ -41,7 +47,8 @@ func newUIServer() *uiServer {
 		// crypto/rand failure is fatal for token security; refuse to start.
 		panic("fawusk: cannot generate UI token: " + e.Error())
 	}
-	return &uiServer{token: hex.EncodeToString(b[:])}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &uiServer{token: hex.EncodeToString(b[:]), heavy: make(chan struct{}, 1), baseCtx: ctx, cancel: cancel}
 }
 
 type uiEntry struct {
@@ -430,6 +437,10 @@ func (s *uiServer) apiOpen(w http.ResponseWriter, r *http.Request) {
 		writeUIJSON(w, 200, map[string]any{"ok": true, "kind": "file", "path": abs, "size": a.Size, "size_known": a.SizeKnown, "modified": a.Modified, "date_known": a.DateKnown, "file_kind": iconKind(a)})
 		return
 	}
+	if !s.beginHeavy(w) {
+		return
+	}
+	defer s.endHeavy()
 	baseCtx, _ := uiWorkContext(r)
 	ctx := withFAW4Options(baseCtx, faw4Options{Password: req.Password})
 	ctx = withWebWorkProgress(ctx)
@@ -545,6 +556,10 @@ func (s *uiServer) apiPack(w http.ResponseWriter, r *http.Request) {
 		uiError(w, 400, errors.New(tr("Папка назначения недоступна")))
 		return
 	}
+	if !s.beginHeavy(w) {
+		return
+	}
+	defer s.endHeavy()
 	baseFormat, _ := faw4FormatToken(req.Format)
 	baseCtx, _ := uiWorkContext(r)
 	pctx := withPackFormat(baseCtx, req.Format, req.Password, req.Recovery, req.VolumeMB)
@@ -575,10 +590,14 @@ func (s *uiServer) apiUnpack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Path     string             `json:"path"`
-		Dest     string             `json:"dest"`
-		Selected []extractionChoice `json:"selected"`
-		Password string             `json:"password"`
+		Path       string             `json:"path"`
+		Dest       string             `json:"dest"`
+		Selected   []extractionChoice `json:"selected"`
+		Password   string             `json:"password"`
+		MaxFiles   int                `json:"max_files"`
+		MaxTotalMB int                `json:"max_total_mb"`
+		MaxEntryMB int                `json:"max_entry_mb"`
+		MaxDepth   int                `json:"max_depth"`
 	}
 	if e := readUIBody(r, &req); e != nil {
 		uiError(w, 400, e)
@@ -602,7 +621,8 @@ func (s *uiServer) apiUnpack(w http.ResponseWriter, r *http.Request) {
 		uiError(w, 400, errors.New(tr("Файл не является архивом")))
 		return
 	}
-	if v, ve := archiveVersion(abs); ve != nil || v == 0 {
+	version, ve := archiveVersion(abs)
+	if ve != nil || version == 0 {
 		uiError(w, 400, errors.New(tr("Файл не является архивом")))
 		return
 	}
@@ -626,9 +646,34 @@ func (s *uiServer) apiUnpack(w http.ResponseWriter, r *http.Request) {
 		uiError(w, 400, errors.New(tr("Папка назначения недоступна")))
 		return
 	}
+	limits := defaultExtractLimits()
+	if req.MaxFiles < 0 || req.MaxFiles > maxFiles || req.MaxTotalMB < 0 || req.MaxTotalMB > int(maxTotal>>20) || req.MaxEntryMB < 0 || req.MaxEntryMB > int(maxSingle>>20) || req.MaxDepth < 0 || req.MaxDepth > 1024 {
+		uiError(w, 400, errors.New(tr("Недопустимый лимит распаковки")))
+		return
+	}
+	if req.MaxFiles > 0 {
+		limits.MaxFiles = req.MaxFiles
+	}
+	if req.MaxTotalMB > 0 {
+		limits.MaxTotalBytes = uint64(req.MaxTotalMB) << 20
+	}
+	if req.MaxEntryMB > 0 {
+		limits.MaxEntryBytes = uint64(req.MaxEntryMB) << 20
+	}
+	if req.MaxDepth > 0 {
+		limits.MaxDepth = req.MaxDepth
+	}
+	if !limits.isDefault() && version >= 1 && version <= 4 {
+		uiError(w, 400, errors.New(tr("Лимиты распаковки поддерживаются для FAW 5, ZIP и внешних архивов")))
+		return
+	}
+	if !s.beginHeavy(w) {
+		return
+	}
+	defer s.endHeavy()
 	var res avResult
 	baseCtx, _ := uiWorkContext(r)
-	uctx := withFAW4Options(baseCtx, faw4Options{Password: req.Password})
+	uctx := withExtractLimits(withFAW4Options(baseCtx, faw4Options{Password: req.Password}), limits)
 	uctx = withWebWorkProgress(uctx)
 	defer endWebWorkProgressContext(uctx)
 	if len(req.Selected) > 0 {
@@ -687,6 +732,10 @@ func (s *uiServer) apiPreview(w http.ResponseWriter, r *http.Request) {
 		uiError(w, 400, errors.New(tr("Просмотр доступен только для обычного файла")))
 		return
 	}
+	if !s.beginHeavy(w) {
+		return
+	}
+	defer s.endHeavy()
 	ctx := withFAW4Options(r.Context(), faw4Options{Password: req.Password})
 	av := scanSecurity(ctx, abs, nil)
 	if !av.permitted() {
@@ -706,7 +755,7 @@ func (s *uiServer) apiPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := filepath.Join(content, filepath.FromSlash(req.Name))
-	if e = validatePreview(p); e != nil {
+	if e = validatePreviewContext(pctx, p); e != nil {
 		uiError(w, 403, e)
 		return
 	}
@@ -741,11 +790,93 @@ func (s *uiServer) apiPreview(w http.ResponseWriter, r *http.Request) {
 	if st, e := f.Stat(); e == nil {
 		w.Header().Set("Content-Length", strconv.FormatInt(st.Size(), 10))
 	}
-	_, _ = io.Copy(w, io.LimitReader(f, previewLimit+1))
+	writePreviewStream(w, r, f)
 }
 
 // serve starts the HTTP server on an already bound listener.
 func (s *uiServer) serve(ln net.Listener) error {
-	srv := &http.Server{Handler: s, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
-	return srv.Serve(ln)
+	srv := &http.Server{
+		Handler:           s,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		BaseContext:       func(net.Listener) context.Context { return s.baseCtx },
+	}
+	s.mu.Lock()
+	s.srv = srv
+	s.mu.Unlock()
+	err := srv.Serve(ln)
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
+}
+
+func (s *uiServer) shutdown() {
+	if s.cancel != nil {
+		s.cancel()
+	}
+	s.mu.Lock()
+	srv := s.srv
+	s.mu.Unlock()
+	if srv != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(ctx)
+		_ = srv.Close()
+	}
+}
+
+func (s *uiServer) beginHeavy(w http.ResponseWriter) bool {
+	if s.heavy == nil {
+		return true
+	}
+	select {
+	case s.heavy <- struct{}{}:
+		return true
+	default:
+		writeUIJSON(w, http.StatusConflict, map[string]any{
+			"ok":    false,
+			"code":  "server_busy",
+			"error": tr("Сервер занят другой операцией. Дождитесь завершения или отмените её."),
+		})
+		return false
+	}
+}
+
+func (s *uiServer) endHeavy() {
+	if s.heavy != nil {
+		<-s.heavy
+	}
+}
+
+func writePreviewStream(w http.ResponseWriter, r *http.Request, f *os.File) {
+	rc := http.NewResponseController(w)
+	buf := make([]byte, 64*1024)
+	var sent int64
+	for {
+		if r.Context().Err() != nil {
+			return
+		}
+		_ = rc.SetWriteDeadline(time.Now().Add(30 * time.Second))
+		n, err := f.Read(buf)
+		if n > 0 {
+			remain := previewLimit + 1 - sent
+			if remain <= 0 {
+				return
+			}
+			if int64(n) > remain {
+				n = int(remain)
+			}
+			if _, werr := w.Write(buf[:n]); werr != nil {
+				return
+			}
+			sent += int64(n)
+			if sent > previewLimit {
+				return
+			}
+		}
+		if err != nil {
+			return
+		}
+	}
 }

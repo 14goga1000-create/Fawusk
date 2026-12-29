@@ -780,6 +780,101 @@ kbd {
   .activity-result { align-self: start; }
 }
 
+/* Archive Manager */
+.mgr-btn { position: relative; }
+.mgr-badge {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px;
+  border-radius: 99px; background: var(--accent-soft); color: var(--accent-dark);
+  font-size: 11.5px; font-weight: 750; line-height: 1; font-variant-numeric: tabular-nums;
+}
+.mgr { display: flex; flex-direction: column; gap: 12px; }
+.mgr-lead {
+  display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 12px;
+  background: #f5f8fc; border: 1px solid var(--line-soft); color: var(--muted); font-size: 12.5px; line-height: 1.45;
+}
+.mgr-lead .ico { width: 16px; height: 16px; margin-top: 1px; color: var(--accent); }
+.mgr-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.mgr-stat { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.mgr-empty {
+  padding: 28px 16px 26px; text-align: center; color: var(--muted);
+  border: 1px dashed #d6e0ec; border-radius: 14px; background: #fbfcfe;
+}
+.mgr-empty-ico { display: inline-grid; place-items: center; width: 58px; height: 58px; border-radius: 18px; background: var(--accent-soft); margin-bottom: 10px; }
+.mgr-empty-title { font-weight: 700; color: var(--ink); font-size: 15.5px; }
+.mgr-empty-hint { font-size: 13px; margin-top: 4px; line-height: 1.5; max-width: 520px; margin-left: auto; margin-right: auto; }
+.mgr-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.mgr-item {
+  border: 1px solid var(--line); border-radius: 14px; background: #fff; padding: 12px 13px;
+  display: flex; flex-direction: column; gap: 10px; transition: border-color .13s, box-shadow .13s;
+}
+.mgr-item:hover, .mgr-item:focus-within { border-color: #c7d9ee; box-shadow: 0 4px 14px rgba(25, 52, 84, .06); }
+.mgr-item-top { display: flex; align-items: flex-start; gap: 11px; min-width: 0; }
+.mgr-item-ico { width: 38px; height: 38px; border-radius: 11px; background: var(--accent-soft); display: grid; place-items: center; flex: none; }
+.mgr-item-ico .ico { width: 22px; height: 22px; }
+.mgr-item-info { flex: 1; min-width: 0; }
+.mgr-item-titlerow { display: flex; align-items: center; gap: 6px 9px; flex-wrap: wrap; min-width: 0; }
+.mgr-item-title { font-size: 15px; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; min-width: 0; }
+.mgr-pwstate {
+  display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 99px;
+  font-size: 11px; font-weight: 700; line-height: 1.5; white-space: nowrap;
+}
+.mgr-pwstate.set { background: var(--green-bg); color: var(--green); }
+.mgr-pwstate.none { background: #f1f4f8; color: var(--muted); }
+.mgr-item-path {
+  margin-top: 3px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12px;
+}
+.mgr-item-meta { margin-top: 2px; color: var(--muted); font-size: 11.5px; }
+.mgr-dots {
+  flex: none; width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--line);
+  background: #fff; color: var(--ink-soft); cursor: pointer; display: inline-grid; place-items: center;
+  font-size: 20px; line-height: 1; padding: 0; transition: background .13s, border-color .13s, color .13s;
+}
+.mgr-dots span { transform: translateY(-3px); }
+.mgr-dots:hover, .mgr-dots[aria-expanded="true"] { background: var(--accent-soft); border-color: #c7ddf5; color: var(--accent-dark); }
+.mgr-pwrow { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; }
+.mgr-pwlabel { font-size: 12px; color: var(--muted); font-weight: 650; flex: none; }
+.mgr-pwnote { font-weight: 500; opacity: .9; }
+.mgr-pwwrap { flex: 1 1 220px; min-width: 0; max-width: 420px; }
+.mgr-pw { min-height: 36px; font-size: 13.5px; }
+.mgr-menu {
+  position: fixed; z-index: 70; min-width: 216px; max-width: calc(100vw - 16px);
+  background: #fff; border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 16px 40px rgba(10, 25, 45, .22), 0 2px 6px rgba(10, 25, 45, .08);
+  padding: 6px; display: flex; flex-direction: column; gap: 1px;
+  animation: cardIn .12s ease-out;
+}
+.mgr-menu-head {
+  padding: 6px 10px 7px; font-size: 11.5px; font-weight: 700; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-bottom: 1px solid var(--line-soft); margin-bottom: 4px;
+}
+.mgr-mi {
+  appearance: none; -webkit-appearance: none; border: none; background: transparent; text-align: left;
+  padding: 8px 10px; border-radius: 8px; font-size: 13.5px; font-weight: 600; color: var(--ink);
+  cursor: pointer; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px;
+  transition: background .12s, color .12s;
+}
+.mgr-mi:hover, .mgr-mi:focus-visible { background: var(--accent-soft); color: var(--accent-dark); outline: none; }
+.mgr-mi:focus-visible { box-shadow: inset 0 0 0 2px rgba(39, 131, 222, .45); }
+.mgr-mi.danger { color: var(--red); }
+.mgr-mi.danger:hover, .mgr-mi.danger:focus-visible { background: var(--red-bg); color: var(--red); }
+.mgr-mi.danger:focus-visible { box-shadow: inset 0 0 0 2px rgba(179, 38, 30, .35); }
+.mgr-menu-sep { height: 1px; background: var(--line-soft); margin: 4px 2px; }
+.mgr-rename { display: flex; flex-direction: column; gap: 7px; padding: 2px 0 4px; }
+.mgr-rename-lbl { font-size: 12.5px; font-weight: 650; color: var(--muted); }
+.mgr-rename-hint { overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .mgr-item-path { white-space: normal; overflow-wrap: anywhere; }
+}
+@media (max-width: 560px) {
+  .mgr-item { padding: 11px 11px; }
+  .mgr-item-ico { width: 34px; height: 34px; }
+  .mgr-pwwrap { flex-basis: 100%; max-width: none; }
+  .mgr-bar .btn { flex: 1 1 auto; }
+  .mgr-menu { min-width: 200px; }
+  .mgr-badge { min-width: 18px; height: 18px; font-size: 11px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
   .spinner, .mini-spin, .btn.is-loading .ico { animation-duration: 1.4s !important; animation-iteration-count: infinite !important; }

@@ -26,6 +26,7 @@ func (a *Archive) ExtractTo(dst string, opts ExtractOptions) error {
 		return err
 	}
 	matched := 0
+	budget := newExtractBudget(opts.Limits)
 	var dirs []dirSnap
 	for i := range a.entries {
 		e := a.entries[i]
@@ -33,6 +34,9 @@ func (a *Archive) ExtractTo(dst string, opts ExtractOptions) error {
 			continue
 		}
 		matched++
+		if err := budget.allow(e.Path, e.IsDir, e.Size); err != nil {
+			return err
+		}
 		target, err := safeJoin(root, e.Path)
 		if err != nil {
 			return err

@@ -2,6 +2,7 @@ package faw5
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -15,7 +16,11 @@ import (
 // ExtractOptions controls ExtractTo.
 type ExtractOptions struct {
 	Overwrite bool
+	Limits    ExtractLimits
 }
+
+// ExtractLimits bounds resource use during ExtractTo.
+type ExtractLimits = archive.ExtractLimits
 
 var errUnsafePath = errors.New("faw5: unsafe extraction path")
 
@@ -118,10 +123,37 @@ func (a *Archive) ExtractTo(dst string, opts ExtractOptions) error {
 	}
 
 	dirs := make([]dirSnap, 0, 8)
+	limits := opts.Limits.Normalize()
+	entries := 0
+	var total uint64
 	for i := range a.entries {
 		e := &a.entries[i]
 		if e.Name == "" || archive.ValidatePath(e.Name) != nil {
 			return errUnsafePath
+		}
+		entries++
+		if limits.MaxFiles > 0 && entries > limits.MaxFiles {
+			return fmt.Errorf("%w: too many entries", ErrLimit)
+		}
+		depth := 1
+		for j := 0; j < len(e.Name); j++ {
+			if e.Name[j] == '/' {
+				depth++
+			}
+		}
+		if limits.MaxDepth > 0 && depth > limits.MaxDepth {
+			return fmt.Errorf("%w: path too deep", ErrLimit)
+		}
+		if !e.IsDir {
+			if limits.MaxEntryBytes > 0 && e.Size > limits.MaxEntryBytes {
+				return fmt.Errorf("%w: entry too large", ErrLimit)
+			}
+			if limits.MaxTotalBytes > 0 {
+				if e.Size > limits.MaxTotalBytes-total {
+					return fmt.Errorf("%w: total extracted size exceeded", ErrLimit)
+				}
+				total += e.Size
+			}
 		}
 		target, err := safeFaw5Target(root, e.Name)
 		if err != nil {

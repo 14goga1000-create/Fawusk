@@ -5,10 +5,10 @@ package av
 // Fawusk imports).
 
 const (
-	PackageVersion  = "3.0.0"
+	PackageVersion  = "3.1.0"
 	EngineName      = "LawoAV"
 	ReportVersion   = 2
-	EngineVersion   = "lawo-av/3.0.0"
+	EngineVersion   = "lawo-av/3.1.0"
 	RulesetVersion  = "2"
 	MaxSampleBytes  = 16 << 20
 	MaxStreamChunks = 1 << 20
@@ -24,6 +24,9 @@ type Finding struct {
 	Confidence string   `json:"confidence,omitempty"`
 	Stage      string   `json:"stage,omitempty"`
 	Tags       []string `json:"tags,omitempty"`
+	RuleID     string   `json:"rule_id,omitempty"`
+	Evidence   []string `json:"evidence,omitempty"`
+	Snippet    string   `json:"snippet,omitempty"`
 }
 
 type Coverage struct {

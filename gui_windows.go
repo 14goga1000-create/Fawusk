@@ -390,6 +390,7 @@ func openPath(p string) {
 	avPhase = ""
 	currentPath = absolute
 	archivePrefix = ""
+	activeArchivePassword = ""
 	entries = nil
 	archiveReady = false
 	rows = nil
@@ -426,12 +427,18 @@ func openPath(p string) {
 	if version != 0 {
 		archivePass := ""
 		if archiveNeedsPassword(absolute) {
-			pw, ok := askArchivePassword()
-			if !ok {
-				return
+			if pendingOpenPassword != "" {
+				archivePass = pendingOpenPassword
+				pendingOpenPassword = ""
+			} else {
+				pw, ok := askArchivePassword()
+				if !ok {
+					return
+				}
+				archivePass = pw
 			}
-			archivePass = pw
 		}
+		activeArchivePassword = archivePass
 		currentKind = "archive"
 		avPhase = tr("Проверка архива CustomAV…")
 		refresh()
@@ -736,6 +743,7 @@ func popup(id int, opening bool) {
 		addItem(menu, flags, 1013, tr("Сохранить отчёт CustomAV (JSON)…"))
 		addItem(menu, flags, 1015, tr("Сохранить зашифрованный отчёт CustomAV…"))
 		addItem(menu, 0, 1016, tr("Открыть зашифрованный отчёт…"))
+		addItem(menu, 0, 1017, tr("Менеджер архивов…"))
 		addItem(menu, 0, 1014, tr("Настройки…"))
 		addItem(menu, 0, 1009, tr("О Fawusk"))
 	}
@@ -770,10 +778,12 @@ func popup(id int, opening bool) {
 		saveEncryptedAVReport()
 	case 1016:
 		openEncryptedAVReport()
+	case 1017:
+		showArchiveManager()
 	case 1014:
 		showSettings()
 	case 1009:
-		message("Fawusk "+appVersion, "Fawusk "+appVersion+tr("\n\nАрхиватор для Windows и Linux на собственном Engine 3.0.0.\nFAW 5 v1: контентные блоки с дедупликацией, FE1/Zstd/Store и AES-256-GCM.\nFAW 4 v1: Zstd/LZMA2/автовыбор, AES-256-GCM, восстановление 1–5% и многотомные архивы.\nСоздание: FAW 1–5 и ZIP.\nЧтение: FAW 1–5, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ и ZST.\n\nФормат FAW 4 v1 совместим с Beta 1/1.1. Внешние архиваторы и облачные сервисы не требуются.\nCustomAV выполняет ограниченный статический анализ и не заменяет полноценный антивирус.\nBeta-версия: храните резервные копии важных данных."), 0x40)
+		message("Fawusk "+appVersion, "Fawusk "+appVersion+tr("\n\nАрхиватор для Windows и Linux на собственном Engine 3.1.0.\nFAW 5: контентные блоки с дедупликацией, FE1/Zstd/Store и AES-256-GCM.\nFAW 4 v1: Zstd/LZMA2/автовыбор, AES-256-GCM, восстановление 1–5% и многотомные архивы.\nСоздание: FAW 1–5 и ZIP.\nЧтение: FAW 1–5, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ и ZST.\n\nМенеджер архивов: названия, пароли в памяти и действия в меню «⋮».\nЛимиты распаковки защищают от бомб и слишком глубоких архивов.\nCustomAV показывает правило, доказательства и фрагмент находки.\nФормат FAW 4 совместим с Beta 1/1.1. Внешние архиваторы и облачные сервисы не требуются.\nCustomAV выполняет ограниченный статический анализ и не заменяет полноценный антивирус.\nBeta-версия: храните резервные копии важных данных."), 0x40)
 	}
 }
 func pathProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
@@ -784,10 +794,24 @@ func pathProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 	r, _, _ := proc(user, "CallWindowProcW").Call(pathOldProc, hwnd, uintptr(msg), wparam, lparam)
 	return r
 }
+func modalWindowOpen() bool {
+	for _, h := range []uintptr{f4Hwnd, cfgWindow, managerHwnd, updWindow, packReviewWindow} {
+		if h == 0 {
+			continue
+		}
+		if r, _, _ := proc(user, "IsWindow").Call(h); r != 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 	switch messageID {
 	case wmUpdateCheck:
-		handleStartupUpdatePrompt()
+		if !modalWindowOpen() {
+			handleStartupUpdatePrompt()
+		}
 		return 0
 	case 0x4e:
 		return tableNotification(lparam)
@@ -1151,7 +1175,9 @@ func main() {
 			break
 		}
 		if m.Message == wmUpdateCheck {
-			handleStartupUpdatePrompt()
+			if !modalWindowOpen() {
+				handleStartupUpdatePrompt()
+			}
 			continue
 		}
 		if m.Message == 0x100 && m.Wparam == 0x41 && m.Hwnd == controls[idFiles] && !busy {

@@ -13,6 +13,9 @@ func publishFile(from, to string) error {
 	}
 	return os.Remove(from)
 }
+func publishReplaceFile(from, to string) error {
+	return os.Rename(from, to)
+}
 func publishDirectory(from, to string) error {
 	if _, e := os.Lstat(to); e == nil {
 		return errors.New(tr("Папка уже существует"))

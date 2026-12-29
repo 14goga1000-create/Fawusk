@@ -1,20 +1,29 @@
-# Fawusk — Beta 3 (Engine 3.0.0)
+# Fawusk — Beta 4 (Engine 3.1.0)
 
-> **Beta 3 is the FAW 5 release.** Engine 3.0.0 adds **FAW 5 v1**: content-defined chunking (FastCDC), intra-archive deduplication by SHA-256, per-chunk FE1/Zstd/Store compression, optional AES-256-GCM encryption with PBKDF2-HMAC-SHA256, and streaming read/verify/extract. FAW 4 v1 stays unchanged and readable; FAW 1–4 creation and reading are preserved. See [docs/FAW5.md](docs/FAW5.md), [docs/CLI.md](docs/CLI.md), [docs/WHAT_IS_NEW_BETA2.md](docs/WHAT_IS_NEW_BETA2.md) (previous release), and [Map.md](Map.md).
+> **Beta 4 is the archive-management and FAW 5 update release.** Engine 3.1.0 adds FAW 5 updates without a full repack (existing chunks are reused), keyed deduplication for encrypted archives, archive conversion/repack (`zip`, FAW 4, FAW 5, FAWARC), extraction limits, an archive manager with titles, in-memory passwords and a three-dot action menu, CustomAV v7 findings with rule IDs, evidence and bounded snippets, and fixes for hangs and crashes found in the audit. See [docs/WHAT_IS_NEW_BETA4.md](docs/WHAT_IS_NEW_BETA4.md), [docs/FAW5.md](docs/FAW5.md), [docs/CLI.md](docs/CLI.md), [docs/WHAT_IS_NEW_BETA2.md](docs/WHAT_IS_NEW_BETA2.md), and [Map.md](Map.md).
 
-**A local Windows/Linux archiver being developed as a competitor to WinRAR and 7-Zip.** Beta 3; no demonstrated overall compression or security superiority. Test on copies of important files.
+**A local Windows/Linux archiver being developed as a competitor to WinRAR and 7-Zip.** Beta 4; no demonstrated overall compression or security superiority. Test on copies of important files.
 
 ## Структура репозитория / Repository layout
 Краткая карта каталогов и правила размещения нового кода: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## English
 
-### New in Beta 3 — FAW 5 v1, deduplication and Engine 3.0.0
-- **FAW 5 v1 container:** 64-byte header, unique chunk payload, manifest + chunk references + chunk table, SHA-256 trailer; version 5 in the existing `FAWUSK\r\n` signature. Chunking FastCDC with 64 KiB / 256 KiB / 1 MiB defaults (min/avg/max).
+### New in Beta 4 — archive manager, FAW 5 updates, conversion, limits and CustomAV v7 (Engine 3.1.0)
+- **FAW 5 updates:** `fawusk update archive.faw --add/--replace/--delete/--rename` rewrites the archive atomically while reusing existing chunks; encrypted archives use keyed deduplication (HMAC-SHA256) so plaintext chunk hashes are not exposed.
+- **Archive conversion:** `fawusk convert source dest --to zip|faw4|faw5|fawarc` with streaming repack where possible, preserved names/modes/mtimes, optional source/output passwords, `--overwrite`, and post-conversion validation.
+- **Extraction limits:** `--max-files`, `--max-total-mb`, `--max-entry-mb`, `--max-depth` for FAW 5, ZIP and external archives (architecture, count, per-entry and total size caps); FAW 1–4 keep their built-in limits and reject custom limit flags.
+- **Archive manager:** Windows dialog and Linux web UI store archive titles and let you open, extract, copy the path, rename, set/clear a password, or remove an entry via the “⋮” menu. Passwords live only in process memory and are never written to settings or localStorage.
+- **CustomAV v7:** findings carry `rule_id`, bounded `evidence` lines and a short bounded `snippet`; existing verdicts stay compatible.
+- **Stability:** guarded modal update prompts, bounded preview/Office XML validation with context cancellation, a single-heavy-operation server semaphore (HTTP 409 when busy), preview write deadlines, and graceful Linux web-server shutdown that cancels work before exit.
+- **Compatibility:** FAW 1–5 remain readable and creatable, ZIP creation and external readers preserved. FAW 5 remains without recovery records or multi-volume support.
+
+### Retained from Beta 3 — FAW 5, deduplication and Engine 3.0.0
+- **FAW 5 container:** 64-byte header, unique chunk payload, manifest + chunk references + chunk table, SHA-256 trailer; version 5 in the existing `FAWUSK\r\n` signature. Chunking FastCDC with 64 KiB / 256 KiB / 1 MiB defaults (min/avg/max).
 - **Deduplication and compression:** identical chunks are stored once inside an archive even across different files; per-chunk `fe1`, `zstd` or `store`, compression falls back to store when it does not save space. `pack` prints raw, unique, stored and dedup-saved bytes.
 - **Encryption:** optional AES-256-GCM (own engine implementation) with PBKDF2-HMAC-SHA256 (100,000 iterations, 16-byte salt); payload, names, sizes, modes and mtimes are encrypted. Wrong password and required password have explicit errors.
-- **CLI/UI/API:** `fawusk pack --format faw5` with `--codec auto|fe1|zstd|store`, `--level`, `--password`/`FAWUSK_PASSWORD`; `list`, `verify`, `unpack` support FAW 5 and selected extraction; Windows GUI, Linux web UI (`faw5`), CustomAV scan and web API support it. No recovery or multi-volume in FAW 5 v1.
-- **Compatibility:** FAW 4 v1 is frozen and unchanged; FAW 1–5 are readable, FAW 1–5 and ZIP are creatable. FAW 5 is not readable by Beta 2 or earlier.
+- **CLI/UI/API:** `fawusk pack --format faw5` with `--codec auto|fe1|zstd|store`, `--level`, `--password`/`FAWUSK_PASSWORD`; `list`, `verify`, `unpack` support FAW 5 and selected extraction; Windows GUI, Linux web UI (`faw5`), CustomAV scan and web API support it.
+- **Compatibility:** FAW 4 is frozen and unchanged; FAW 1–5 are readable, FAW 1–5 and ZIP are creatable. FAW 5 is not readable by Beta 2 or earlier.
 
 ### Retained from Beta 2 — core API, safer verification and workflow UI (Engine 2.1.0)
 - **Engine 2.1.0:** `CodecCapabilities()`, limits-checked `archive.Plan`, and batch Verify/Inspect/Scan with cancellation and partial results. Fixed total-size overflow and panic-prone observer callbacks.

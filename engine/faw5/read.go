@@ -88,6 +88,7 @@ func openArchive(ra io.ReaderAt, size int64, opts OpenOptions) (*Archive, error)
 		if err != nil {
 			return nil, err
 		}
+		cctx.keyed = h.flags&flagKeyedDedup != 0
 		payloadBase += CryptoHeaderSize
 	} else {
 		cctx = &cryptoContext{}
@@ -304,7 +305,7 @@ func (a *Archive) loadChunk(index int) ([]byte, error) {
 	if uint64(len(raw)) != uint64(c.rawLen) {
 		return nil, ErrCorrupt
 	}
-	h := sha256.Sum256(raw)
+	h := a.crypto.hashChunk(raw)
 	if subtle.ConstantTimeCompare(h[:], c.hash[:]) != 1 {
 		return nil, ErrCorrupt
 	}

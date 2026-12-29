@@ -43,6 +43,13 @@ func previewAllowed(name string) error {
 	return nil
 }
 func validatePreview(p string) error {
+	return validatePreviewContext(context.Background(), p)
+}
+
+func validatePreviewContext(ctx context.Context, p string) error {
+	if err := check(ctx); err != nil {
+		return err
+	}
 	f, e := os.Open(p)
 	if e != nil {
 		return e
@@ -82,14 +89,27 @@ func validatePreview(p string) error {
 	case ".txt", ".md", ".csv":
 		match = !strings.Contains(s, "\x00")
 	case ".docx", ".xlsx", ".pptx":
-		return validateOffice(p)
+		return validateOfficeContext(ctx, p)
 	}
 	if !match {
 		return errors.New(tr("Содержимое не соответствует безопасному типу файла"))
 	}
 	return nil
 }
+
+const (
+	maxOfficeXMLTotal = 8 << 20
+	maxOfficeRels     = 256
+)
+
 func validateOffice(p string) error {
+	return validateOfficeContext(context.Background(), p)
+}
+
+func validateOfficeContext(ctx context.Context, p string) error {
+	if err := check(ctx); err != nil {
+		return err
+	}
 	f, e := os.Open(p)
 	if e != nil {
 		return e
@@ -113,7 +133,12 @@ func validateOffice(p string) error {
 		return errors.New(tr("Слишком сложный документ"))
 	}
 	hasTypes := false
+	relsCount := 0
+	var totalRead int64
 	for _, f := range z.File {
+		if err := check(ctx); err != nil {
+			return err
+		}
 		name := strings.ReplaceAll(strings.ToLower(f.Name), "\\", "/")
 		if strings.Contains(name, "vba") || strings.Contains(name, "activex") || strings.Contains(name, "embeddings/") || strings.Contains(name, "customui/") {
 			return errors.New(tr("Документ с макросами или активным содержимым: просмотр запрещён"))
@@ -122,7 +147,13 @@ func validateOffice(p string) error {
 			if name == "[content_types].xml" {
 				hasTypes = true
 			}
-			if f.UncompressedSize64 > 1<<20 {
+			if strings.HasSuffix(name, ".rels") {
+				relsCount++
+				if relsCount > maxOfficeRels {
+					return errors.New(tr("Слишком сложный документ"))
+				}
+			}
+			if f.UncompressedSize64 > 1<<20 || totalRead+int64(f.UncompressedSize64) > maxOfficeXMLTotal {
 				return errors.New(tr("Неверный документ"))
 			}
 			r, e := f.Open()
@@ -130,6 +161,10 @@ func validateOffice(p string) error {
 				return e
 			}
 			b, e := io.ReadAll(io.LimitReader(r, (1<<20)+1))
+			if int64(len(b)) > 1<<20 || totalRead+int64(len(b)) > maxOfficeXMLTotal {
+				return errors.New(tr("Неверный документ"))
+			}
+			totalRead += int64(len(b))
 			r.Close()
 			if e != nil {
 				return e
@@ -196,7 +231,7 @@ func extractSelected(ctx context.Context, archive, name, tempRoot string, progre
 		return "", e
 	}
 	p := filepath.Join(dest, filepath.FromSlash(name))
-	if e = validatePreview(p); e != nil {
+	if e = validatePreviewContext(ctx, p); e != nil {
 		return "", e
 	}
 	return p, nil

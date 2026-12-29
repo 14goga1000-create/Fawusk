@@ -45,6 +45,9 @@ type avFinding struct {
 	Confidence string   `json:"confidence,omitempty"`
 	Stage      string   `json:"stage,omitempty"`
 	Tags       []string `json:"tags,omitempty"`
+	RuleID     string   `json:"rule_id,omitempty"`
+	Evidence   []string `json:"evidence,omitempty"`
+	Snippet    string   `json:"snippet,omitempty"`
 }
 
 // avCoverage is additive report metadata: it separates the full SHA-256
@@ -168,7 +171,7 @@ func (r avResult) label() string {
 }
 func (r avResult) summary() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, tr("%s\n\nCustomAV Faw Edition · beta 3\nSHA-256 архива: %s\nРазмер архива: %d байт\nПроверено записей файлов: %d\n\n"), r.label(), r.ArchiveSHA256, r.ArchiveSize, len(r.Files))
+	fmt.Fprintf(&b, tr("%s\n\nCustomAV Faw Edition · beta 4\nSHA-256 архива: %s\nРазмер архива: %d байт\nПроверено записей файлов: %d\n\n"), r.label(), r.ArchiveSHA256, r.ArchiveSize, len(r.Files))
 	if line := avCoverageLine(r.Coverage); line != "" {
 		b.WriteString(line)
 		b.WriteString("\n\n")
@@ -395,6 +398,7 @@ type avSig struct {
 }
 type avRun struct {
 	ctx              context.Context
+	source           []byte
 	result           avResult
 	signatures       []avSig
 	consumed, nested uint64
@@ -459,7 +463,7 @@ type avContextKey struct{}
 func avFromContext(ctx context.Context) *avRun { r, _ := ctx.Value(avContextKey{}).(*avRun); return r }
 func newAVRun(ctx context.Context, db []byte, progress report) *avRun {
 	a := &avRun{ctx: ctx, seen: map[string]bool{}, globalSkipped: map[string]bool{}, rowPaths: map[string]bool{}, progress: progress}
-	a.result = avResult{Engine: "CustomAV", Version: "Faw Edition / native integration beta 3", ReportVersion: avReportVersion, EngineVersion: avEngineVersion, RulesetVersion: avRulesetVersion, Complete: true, ScanScope: "all_entries", CheckedAt: time.Now().UTC().Format(time.RFC3339), Findings: []avFinding{}, Files: []avFile{}, Limitations: []string{"Static rules only; targets are never executed. Unknown threats can evade detection; heuristic false positives are possible.", "Native adapted port, not the Python reference runtime. PE/JAR/PDF/script/name rules and signature layer are bounded.", "Text and script capability rules are contextual: bare keywords, comments, source string/definition tables and ordinary URLs do not score; strong command combinations (encoded/hidden interpreters, download-and-execute chains, persistence with remote execution) or a script download command with a URL do. This is bounded static heuristic analysis, not a commercial antivirus or sandbox.", "Byte rules stream over all bytes with bounded memory; nested ZIP/FAW and external RAR/7z/ISO/TAR/gzip/bzip2/xz/zstd containers are decoded natively up to depth 3, 1 GiB decoded total and a 1 GiB raw nested-container spool limit, and encrypted, unsupported, corrupt or over-limit nested containers mark the scan incomplete; PE structure is parsed from the first 16 MiB only.", "No cloud, sandbox, commercial reputation or signature update service. Default database contains EICAR only.", "Entropy/packer, staged-script and PE/ELF/PDF/Office heuristics are bounded static signals (first 16 MiB sample), not execution or a sandbox. Minecraft manifest/allowlist reputation from the reference is not ported."}}
+	a.result = avResult{Engine: "CustomAV", Version: "Faw Edition / native integration beta 4", ReportVersion: avReportVersion, EngineVersion: avEngineVersion, RulesetVersion: avRulesetVersion, Complete: true, ScanScope: "all_entries", CheckedAt: time.Now().UTC().Format(time.RFC3339), Findings: []avFinding{}, Files: []avFile{}, Limitations: []string{"Static rules only; targets are never executed. Unknown threats can evade detection; heuristic false positives are possible.", "Native adapted port, not the Python reference runtime. PE/JAR/PDF/script/name rules and signature layer are bounded.", "Text and script capability rules are contextual: bare keywords, comments, source string/definition tables and ordinary URLs do not score; strong command combinations (encoded/hidden interpreters, download-and-execute chains, persistence with remote execution) or a script download command with a URL do. This is bounded static heuristic analysis, not a commercial antivirus or sandbox.", "Byte rules stream over all bytes with bounded memory; nested ZIP/FAW and external RAR/7z/ISO/TAR/gzip/bzip2/xz/zstd containers are decoded natively up to depth 3, 1 GiB decoded total and a 1 GiB raw nested-container spool limit, and encrypted, unsupported, corrupt or over-limit nested containers mark the scan incomplete; PE structure is parsed from the first 16 MiB only.", "No cloud, sandbox, commercial reputation or signature update service. Default database contains EICAR only.", "Entropy/packer, staged-script and PE/ELF/PDF/Office heuristics are bounded static signals (first 16 MiB sample), not execution or a sandbox. Minecraft manifest/allowlist reputation from the reference is not ported."}}
 	a.result.LawoVersion = customAVLawoVersion()
 	if e := a.loadSignatures(avBuiltinDB); e != nil {
 		a.incomplete("BUILTIN_SIGNATURE_ERROR", "[signature-db]", e.Error())
@@ -501,10 +505,12 @@ func (a *avRun) addWithMeta(severity, rule, p, detail, category string, points i
 		return
 	}
 	a.seen[key] = true
-	a.result.Findings = append(a.result.Findings, avFinding{
+	f := avFinding{
 		Severity: severity, Rule: rule, Path: p, Detail: detail, Category: category, Points: points,
 		Confidence: meta.Confidence, Stage: meta.Stage, Tags: meta.Tags,
-	})
+	}
+	a.attachFindingEvidence(&f, a.source, meta)
+	a.result.Findings = append(a.result.Findings, f)
 }
 func (a *avRun) incomplete(rule, p, detail string) {
 	a.result.Complete = false
@@ -1108,6 +1114,9 @@ func (a *avRun) nameSignals(name string) {
 	}
 }
 func (a *avRun) analyze(name string, b []byte, full bool, depth int, s *avStream, nest *avNestedInfo) {
+	prevSource := a.source
+	a.source = b
+	defer func() { a.source = prevSource }()
 	if e := check(a.ctx); e != nil {
 		a.incomplete("SCAN_CANCELLED", name, e.Error())
 		return

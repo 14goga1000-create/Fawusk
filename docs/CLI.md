@@ -1,18 +1,18 @@
-# Fawusk CLI (Beta 3 / Engine 3.0.0)
+# Fawusk CLI (Beta 4 / Engine 3.1.0)
 
 CLI встроен в тот же бинарник, что GUI (Windows) и локальный веб-сервер (Linux). Команды:
 
 ```
-fawusk pack|unpack|list|verify|repair [опции] ...
+fawusk pack|unpack|list|verify|repair|update|convert [опции] ...
 fawusk --help | -h | help [команда]
 fawusk --version | version
 ```
 
-`fawusk --version` (или `fawusk version`) печатает строку вида `Fawusk beta 3 (engine 3.0.0; windows/amd64)` / `linux/amd64`.
+`fawusk --version` (или `fawusk version`) печатает строку вида `Fawusk beta 4 (engine 3.1.0; windows/amd64)` / `linux/amd64`.
 
-В примерах ниже `fawusk` — это `fawusk` в Linux или `Fawusk-beta3.exe` в Windows (в PowerShell запускайте `.\Fawusk-beta3.exe ...`; установленный из setup exe обычно называется `Fawusk.exe`).
+В примерах ниже `fawusk` — это `fawusk` в Linux или `Fawusk-beta4.exe` в Windows (в PowerShell запускайте `.\Fawusk-beta4.exe ...`; установленный из setup exe обычно называется `Fawusk.exe`).
 
-> **Важно:** CLI-режим включается, только если **первый** аргумент — один из `pack`, `unpack`, `list`, `verify`, `repair`, `help`, `version`, `--help`, `-h`, `--version`. Любой другой первый аргумент (например, путь к архиву или папке) запускает GUI (Windows) или локальный веб-сервер с этим путём (Linux). Внутри команды неизвестная опция — это ошибка использования (код 2).
+> **Важно:** CLI-режим включается, только если **первый** аргумент — один из `pack`, `unpack`, `list`, `verify`, `repair`, `update`, `convert`, `help`, `version`, `--help`, `-h`, `--version`. Любой другой первый аргумент (например, путь к архиву или папке) запускает GUI (Windows) или локальный веб-сервер с этим путём (Linux). Внутри команды неизвестная опция — это ошибка использования (код 2).
 
 ## Общие сведения
 
@@ -76,15 +76,15 @@ fawusk pack -o <архив> [опции] <вход1> [<вход2> ...]
 
 ```powershell
 # Простой архив (без пароля), в PowerShell
-.\Fawusk-beta3.exe pack -o .\backup\docs.faw D:\docs
+.\Fawusk-beta4.exe pack -o .\backup\docs.faw D:\docs
 
 # FAW 5 с дедупликацией (по умолчанию fe1/auto, уровень 6)
-.\Fawusk-beta3.exe pack --format faw5 --skip-scan -o .\backup\docs-faw5.faw D:\docs
+.\Fawusk-beta4.exe pack --format faw5 --skip-scan -o .\backup\docs-faw5.faw D:\docs
 
 # FAW 5 с шифрованием, zstd и максимальным уровнем
 $env:FAWUSK_PASSWORD = 'my-secret-pass'
 try {
-  .\Fawusk-beta3.exe pack --format faw5 --codec zstd --level 9 -o .\backup\docs-faw5.faw D:\docs
+  .\Fawusk-beta4.exe pack --format faw5 --codec zstd --level 9 -o .\backup\docs-faw5.faw D:\docs
 } finally {
   Remove-Item Env:FAWUSK_PASSWORD
 }
@@ -92,13 +92,13 @@ try {
 # С паролем через переменную окружения, recovery 3 %, тома по 64 МиБ, zstd, уровень 1
 $env:FAWUSK_PASSWORD = 'my-secret-pass'
 try {
-  .\Fawusk-beta3.exe pack --format faw4 --codec zstd --level 1 --recovery 3 --volume-mb 64 -o .\backup\docs.faw D:\docs
+  .\Fawusk-beta4.exe pack --format faw4 --codec zstd --level 1 --recovery 3 --volume-mb 64 -o .\backup\docs.faw D:\docs
 } finally {
   Remove-Item Env:FAWUSK_PASSWORD
 }
 
 # ZIP
-.\Fawusk-beta3.exe pack --format zip --level 6 -o .\photos.zip D:\photos
+.\Fawusk-beta4.exe pack --format zip --level 6 -o .\photos.zip D:\photos
 ```
 
 ```sh
@@ -146,7 +146,7 @@ fawusk unpack --yes -d restored flagged.faw
 ```powershell
 # PowerShell: пароль в переменной и гарантированная очистка
 $env:FAWUSK_PASSWORD = 'my-secret-pass'
-try { .\Fawusk-beta3.exe unpack -d .\restored .\docs.faw } finally { Remove-Item Env:FAWUSK_PASSWORD }
+try { .\Fawusk-beta4.exe unpack -d .\restored .\docs.faw } finally { Remove-Item Env:FAWUSK_PASSWORD }
 ```
 
 ### `list` — показать каталог архива
@@ -216,15 +216,15 @@ fawusk verify docs.faw
 
 ## Windows: особенности консоли
 
-`Fawusk-beta3.exe` (и установленный `Fawusk.exe`) — сборка с **GUI-подсистемой** (`windowsgui`), а не консольный exe. Поэтому:
+`Fawusk-beta4.exe` (и установленный `Fawusk.exe`) — сборка с **GUI-подсистемой** (`windowsgui`), а не консольный exe. Поэтому:
 
-- В интерактивном `cmd.exe` такой процесс не блокирует приглашение: команда может «вернуться» сразу, а вывод появится позже/в том же окне. Для ожидания используйте `start /wait "" Fawusk-beta3.exe ...` или запускайте из `.cmd`/`.bat`-файла (в batch cmd ждёт GUI-приложение); надёжнее — PowerShell.
+- В интерактивном `cmd.exe` такой процесс не блокирует приглашение: команда может «вернуться» сразу, а вывод появится позже/в том же окне. Для ожидания используйте `start /wait "" Fawusk-beta4.exe ...` или запускайте из `.cmd`/`.bat`-файла (в batch cmd ждёт GUI-приложение); надёжнее — PowerShell.
 - В **PowerShell** нативный процесс ожидается; код выхода доступен в `$LASTEXITCODE` сразу после вызова:
   ```powershell
-  .\Fawusk-beta3.exe pack -o .\a.faw .\src
+  .\Fawusk-beta4.exe pack -o .\a.faw .\src
   if ($LASTEXITCODE -ne 0) { throw "pack failed: $LASTEXITCODE" }
   ```
-- **Редирект и пайпы** (`> file`, `2>&1`, `|`) сохраняются: если stdout/stderr — файл/pipe, Fawusk пишет туда и не пытается открыть новое консольное окно. Для захвата вывода в cmd используйте `Fawusk-beta3.exe ... > out.txt 2>&1`, затем читайте `out.txt`.
+- **Редирект и пайпы** (`> file`, `2>&1`, `|`) сохраняются: если stdout/stderr — файл/pipe, Fawusk пишет туда и не пытается открыть новое консольное окно. Для захвата вывода в cmd используйте `Fawusk-beta4.exe ... > out.txt 2>&1`, затем читайте `out.txt`.
 - Если stdout/stderr — настоящая консоль и есть родительская консоль, Fawusk подключается к ней (`AttachConsole(ATTACH_PARENT_PROCESS)`) и переоткрывает `CONOUT$`/`CONIN$`, чтобы вывод был виден. Если консоли нет и вывод не перенаправлен, создаётся новое консольное окно (`AllocConsole`), которое может закрыться сразу после завершения команды — поэтому для чтения результата лучше редирект или PowerShell.
 - В `cmd.exe` код выхода после `start /wait` проверяйте через `cmd /c`-обёртку или используйте PowerShell/`.bat`; не полагайтесь на `%ERRORLEVEL%` в интерактивной строке cmd после GUI-приложения.
 - Если вывод «потерялся» — перенаправьте его в файл и проверьте код возврата в PowerShell.
@@ -267,3 +267,54 @@ fawusk verify /tmp/damaged/project.faw
 fawusk list backup/project.faw | grep 'project/src/'
 fawusk unpack backup/project.faw -d ~/partial --selected "project/src/main.go,project/README.md"
 ```
+
+## Beta 4: update, convert и лимиты распаковки
+
+### update — изменить FAW 5 без полной перепаковки
+
+```powershell
+# добавить или заменить файл
+.\Fawusk-beta4.exe update archive.faw --add docs/note.txt=note.txt --replace src.txt=new-src.txt
+# переименовать и удалить
+.\Fawusk-beta4.exe update archive.faw --rename old.txt=new.txt --delete extra.txt
+# зашифрованный архив и другой уровень/кодек для новых блоков
+$env:FAWUSK_PASSWORD = "пароль"
+.\Fawusk-beta4.exe update archive.faw --add big.bin=big.bin --codec zstd --level 9
+```
+
+- Форма `--add PATH=SOURCE` (или просто `SOURCE` — имя берётся из basename), `--replace PATH=SOURCE`,
+  `--delete PATH`, `--rename OLD=NEW`.
+- Неизменённые блоки переиспользуются; в выводе печатаются `Chunks: reused / new / removed`.
+- Поддерживается только FAW 5. Архив заменяется атомарно после проверки временного файла.
+- Для зашифрованных архивов используется ключевой HMAC-хеш дедупликации.
+
+### convert — преобразование архива
+
+```powershell
+.\Fawusk-beta4.exe convert source.zip out.faw --to faw5
+.\Fawusk-beta4.exe convert archive.faw out.zip --to zip
+.\Fawusk-beta4.exe convert old.faw out.faw --to faw4 --overwrite
+.\Fawusk-beta4.exe convert enc.faw plain.faw --to faw5 --password "старый" --output-password "новый"
+```
+
+- Цели: `zip`, `faw4`, `faw5`, `fawarc` (или по расширению файла назначения).
+- `--overwrite` разрешает заменить существующий файл назначения.
+- `--password` — пароль исходного архива, `--output-password` — пароль нового архива.
+- `--codec auto|fe1|zstd|store` и `--level 1|6|9` применяются только к цели `faw5`.
+- Для ZIP/FAW5/FAWARC → ZIP/FAW5/FAWARC используется потоковое преобразование движка; для FAW 1–4
+  и цели `faw4` — временная распаковка и упаковка. Лимиты распаковки можно передать теми же
+  флагами, что и в `unpack`.
+
+### unpack — лимиты распаковки
+
+```powershell
+.\Fawusk-beta4.exe unpack archive.faw -d out --max-files 500 --max-total-mb 256 --max-entry-mb 128 --max-depth 16
+```
+
+- `--max-files N`, `--max-total-mb N`, `--max-entry-mb N`, `--max-depth N`.
+- Действуют для **FAW 5, ZIP и внешних архивов** (TAR/GZ/BZ2/XZ/ZST и т. п.).
+- FAW 1–4 сохраняют встроенные лимиты и отвергают пользовательские флаги лимитов.
+- При превышении лимита распаковка отменяется, а папка назначения не создаётся.
+- Веб-API `/api/unpack` принимает те же ограничения полями `max_files`, `max_total_mb`,
+  `max_entry_mb`, `max_depth`; занятость сервера тяжёлой операцией возвращает HTTP 409 и
+  `code: "server_busy"`.

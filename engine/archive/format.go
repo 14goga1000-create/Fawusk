@@ -111,6 +111,7 @@ func (s Selector) match(e Entry) bool {
 type ExtractOptions struct {
 	Selector  Selector
 	Overwrite bool
+	Limits    ExtractLimits
 }
 
 // PART_FMT2

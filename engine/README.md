@@ -164,3 +164,12 @@ See `ROADMAP.md`. Current milestone: **Engine 2.1.0 / lawo-av/2.1.0 / Fawusk Bet
 - Verified under 3% CPU hard cap: `go test ./faw5` PASS (roundtrip all codecs, dedup stats, deterministic plain pack, encrypted missing/wrong/corrupt, malformed/fuzz-style mutations, symlink/traversal safety, short writers, path open/close); `FuzzOpenReaderAt` 5s PASS, 158773 execs.
 - Engine-wide validation under 3% CPU cap: `go vet ./...` = 0; `go test -p 1 -count=1 -timeout=600s ./...` PASS (all packages, including faw5); `GOOS=linux go build ./...` = 0.
 - No performance claims for FAW 5 were measured in this round; no changes to FAW 1-4 formats.
+
+## Beta 4 / Engine 3.1.0 (working tree)
+- Versions: Engine 3.1.0 / lawo-av/3.1.0 / faweng 3.1.0.
+- FAW 5 update without full repack: `faw5.Change` (`ChangeAdd`, `ChangeReplace`, `ChangeDelete`, `ChangeRename`), `UpdateOptions`, `UpdateStats`, `(*faw5.Archive).Update` and `faw5.UpdateFile`; unchanged payload chunks are reused, removed chunks are dropped, new chunks are encoded once, and UpdateFile replaces the archive atomically via a temp file.
+- Encrypted FAW 5 archives use a keyed HMAC-SHA256 dedup chunk hash (`flagKeyedDedup`); plain archives keep SHA-256 chunk hashes. Encrypted update re-seals retained chunks with a fresh nonce base.
+- Extraction limits: `archive.ExtractLimits{MaxFiles, MaxTotalBytes, MaxEntryBytes, MaxDepth}`, `archive.DefaultExtractLimits()`, `ExtractOptions.Limits`; `faw5.ExtractOptions.Limits` uses the same type and `faw5.ErrLimit`. Limits are enforced before writing entries; `archive.ErrLimit` / `faw5.ErrLimit` wrap limit failures.
+- Convert/repack API: `facade.Convert(ctx, src, dst, facade.ConvertOptions{Format, Overwrite, Password, OutputPassword, Limits, Faw5}) (facade.ConvertStats, error)` (also re-exported from the root engine package). Detects FAW 5, FAWARC and ZIP sources, targets `.zip`, `.fawarc` or `.faw5`, enforces extraction limits, preserves modes/mtimes and writes atomically.
+- CustomAV v7 evidence: `av.Finding` adds `RuleID` (`rule_id`), `Evidence []string` (`evidence`) and `Snippet` (`snippet`); snippets are sanitized, bounded to 140 bytes, evidence to 8 items x 160 bytes; script/text findings list concrete matched terms, known signatures list the signature id, and every finding carries its rule id.
+- Tests added for FAW 5 update/encrypted update, extraction limits, convert, v7 evidence/snippet/JSON and clean corpus.

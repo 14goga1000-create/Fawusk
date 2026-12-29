@@ -24,10 +24,12 @@ func (a *avRun) addWithMeta(severity, rule, p, detail, category string, points i
 	if a.maxFindings > 0 && len(a.result.Findings) >= a.maxFindings {
 		return
 	}
-	a.result.Findings = append(a.result.Findings, avFinding{
+	f := avFinding{
 		Severity: severity, Rule: rule, Path: p, Detail: detail, Category: category, Points: points,
 		Confidence: meta.Confidence, Stage: meta.Stage, Tags: meta.Tags,
-	})
+	}
+	a.attachFindingEvidence(&f, a.source, meta)
+	a.result.Findings = append(a.result.Findings, f)
 	switch category {
 	case "malware":
 		a.malware += points
@@ -39,6 +41,7 @@ func (a *avRun) addWithMeta(severity, rule, p, detail, category string, points i
 }
 
 type avRun struct {
+	source      []byte
 	ctx         contextx.Context
 	result      avResult
 	v2Analyses  map[string]*avFileAnalysis

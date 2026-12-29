@@ -16,6 +16,8 @@ const metadataNonceIndex = ^uint32(0)
 type cryptoContext struct {
 	encrypted  bool
 	key        []byte
+	dedupKey   [32]byte
+	keyed      bool
 	nonceBase  [12]byte
 	salt       [16]byte
 	iterations uint32
@@ -37,7 +39,36 @@ func newCryptoContext(password []byte) (*cryptoContext, error) {
 		return nil, err
 	}
 	c.key = key
+	c.keyed = true
+	c.dedupKey = deriveDedupKey(key)
 	return c, nil
+}
+
+func deriveDedupKey(key []byte) [32]byte {
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte("faw5-dedup-key"))
+	var out [32]byte
+	copy(out[:], mac.Sum(nil))
+	return out
+}
+
+func (c *cryptoContext) hashChunk(raw []byte) [32]byte {
+	if c != nil && c.encrypted && c.keyed {
+		mac := hmac.New(sha256.New, c.dedupKey[:])
+		mac.Write(raw)
+		var out [32]byte
+		copy(out[:], mac.Sum(nil))
+		return out
+	}
+	return sha256.Sum256(raw)
+}
+
+func (c *cryptoContext) freshNonce() (*cryptoContext, error) {
+	out := *c
+	if _, err := rand.Read(out.nonceBase[:]); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 func putCryptoHeader(dst []byte, c *cryptoContext) {
@@ -70,6 +101,7 @@ func readCryptoHeader(b []byte, password []byte) (*cryptoContext, error) {
 		return nil, err
 	}
 	c.key = key
+	c.dedupKey = deriveDedupKey(key)
 	mac := hmac.New(sha256.New, key)
 	mac.Write([]byte("faw5-verifier"))
 	ver := mac.Sum(nil)

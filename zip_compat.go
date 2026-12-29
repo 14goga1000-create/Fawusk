@@ -79,8 +79,12 @@ type zipRecord struct {
 }
 
 func zipRecords(ctx context.Context, zr *zip.Reader) ([]zipRecord, uint64, error) {
-	if len(zr.File) > maxFiles {
-		return nil, 0, errors.New(tr("Слишком много элементов ZIP"))
+	limits := extractLimitsFrom(ctx)
+	if len(zr.File) > limits.MaxFiles {
+		if limits.MaxFiles == maxFiles {
+			return nil, 0, errors.New(tr("Слишком много элементов ZIP"))
+		}
+		return nil, 0, limits.filesError()
 	}
 	guard := newNameGuard()
 	guard.byteLimit = maxDirectory
@@ -100,6 +104,9 @@ func zipRecords(ctx context.Context, zr *zip.Reader) ([]zipRecord, uint64, error
 		if e != nil {
 			return nil, 0, e
 		}
+		if e := limits.checkDepth(name); e != nil {
+			return nil, 0, e
+		}
 		a := archiveEntry{Name: name, Size: z.UncompressedSize64, Directory: directory, SizeKnown: !directory, DateKnown: zipDateKnown(z), Modified: z.Modified.Unix()}
 		if isLink(z.FileInfo()) || (!directory && !z.Mode().IsRegular()) {
 			return nil, 0, errors.New(tr("ZIP содержит ссылку или специальный файл"))
@@ -115,8 +122,8 @@ func zipRecords(ctx context.Context, zr *zip.Reader) ([]zipRecord, uint64, error
 		if directory && a.Size != 0 {
 			return nil, 0, errors.New(tr("ZIP-папка содержит ненулевой размер данных"))
 		}
-		if a.Size > maxSingle || a.Size > maxTotal-total {
-			return nil, 0, errors.New(tr("Превышен безопасный лимит распаковки: 8 ГиБ/файл, 20 ГиБ/архив"))
+		if a.Size > limits.MaxEntryBytes || a.Size > limits.MaxTotalBytes-total {
+			return nil, 0, limits.sizeError()
 		}
 		key := strings.ToLower(name)
 		if old, ok := seen[key]; ok {
