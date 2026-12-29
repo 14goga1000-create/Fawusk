@@ -21,6 +21,7 @@ _Последнее обновление: 29.12.2026._
 - **CPU:** любые тесты, vet, build, benchmark, fuzz и executable checks запускать только через `C:\Users\User\.config\opencode\run_cpu_limited.ps1 -CpuPercent 3`; параллельные тяжёлые проверки запрещены.
 - **Объём кода (28.12.2026):** 58 978 непустых строк кода без комментариев (Engine 31 069, Fawusk Go 23 362, UI 3 622, скрипты 925). Тесты и доки не входят. Цель пользователя — 120 000 строк чистого кода.
 - **Независимая проверка agent-1:** PASS по Beta 1, 1.1, 2, 3, 4 и **Beta 5** (`a2a-my8s386z-7f9zuu`): release id 502470366, tag `beta5`, body imgcount=1, raw-обложка 1600×900/116 783 Б/sha256 `a98c5179…`, все 5 ассетов и `SHA256SUMS.txt` (4 строки) совпали с API digest и локальными sha256; `beta5` object `76531e3f…` -> `a53fe9e`; docs-коммит `68d011e` только `Map.md`, тег не двигался; clean clone `a53fe9e` прошёл engine/root vet + полные тесты и Linux builds; ветки только `main` и `legacy-library`, `new-engine` отсутствует; проверка read-only, без изменений git/GitHub.
+- **Обложки (29.12.2026):** все обложки Beta 2–5 пересобраны по единому образцу Beta 1.1 скриптом `scripts/make_release_cover.py` (Pillow), только английский текст; см. `docs/covers/README.md`. Коммит `bef5706cd80f412831ce30433fa80863b34a53ed`; тела релизов Beta 2–5 переведены на raw-URL этого коммита, теги и ассеты не менялись.
 
 ## Быстрая навигация по коду
 
@@ -41,7 +42,8 @@ _Последнее обновление: 29.12.2026._
 | `installer/` | `build_linux.py`, `update_sums.py`, `windows/fawusk.nsi`, `make_assets.py` |
 | `build.ps1`, `build.sh` | Сборка Windows/Linux |
 | `scripts/windows_gui_smoke.ps1`, `scripts/linux_selftest.sh` | QA-автоматизация |
-| `docs/` | USER_GUIDE, CLI, SECURITY, QA_CHECKLIST, PERF, LINUX, ARCHIVE_FORMATS, SETTINGS, FAW5, FAW4, CUSTOMAV, BETA1, TESTING, WHAT_IS_NEW_BETA1/2/4/5, UPGRADING, FAQ, `covers/` |
+| `scripts/make_release_cover.py`, `docs/covers/README.md` | Генератор обложек по образцу Beta 1.1 (Pillow, 1600×900, только английский текст); образец — `RELEASE_COVER_BETA11.png` |
+| `docs/` | USER_GUIDE, CLI, SECURITY, QA_CHECKLIST, PERF, LINUX, ARCHIVE_FORMATS, SETTINGS, FAW5, FAW4, CUSTOMAV, BETA1, TESTING, WHAT_IS_NEW_BETA1/2/4/5, UPGRADING, FAQ, `covers/` (+ `covers/README.md`) |
 
 ## Как проверять (коротко и без нагрузки CPU)
 
@@ -54,6 +56,10 @@ _Последнее обновление: 29.12.2026._
 - **Правила:** все тесты, vet, build, benchmark, fuzz, check-build, node/gofmt и другие executable-проверки запускать только через `C:\Users\User\.config\opencode\run_cpu_limited.ps1 -CpuPercent 3`; дополнительно `GOMAXPROCS=1`, `-p 1`; никаких фоновых fuzz/soak/бенчмарков; `generate_image` не использовать (обложки только PIL/вектор); коммиты от `14goga1000-create <14goga1000@gmail.com>`; токен GitHub не хранить в `UserInfoOpenCode`; обложка в первой строке тела релиза — ровно один `<img>`; SHA256SUMS только по файлам текущей версии; agent-1 не пинговать без нужды.
 
 ## Хронология изменений (новое сверху)
+
+### 29.12.2026 — Обложки Beta 2–5 приведены к образцу Beta 1.1
+- Исправлены смешанный русский/английский текст на обложке Beta 5 и разный стиль обложек от релиза к релизу. Образец — `RELEASE_COVER_BETA11.png` (Beta 1.1): синяя панель с логотипом `F.`, белая карточка release notes, 6 пунктов, плашки `Tests green`, `FP clear`, `EICAR 100`.
+- Добавлены `scripts/make_release_cover.py` (Pillow, 1600×900, только английский текст, проверка ширины пунктов) и `docs/covers/README.md`. Пересобраны `RELEASE_COVER_BETA2.png`, `BETA3`, `BETA4`, `BETA5`; sha256: Beta2 `e9420c4c…`, Beta3 `a8d2525e…`, Beta4 `06a1787c…`, Beta5 `2bdd7064…`. Теги `beta2`–`beta5` и 5 ассетов каждого релиза не менялись; первая строка тел релизов Beta 2–5 переведена на raw-URL обложек с коммита `bef5706cd80f412831ce30433fa80863b34a53ed`, проверено: ровно один `<img>`, raw-байты совпадают с локальными файлами.
 
 ### 29.12.2026 — Beta 5: FAW 5 recovery, многотомные архивы и браузерный редактор (Engine 4.0.0) — ВЫПУЩЕН
 - **Engine 4.0.0 (agent-1):** recovery-записи FAW 5 (XOR parity-группы, дубликаты заголовка и метаданных, footer `FAW5REC1`, `RecoveryPercent 0..5`, `Recover`/`RecoverFile`, один повреждённый блок на группу); многотомные `.faw.001…` (`PackVolumes`, `VolumePaths`, `VolumeCount`, `IsVolumePath`, `VolumeSize`); `UpdateFile` по томам с сохранением recovery/шифрования; `facade.Convert` в многотомный FAW 5; версии `4.0.0`/`lawo-av/4.0.0`; docs/README/ROADMAP/COMPATIBILITY; тесты + FP-аудит 1200 (0 находок), EICAR 100, FuzzOpenReaderAt 15 с / 330 717.
