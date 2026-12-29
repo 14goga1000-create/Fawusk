@@ -1,166 +1,138 @@
-# FAW 5 v1 (Engine 3.0.0, Fawusk Beta 3)
+# FAW 5 (Engine 4.0.0, Fawusk Beta 5)
 
-FAW 5 — новый формат Fawusk для контентно-адресуемого хранения файлов блоками.
-Он дополняет замороженный FAW 4 v1: старые архивы FAW 1–4 читаются и создаются
-как раньше, а FAW 5 даёт дедупликацию одинаковых и частично совпадающих файлов.
+FAW 5 — контейнер с контентными блоками (content-defined chunks) и дедупликацией внутри архива. Версия формата — **5**; архивы, созданные в Beta 3/4 без recovery и без разбиения на тома, остаются полностью совместимыми. Beta 5 добавляет **многотомные архивы `.faw.001…`** и **recovery-записи**. Текущий код: `engine/faw5/` (API `engine/v2/faw5`).
 
-> Статус: первая версия формата (v1). Шифрование использует собственные реализации
-> AES-256-GCM и PBKDF2-HMAC-SHA256 из `engine`, без внешних библиотек. Независимый
-> криптоаудит ещё не проводился. В v1 нет recovery-записей и многотомности.
+## Возможности
 
-## Что уже умеет
+- FastCDC-чанкинг: по умолчанию min/avg/max = 64 КиБ / 256 КиБ / 1 МиБ (настраивается `ChunkMin`, `ChunkAvg`, `ChunkMax`, максимум 16 МиБ на chunk).
+- Дедупликация: одинаковые chunk-и внутри одного архива хранятся один раз; в открытом виде ключ — SHA-256, в зашифрованном — keyed HMAC-SHA256 (флаг `keyedDedup`, чтобы не раскрывать SHA-256 открытого текста). `Stats` показывает raw/unique/stored bytes, `UniqueChunks`, `DedupSaved`.
+- Сжатие каждого chunk: `fe1` (собственный движок), `zstd` (собственный), `store`; при отсутствии выигрыша автоматический fallback в `store`. Режим `auto` использует FE1.
+- Шифрование: AES-256-GCM (собственная реализация) для payload и метаданных, PBKDF2-HMAC-SHA256 (100 000 итераций, 16-байтовая соль), 12-байтовая база nonce; имена, размеры, режимы и mtime в зашифрованном архиве тоже зашифрованы.
+- Метаданные: имя (POSIX-путь), тип файл/папка, `mode.Perm()`, mtime (сек + наносекунды), размер, диапазон chunk-ссылок; SHA-256 каждого уникального chunk-а; опционально recovery-секция.
+- Многотомность: `.faw.001`, `.faw.002`, …; открытие по base, `.001` или любому тому; `Options.VolumeSize` (по умолчанию 64 МиБ, допустимо 256 Б…1 ТиБ).
+- Recovery: `Options.RecoveryPercent` 0..5; хвост с дубликатом заголовка/крипто-заголовка, дубликатом метаданных, таблицей parity-блоков и XOR parity; footer `FAW5REC1`.
 
-- Потоковое создание архива (`pack`), чтение каталога (`list`/`Open`), проверка
-  (`verify`) и распаковка (`unpack`/`ExtractTo`).
-- Контентное разбиение FastCDC: по умолчанию блоки 64 КиБ / 256 КиБ / 1 МиБ
-  (минимум / средний / максимум).
-- Дедупликация внутри одного архива: одинаковые блоки хранятся один раз, даже если
-  они находятся в разных файлах или в разных местах файла. Хеш блока — SHA-256.
-- Сжатие каждого уникального блока кодеками `fe1` (собственный LZ + энтропийное
-  кодирование), `zstd` или `store`; если сжатие не уменьшает блок, он сохраняется
-  как есть.
-- Опциональное шифрование всего архива паролем: AES-256-GCM, ключ через
-  PBKDF2-HMAC-SHA256 (100 000 итераций, случайная соль 16 байт). Шифруются и
-  данные, и метаданные (имена, размеры, даты).
-- Имена путей, тип (файл/каталог), права (`os.FileMode` только permission-биты),
-  время изменения (секунды + наносекунды) и размер.
-- Ссылки (symlink), специальные файлы, hardlink-и и ACL/xattr в v1 не
-  поддерживаются: упаковка симлинков отклоняется.
+## Формат (сводка)
 
-## Раскладка файла
-
-```
-[Header 64][CryptoHeader 64, только если включено шифрование]
-[уникальные блоки: payload]
-[Metadata: manifest + refs + chunk table]
-[Trailer 32]
-```
-
-### Header (64 байта, little-endian)
+### Заголовок (64 байта)
 
 | Смещение | Размер | Поле |
-|---|---|---|
-| 0 | 8 | сигнатура `FAWUSK\r\n` |
-| 8 | 1 | версия формата = 5 |
-| 9 | 1 | флаги: бит 0 — архив зашифрован; остальные биты должны быть 0 |
-| 10 | 1 | кодек по умолчанию: 0 `auto`, 1 `fe1`, 2 `zstd`, 3 `store` |
-| 11 | 1 | уровень: 1 `fast`, 2 `balanced`, 3 `best` |
-| 12 | 4 | `chunkMin` |
-| 16 | 4 | `chunkAvg` |
-| 20 | 4 | `chunkMax` |
-| 24 | 4 | число записей каталога (`fileCount`, включая каталоги) |
-| 28 | 4 | число уникальных блоков (`chunkCount`) |
-| 32 | 8 | `rawBytes` — суммарный размер файлов до дедупликации |
-| 40 | 8 | `uniqueBytes` — суммарный размер уникальных блоков |
-| 48 | 8 | `storedBytes` — суммарный размер payload блоков после сжатия/шифрования |
-| 56 | 8 | `indexOffset` — смещение Metadata от начала файла |
+|---:|---:|---|
+| 0 | 8 | `FAWUSK\r\n` |
+| 8 | 1 | версия = 5 |
+| 9 | 1 | флаги: bit0 encrypted, bit1 keyed dedup, bit2 recovery |
+| 10 | 1 | codec (0 auto/1 FE1/2 Zstd/3 store) |
+| 11 | 1 | level (1 fast/2 balanced/3 best) |
+| 12 | 4 | chunkMin (LE) |
+| 16 | 4 | chunkAvg |
+| 20 | 4 | chunkMax |
+| 24 | 4 | fileCount |
+| 28 | 4 | chunkCount |
+| 32 | 8 | rawBytes |
+| 40 | 8 | uniqueBytes |
+| 48 | 8 | storedBytes |
+| 56 | 8 | indexOffset |
 
-### CryptoHeader (64 байта, если установлен бит 0 флагов)
+### Раскладка
 
-| Смещение | Размер | Поле |
-|---|---|---|
-| 0 | 16 | соль PBKDF2 |
-| 16 | 12 | базовый nonce для AES-GCM |
-| 28 | 32 | verifier: HMAC-SHA256(ключ, `"faw5-verifier"`) |
-| 60 | 4 | число итераций PBKDF2 (по умолчанию 100 000, допустимо 1 000…10 000 000) |
+```
+[Header 64]
+[CryptoHeader 64, только encrypted: salt16, nonceBase12, verifier32, iterations u32]
+[уникальные chunk payloads: сжатые и/или зашифрованные GCM]
+[metadata: manifest + refs u32 + chunk table 56*N]
+[recovery tail, если flagRecovery: dup header(+crypto), dup metadata, parity table + parity data, footer FAW5REC1 64]
+[SHA-256 trailer 32: header [+ crypto] + metadata]
+```
 
-Nonce блока — базовый nonce, в последние 4 байта которого big-endian записан
-индекс блока; для метаданных используется индекс `0xFFFFFFFF`. AAD не применяется.
-Неверный пароль определяется по verifier до расшифровки метаданных.
+Chunk table entry — 56 байт: `sha256[32]`, `offset u64`, `storedLen u32`, `rawLen u32`, `codec u8` (0 store/1 FE1/2 zstd), 7 резервных байт. Manifest-запись: `nameLen u16`, имя, тип u8 (0 файл/1 папка), mode u32, mtimeSec i64, mtimeNsec u32, size u64, firstChunk u32, chunkCount u32; далее refs (u32 на каждый chunk-ссылку) и chunk table. SHA-256 trailer защищает заголовок, crypto-заголовок и метаданные; целостность payload проверяется при чтении/`Verify` по SHA-256 chunk-ов (и GCM-тегу в зашифрованном режиме).
 
-### Metadata
+### Recovery-секция (Beta 5)
 
-1. **Manifest**: для каждой записи — длина имени `uint16`, имя, тип (`0` файл,
-   `1` каталог), `mode uint32`, `mtimeSec int64`, `mtimeNsec uint32`,
-   `size uint64`, `firstChunk uint32`, `chunkCount uint32`.
-2. **Refs**: последовательность `uint32` индексов блоков; записи ссылаются на
-   непрерывный диапазон refs. Файл из нескольких блоков хранит их подряд.
-3. **Chunk table**: по 56 байт на уникальный блок — SHA-256 сырого блока (32),
-   смещение от начала payload `uint64`, длина сохранённых данных `uint32`,
-   исходная длина `uint32`, кодек блока `uint8` (0 `store`, 1 `fe1`, 2 `zstd`),
-   7 зарезервированных байт.
+При `RecoveryPercent > 0` после основных данных и метаданных пишутся:
 
-В зашифрованном архиве Metadata шифруется целиком одним AEAD-блоком (nonce
-`0xFFFFFFFF`), поэтому имена файлов не видны без пароля. В незашифрованном архиве
-Metadata и хеши блоков открыты.
+1. дубликат заголовка (и crypto-заголовка, если архив зашифрован);
+2. дубликат метаданных (manifest + refs + chunk table);
+3. таблица parity-блоков (записи по 24 байта: `firstChunk`, `chunkCount`, `dataOff`, `dataLen`) и XOR parity-блоки;
+4. footer 64 байта с магией `FAW5REC1`, версией 1, процентом, размерами/смещениями секций и числом parity-блоков.
 
-### Trailer
+XOR parity позволяет восстановить **один** повреждённый chunk в группе; при двух повреждённых chunk-ах в одной группе восстановление возвращает `ErrCorrupt`. При повреждении заголовка/метаданных используются дубликаты из recovery-секции. Запись восстановленного архива атомарная (temp + rename); при ошибке исходник не меняется. `Verify` и `Open` учитывают `mainSize` без recovery-хвоста.
 
-Последние 32 байта — SHA-256 всех байтов файла до trailer
-(Header + [CryptoHeader] + payload + Metadata в сохранённом виде). Он защищает
-структуру и шифротекст от случайного повреждения; для зашифрованных данных
-подлинность обеспечивает AES-GCM.
+### Многотомность
 
-## Ограничения и проверки
+Архив пишется целиком, затем режется на части `base.001`, `base.002`, …; том — просто последовательные байты архива, каждый со своим размером (последний может быть меньше). Открытие собирает тома по порядку; base без файла, но с существующим `base.001`, тоже распознаётся. Многотомные наборы поддерживаются для plain/encrypted, recovery, `UpdateFile`, `RecoverFile`, `ExtractTo`, `Verify` и `facade.Convert`.
 
-- Имена проходят ту же проверку путей, что и остальные форматы: без абсолютных
-  путей, `..`, обратных слэшей, управляющих символов и зарезервированных имён.
-- `ExtractTo` не перезаписывает существующие файлы без `Overwrite`, не следует по
-  symlink-ам и отклоняет опасные пути.
-- Размер блока ограничен 16 МиБ; число записей и ссылок ограничено (10 млн / 50 млн).
-- `Open` проверяет заголовок, crypto header, trailer и структуру метаданных; полная
-  проверка содержимого (`Verify`) читает блоки, сверяет SHA-256, размеры и
-  распаковывает их. `Open(name)` проверяет хеши блоков при потоковом чтении.
-- Дедупликация работает только внутри одного архива. Глобального хранилища
-  блоков и инкрементальных снапшотов в v1 нет (это направление развития FAW 5).
-
-## API (`engine/v2/faw5`)
+## Go API (`engine/v2/faw5`)
 
 ```go
-import "engine/v2/faw5"
+type Options struct {
+    ChunkMin, ChunkAvg, ChunkMax int
+    Codec Codec          // CodecAuto, CodecFE1, CodecZstd, CodecStore
+    Level Level          // LevelFast, LevelBalanced, LevelBest
+    Password []byte
+    VolumeSize uint64    // 0 — один файл; иначе размер тома в байтах
+    RecoveryPercent int  // 0..5
+}
+type OpenOptions struct { Password []byte }
+type Entry struct { Name string; IsDir bool; Size uint64; Modified time.Time; Mode os.FileMode }
+type Stats struct { Files, Dirs int; RawBytes, UniqueBytes uint64; UniqueChunks int; StoredBytes, DedupSaved uint64 }
+type RecoveryStats struct { RepairedChunks int; RepairedBytes uint64; ParityBlocksUsed int; MetadataRecovered bool; OutputBytes uint64 }
 
-// Упаковка:
-st, err := faw5.Pack(dst, roots, faw5.DefaultOptions())
+func DefaultOptions() Options
+func Pack(dst io.Writer, roots []string, opts Options) (Stats, error)
+func PackVolumes(base string, roots []string, opts Options) (Stats, []string, error)
+func VolumePaths(base string, count int) []string
+func VolumeCount(base string) int
+func IsVolumePath(path string) bool
 
-// Открытие и чтение:
-arc, err := faw5.Open("archive.faw", faw5.OpenOptions{Password: []byte("...")})
-entries := arc.Entries()
-st = arc.Stats()
-rc, err := arc.Open("folder/file.txt")
-err = arc.Verify()
-err = arc.ExtractTo("dest", faw5.ExtractOptions{Overwrite: false})
+func Open(path string, opts OpenOptions) (*Archive, error)
+func OpenReaderAt(ra io.ReaderAt, size int64, opts OpenOptions) (*Archive, error)
+func (a *Archive) Entries() []Entry
+func (a *Archive) Entry(name string) (Entry, bool)
+func (a *Archive) Stats() Stats
+func (a *Archive) Open(name string) (io.ReadCloser, error)
+func (a *Archive) Verify() error
+func (a *Archive) ExtractTo(dst string, opts ExtractOptions) error
+func (a *Archive) Close() error
+
+func (a *Archive) HasRecovery() bool
+func (a *Archive) RecoveryPercent() int
+func (a *Archive) Recover(dst io.Writer) (RecoveryStats, error)
+func RecoverFile(path string, opts ...OpenOptions) (RecoveryStats, error)
+func (a *Archive) Update(dst io.Writer, changes []Change, opts UpdateOptions) (UpdateStats, error)
+func UpdateFile(path string, changes []Change, openOpts OpenOptions, opts UpdateOptions) (UpdateStats, error)
 ```
 
-- `Options{ChunkMin, ChunkAvg, ChunkMax int; Codec Codec; Level Level; Password []byte}`.
-- Кодеки: `CodecAuto`, `CodecFE1`, `CodecZstd`, `CodecStore`.
-  Уровни: `LevelFast`, `LevelBalanced`, `LevelBest`.
-- `Stats{Files, Dirs int; RawBytes, UniqueBytes, StoredBytes, DedupSaved uint64; UniqueChunks int}`,
-  где `DedupSaved = RawBytes - UniqueBytes`.
-- Ошибки-сентинелы: `ErrPasswordRequired`, `ErrPasswordWrong`, `ErrCorrupt`, `ErrNotFound`.
-- `OpenReaderAt(ra, size, opts)` позволяет читать архив из произвольного `io.ReaderAt`.
+`ChangeKind`: `ChangeAdd`, `ChangeReplace`, `ChangeDelete`, `ChangeRename`; `Change{Kind, Path, Source, NewName}`. `UpdateOptions{ChunkMin, ChunkAvg, ChunkMax, Codec, Level, RecoveryPercent, VolumeSize}`; `RecoveryPercent=0` — сохранить исходный, `1..5` — задать, `<0` — отключить; `VolumeSize=0` — сохранить исходный размер томов. `UpdateFile` возвращает `UpdateStats{Stats, ReusedChunks, NewChunks, RemovedChunks}` и атомарно пересобирает одиночный файл или набор томов с backup/rollback.
 
-## CLI и интерфейсы
+`ExtractOptions{Limits archive.ExtractLimits, Overwrite bool}`, лимиты по умолчанию: 100 000 файлов, 64 ГиБ всего, 16 ГиБ на файл, глубина 64. Ошибки-сентинелы: `ErrPasswordRequired`, `ErrPasswordWrong`, `ErrCorrupt`, `ErrNotFound`, `ErrNoRecovery`, `ErrLimit`.
 
-```sh
-# Создать FAW 5 (по умолчанию fe1/auto, уровень 6)
-fawusk pack --format faw5 --skip-scan -o backup.faw ./docs
+## CLI
 
-# С шифрованием и выбором кодека/уровня
-FAWUSK_PASSWORD='secret' fawusk pack --format faw5 --codec zstd --level 9 -o backup.faw ./docs
+```powershell
+# многотомный архив с recovery
+fawusk.exe pack --format faw5 --level 6 --volume-mb 64 --recovery 3 -o backup.faw .\data
 
-fawusk list backup.faw
-fawusk verify backup.faw
-fawusk unpack -d restored backup.faw
+# список/проверка/распаковка по базе или .001
+fawusk.exe list backup.faw
+fawusk.exe verify backup.faw
+fawusk.exe unpack backup.faw -d .\restore
+
+# исправление повреждённого архива или томов
+fawusk.exe repair backup.faw
+
+# обновление многотомного набора
+fawusk.exe update backup.faw --add docs\new.txt --delete old.txt
+
+# конвертация в многотомный FAW 5 с recovery
+fawusk.exe convert source.zip out.faw --to faw5 --volume-mb 64 --recovery 2
 ```
 
-CLI выводит после упаковки строку статистики:
+Для зашифрованного FAW 5 используется `--password` или `FAWUSK_PASSWORD` (в `list`, `verify`, `unpack`, `update`, `repair`, `convert`). Web UI: `pack` передаёт `format=faw5` с `recovery`, `volume_mb`, `password`; `POST /api/update` редактирует FAW 5 (add/replace/delete/rename); `POST /api/open`, `/api/unpack` понимают `.001` и многотомные наборы.
 
-```
-FAW 5: <files> files, <dirs> dirs; raw <N> bytes, unique <N> bytes, stored <N> bytes, dedup saved <N> bytes
-```
+## Ограничения
 
-- `--codec` для FAW 5: `auto`, `fe1`, `zstd`, `store` (по умолчанию `auto`).
-- `--level`: `1`, `6`, `9` (fast / balanced / best).
-- `--password` или `FAWUSK_PASSWORD` включает шифрование; без пароля архив открытый.
-- `--recovery` и `--volume-mb` для FAW 5 не поддерживаются (только FAW 4).
-- В веб-интерфейсе Linux и Windows GUI формат называется `FAW 5 · дедупликация`
-  (в API — `faw5`); поле пароля доступно, recovery/тома скрыты.
-- CustomAV сканирует FAW 5 так же, как FAW 4: читает каталог и потоково проверяет
-  содержимое через `NewFawReader`; `pack` без `--skip-scan` и `unpack` проходят
-  проверку.
-
-## Совместимость
-
-- FAW 1–4 читаются как прежде; FAW 4 v1 не изменился.
-- FAW 5 v1 — новый формат; Fawusk Beta 2 и более ранние версии его не читают.
-- Внешние архиваторы (7-Zip/WinRAR) FAW 5 не поддерживают.
+- Нет symlink/hardlink/ACL/xattr/sparse; специальные файлы и symlink при упаковке отклоняются.
+- Нет Fawusk Backup-снимков; дедупликация работает внутри одного архива.
+- Recovery — XOR parity, а не Reed–Solomon: один битый chunk на группу.
+- Нет внешнего криптоаудита; AES-GCM/PBKDF2 реализованы в движке и тестировались собственными тестами.
+- Формат FAW 5 не читается архиваторами Beta 2 и старше; FAW 4 v1 заморожен и совместим с Beta 1–5.

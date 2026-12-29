@@ -24,6 +24,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"engine/v2/faw5"
 )
 
 //go:embed linuxui/index.html linuxui/app.js linuxui/style.css
@@ -327,6 +329,8 @@ func (s *uiServer) api(w http.ResponseWriter, r *http.Request) {
 		s.apiPack(w, r)
 	case "/api/unpack":
 		s.apiUnpack(w, r)
+	case "/api/update":
+		s.apiUpdate(w, r)
 	case "/api/preview":
 		s.apiPreview(w, r)
 	case "/api/progress":
@@ -495,7 +499,7 @@ func (s *uiServer) apiPack(w http.ResponseWriter, r *http.Request) {
 		uiError(w, 400, errors.New("invalid volume size"))
 		return
 	}
-	if (req.Recovery > 0 || req.VolumeMB > 0) && !strings.HasPrefix(req.Format, "faw4") {
+	if (req.Recovery > 0 || req.VolumeMB > 0) && !strings.HasPrefix(req.Format, "faw4") && req.Format != "faw5" {
 		uiError(w, 400, errors.New("recovery and volumes are supported only by FAW 4"))
 		return
 	}
@@ -566,7 +570,18 @@ func (s *uiServer) apiPack(w http.ResponseWriter, r *http.Request) {
 	pctx = withWebWorkProgress(pctx)
 	defer endWebWorkProgressContext(pctx)
 	res, e := packWithScanChoice(pctx, inputs, out, baseFormat, req.Level, !req.SkipScan, nil)
-	resp := map[string]any{"ok": e == nil, "output": out, "skip_scan": req.SkipScan}
+	output := out
+	volumes := 0
+	if e == nil && req.Format == "faw5" {
+		volumes = faw5.VolumeCount(out)
+		if volumes > 0 {
+			output = faw5.VolumePaths(out, volumes)[0]
+		}
+	}
+	resp := map[string]any{"ok": e == nil, "output": output, "skip_scan": req.SkipScan}
+	if volumes > 0 {
+		resp["volumes"] = volumes
+	}
 	if e != nil {
 		resp["error"] = e.Error()
 	}

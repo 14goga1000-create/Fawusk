@@ -39,16 +39,31 @@ func Convert(ctx contextx.Context, src, dst string, opts ConvertOptions) (Conver
 	if err := ctx.Err(); err != nil {
 		return st, err
 	}
-	info, err := os.Stat(srcAbs)
+	srcFile := srcAbs
+	info, err := os.Stat(srcFile)
+	if err != nil && errors.Is(err, fs.ErrNotExist) {
+		if vi, verr := os.Stat(srcAbs + ".001"); verr == nil {
+			srcFile = srcAbs + ".001"
+			info, err = vi, nil
+		}
+	}
 	if err != nil {
 		return st, err
 	}
 	if !info.Mode().IsRegular() {
 		return st, ErrNotRegularFile
 	}
+	if strings.EqualFold(filepath.Clean(srcFile), filepath.Clean(dstAbs)) {
+		return st, fmt.Errorf("%w: source and destination are the same file", fs.ErrExist)
+	}
 	format, err := convertTargetFormat(opts.Format, dstAbs)
 	if err != nil {
 		return st, err
+	}
+	volOut := format == "faw5" && opts.Faw5.VolumeSize > 0
+	volBase := dstAbs
+	if volOut && strings.EqualFold(filepath.Ext(volBase), ".001") {
+		volBase = volBase[:len(volBase)-len(".001")]
 	}
 	if d, derr := os.Lstat(dstAbs); derr == nil {
 		if d.IsDir() {
@@ -60,7 +75,18 @@ func Convert(ctx contextx.Context, src, dst string, opts ConvertOptions) (Conver
 	} else if !errors.Is(derr, fs.ErrNotExist) {
 		return st, derr
 	}
-	srcFormat, err := detectConvertSource(srcAbs)
+	if volOut {
+		if d, derr := os.Lstat(volBase); derr == nil && d.IsDir() {
+			return st, fmt.Errorf("%w: destination is a directory", fs.ErrExist)
+		}
+		if n := faw5.VolumeCount(volBase); n > 0 && !opts.Overwrite {
+			return st, fmt.Errorf("%w: %s", fs.ErrExist, faw5.VolumePaths(volBase, 1)[0])
+		}
+		if strings.EqualFold(filepath.Clean(srcFile), filepath.Clean(volBase+".001")) {
+			return st, fmt.Errorf("%w: source and destination are the same file", fs.ErrExist)
+		}
+	}
+	srcFormat, err := detectConvertSource(srcFile)
 	if err != nil {
 		return st, err
 	}
@@ -74,11 +100,11 @@ func Convert(ctx contextx.Context, src, dst string, opts ConvertOptions) (Conver
 	defer os.RemoveAll(stage)
 	switch srcFormat {
 	case "faw5":
-		err = stageFaw5(ctx, srcAbs, stage, opts.Password, lim)
+		err = stageFaw5(ctx, srcFile, stage, opts.Password, lim)
 	case "fawarc":
-		err = stageFawarc(ctx, srcAbs, stage, lim)
+		err = stageFawarc(ctx, srcFile, stage, lim)
 	default:
-		err = stageZip(ctx, srcAbs, stage, lim)
+		err = stageZip(ctx, srcFile, stage, lim)
 	}
 	if err != nil {
 		return st, err
@@ -97,6 +123,9 @@ func Convert(ctx contextx.Context, src, dst string, opts ConvertOptions) (Conver
 	}
 	if format == "fawarc" && len(roots) == 0 {
 		return st, errors.New("facade: cannot convert an empty archive to fawarc")
+	}
+	if volOut {
+		return convertToFaw5Volumes(ctx, &st, volBase, roots, opts)
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(dstAbs), ".fawusk-convert-*")
 	if err != nil {
@@ -139,12 +168,17 @@ func convertTargetFormat(format, dst string) (string, error) {
 	f := strings.ToLower(strings.TrimSpace(format))
 	f = strings.TrimPrefix(f, ".")
 	if f == "" {
-		switch strings.ToLower(filepath.Ext(dst)) {
+		ext := strings.ToLower(filepath.Ext(dst))
+		if ext == ".001" {
+			base := dst[:len(dst)-len(".001")]
+			ext = strings.ToLower(filepath.Ext(base))
+		}
+		switch ext {
 		case ".zip":
 			f = "zip"
 		case ".fawarc":
 			f = "fawarc"
-		case ".faw5":
+		case ".faw5", ".faw":
 			f = "faw5"
 		default:
 			return "", fmt.Errorf("facade: cannot infer output format from %q", filepath.Ext(dst))

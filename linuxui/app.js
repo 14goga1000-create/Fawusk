@@ -128,7 +128,7 @@
 
   /* New RU strings (kept symmetric with the EN block below). Passwords are never stored. */
   Object.assign(I18N.ru, {
-    fmtFaw5: 'FAW 5 · дедупликация (блоки)', faw5BoxTitle: 'FAW 5 · дедупликация и шифрование', chipDedup: 'блоки переменного размера',
+    fmtFaw5: 'FAW 5 · дедупликация (блоки)', faw5BoxTitle: 'FAW 5 · дедупликация, шифрование, восстановление и тома', chipDedup: 'блоки переменного размера',
     fmtFaw4: 'FAW 4 · авто (лучший из Zstd/LZMA2)', fmtFaw4Zstd: 'FAW 4 · Zstd (быстро)', fmtFaw4Lzma: 'FAW 4 · LZMA2 (максимум)',
     password: 'Пароль', passSetPh: 'пусто — без шифрования', passOptPh: 'если архив зашифрован',
     recovery: 'Восстановление', recOff: 'без RR', volume: 'Том, МБ',
@@ -155,7 +155,7 @@
     packScanHint: 'CustomAV проверяет содержимое до сохранения; пропуск проверки можно выбрать только в окне подтверждения.',
     unpackHint: 'CustomAV проверяет архив до записи файлов; существующая папка не перезаписывается.',
     faw4BoxTitle: 'FAW 4 · шифрование, восстановление и тома',
-    faw4OnlyNote: 'Пароль, восстановление и тома доступны только в формате FAW 4.',
+    faw4OnlyNote: 'Пароль, восстановление и тома доступны в форматах FAW 4 и FAW 5.',
     passNote: 'Пароль не сохраняется в браузере и в настройках; после успешной упаковки поле очищается.',
     passNoteShort: 'Пароль не сохраняется в браузере и используется только для этой операции.',
     showPass: 'Показать пароль',
@@ -255,11 +255,51 @@
     mgrRenameHint: 'Название нужно только для списка: файл на диске не переименовывается. Путь: {path}',
     mgrUnpackReady: 'Архив открыт: проверьте папку назначения и нажмите «Распаковать всё».',
     mgrUnpackBlocked: 'Распаковка недоступна: архив заблокирован или не прошёл проверку CustomAV.',
-    mgrMaxReached: 'Достигнут предел списка архивов ({n})'
+    mgrMaxReached: 'Достигнут предел списка архивов ({n})',
+    editArchive: 'Редактировать',
+    editArchiveTitle: 'Редактировать архив FAW 5',
+    updEditorLead: 'Изменения применяются без перепаковки неизменённых файлов. Архив: {name}',
+    updArchiveContents: 'Содержимое архива',
+    updSelectHint: 'Выберите файл или папку в списке, затем удалите, переименуйте или замените.',
+    updNoEntries: 'В архиве нет файлов',
+    updDelete: 'Удалить выбранное',
+    updNewPath: 'Новый путь в архиве',
+    updRenameBtn: 'Переименовать',
+    updReplaceSource: 'Файл на диске для замены',
+    updReplaceBtn: 'Заменить выбранный файл',
+    updAddTitle: 'Добавить файл или папку',
+    updSourceDisk: 'Источник на диске',
+    updArchivePath: 'Путь в архиве (необязательно)',
+    updAddBtn: 'Добавить в список',
+    updPlanned: 'Запланированные изменения',
+    updPlannedEmpty: 'Изменений пока нет.',
+    updApply: 'Применить',
+    updApplyN: 'Применить ({n})',
+    updKindAdd: 'Добавить',
+    updKindReplace: 'Заменить',
+    updKindDelete: 'Удалить',
+    updKindRename: 'Переименовать',
+    updNoSelection: 'Выберите элемент в списке архива',
+    updNeedSource: 'Укажите файл или папку на диске',
+    updNeedNewName: 'Укажите новый путь в архиве',
+    updSameName: 'Новый путь совпадает с текущим',
+    updReplaceDir: 'Нельзя заменить папку файлом',
+    updCodec: 'Кодек новых данных',
+    updCodecKeep: 'Не менять',
+    updLevel: 'Сжатие новых данных',
+    updLevelKeep: 'Не менять',
+    updPasswordNote: 'Пароль не сохраняется и используется только для этой операции.',
+    updEmpty: 'Добавьте хотя бы одно изменение',
+    updRunning: 'Обновление FAW 5…',
+    updDone: 'Архив обновлён',
+    updDoneStats: 'Архив обновлён: блоков reused {reused}, новых {created}, удалено {removed}',
+    updFailed: 'Не удалось обновить архив',
+    updDrop: 'Убрать изменение',
+    activityUpdate: 'Редактирование архива'
   });
 
   Object.assign(I18N.en, {
-    fmtFaw5: 'FAW 5 · deduplication (chunked)', faw5BoxTitle: 'FAW 5 · deduplication and encryption', chipDedup: 'content-defined chunks',
+    fmtFaw5: 'FAW 5 · deduplication (chunked)', faw5BoxTitle: 'FAW 5 · deduplication, encryption, recovery and volumes', chipDedup: 'content-defined chunks',
     fmtFaw4: 'FAW 4 · auto (best of Zstd/LZMA2)', fmtFaw4Zstd: 'FAW 4 · Zstd (fast)', fmtFaw4Lzma: 'FAW 4 · LZMA2 (maximum)',
     password: 'Password', passSetPh: 'empty — no encryption', passOptPh: 'if the archive is encrypted',
     recovery: 'Recovery', recOff: 'no RR', volume: 'Volume, MB',
@@ -286,7 +326,7 @@
     packScanHint: 'CustomAV scans the content before saving; skipping the scan is only possible in the confirmation dialog.',
     unpackHint: 'CustomAV checks the archive before writing files; an existing folder is never overwritten.',
     faw4BoxTitle: 'FAW 4 · encryption, recovery and volumes',
-    faw4OnlyNote: 'Password, recovery and volumes are available in FAW 4 only.',
+    faw4OnlyNote: 'Password, recovery and volumes are available in FAW 4 and FAW 5.',
     passNote: 'The password is not stored in the browser or in settings; the field is cleared after a successful pack.',
     passNoteShort: 'The password is not stored in the browser and is used for this operation only.',
     showPass: 'Show password',
@@ -386,7 +426,47 @@
     mgrRenameHint: 'The title is used in the list only: the file on disk is not renamed. Path: {path}',
     mgrUnpackReady: 'Archive opened: check the destination folder and click “Extract all”.',
     mgrUnpackBlocked: 'Extraction is unavailable: the archive is locked or did not pass the CustomAV scan.',
-    mgrMaxReached: 'The archive list limit is reached ({n})'
+    mgrMaxReached: 'The archive list limit is reached ({n})',
+    editArchive: 'Edit',
+    editArchiveTitle: 'Edit FAW 5 archive',
+    updEditorLead: 'Changes are applied without repacking unchanged files. Archive: {name}',
+    updArchiveContents: 'Archive contents',
+    updSelectHint: 'Select a file or folder in the list, then delete, rename or replace it.',
+    updNoEntries: 'No files in the archive',
+    updDelete: 'Delete selected',
+    updNewPath: 'New archive path',
+    updRenameBtn: 'Rename',
+    updReplaceSource: 'File on disk for replacement',
+    updReplaceBtn: 'Replace selected file',
+    updAddTitle: 'Add a file or folder',
+    updSourceDisk: 'Source on disk',
+    updArchivePath: 'Path inside archive (optional)',
+    updAddBtn: 'Add to list',
+    updPlanned: 'Planned changes',
+    updPlannedEmpty: 'No changes yet.',
+    updApply: 'Apply',
+    updApplyN: 'Apply ({n})',
+    updKindAdd: 'Add',
+    updKindReplace: 'Replace',
+    updKindDelete: 'Delete',
+    updKindRename: 'Rename',
+    updNoSelection: 'Select an item in the archive list',
+    updNeedSource: 'Specify a file or folder on disk',
+    updNeedNewName: 'Enter the new archive path',
+    updSameName: 'The new path matches the current one',
+    updReplaceDir: 'A folder cannot be replaced with a file',
+    updCodec: 'Codec for new data',
+    updCodecKeep: 'Keep unchanged',
+    updLevel: 'Compression for new data',
+    updLevelKeep: 'Keep unchanged',
+    updPasswordNote: 'The password is not stored and is used for this operation only.',
+    updEmpty: 'Add at least one change',
+    updRunning: 'Updating FAW 5…',
+    updDone: 'Archive updated',
+    updDoneStats: 'Archive updated: reused {reused} chunks, new {created}, removed {removed}',
+    updFailed: 'Could not update the archive',
+    updDrop: 'Remove change',
+    activityUpdate: 'Archive edit'
   });
 
   var FORMATS = ['faw5', 'faw4', 'faw4-zstd', 'faw4-lzma2', 'faw3', 'faw2', 'faw1', 'zip'];
@@ -400,6 +480,7 @@
   var S = {
     lang: 'RU', version: '', home: '', settings: { cpu_threads: 0, memory_mib: 1024, language: 'RU' },
     kind: '', path: '', listing: null, entries: [], prefix: '', av: null, entriesError: '',
+    password: '',
     entriesCode: '', encrypted: false, archiveMeta: null, fileInfo: null,
     sel: new Set(), sort: { col: 'name', desc: false }, busy: false,
     outTouched: false, unpackInit: false, filter: '', rowLimit: ROW_STEP, lastPackedOutput: '',
@@ -414,6 +495,7 @@
   var mgrItems = [];
   var archivePw = new Map();
   var mgrOpen = false, mgrMenuPath = '', mgrMenuBtn = null, mgrPendingUnpack = '', mgrRenamePath = '';
+  var updEd = null;
 
   function t(k, vars) {
     var d = I18N[String(S.lang || 'RU').toLowerCase()] || I18N.ru;
@@ -605,7 +687,7 @@
   }
   function sanitizeActivityRow(x) {
     if (!x || typeof x !== 'object') return null;
-    var kinds = { pack: 1, unpack: 1, preview: 1, browse: 1, open: 1 };
+    var kinds = { pack: 1, unpack: 1, preview: 1, browse: 1, open: 1, update: 1 };
     var statuses = { done: 1, failed: 1, cancelled: 1 };
     if (!Object.prototype.hasOwnProperty.call(kinds, x.kind) ||
         !Object.prototype.hasOwnProperty.call(statuses, x.status)) return null;
@@ -636,7 +718,7 @@
     try { sessionStorage.setItem(ACTIVITY_KEY, JSON.stringify(rows)); } catch (e) {}
   }
   function activityKindLabel(kind) {
-    return t(kind === 'pack' ? 'activityPack' : kind === 'unpack' ? 'activityUnpack' : kind === 'preview' ? 'activityPreview' : kind === 'browse' ? 'activityBrowse' : 'activityOpen');
+    return t(kind === 'pack' ? 'activityPack' : kind === 'unpack' ? 'activityUnpack' : kind === 'preview' ? 'activityPreview' : kind === 'browse' ? 'activityBrowse' : kind === 'update' ? 'activityUpdate' : 'activityOpen');
   }
   function activityStatusLabel(status) {
     return t(status === 'failed' ? 'activityFailed' : status === 'cancelled' ? 'activityCancelled' : 'activityDone');
@@ -1075,6 +1157,7 @@
   }
 
   function isLockedCode() { return S.entriesCode === 'password_required' || S.entriesCode === 'wrong_password'; }
+  function isFaw5Archive() { return S.kind === 'archive' && !!S.av && Number(S.av.format_version) === 5; }
   function stateKey() {
     if (S.kind !== 'archive') return 'info';
     if (!S.av) return 'incomplete';
@@ -1337,6 +1420,12 @@
       bs.textContent = t('unpackSel') + (choices.length ? ' (' + choices.length + ')' : '');
       bs.disabled = !permitted || locked;
       $('btnUnpack').disabled = !permitted || locked;
+      var editBtn = $('btnEditArchive');
+      if (editBtn) {
+        var canEdit = isFaw5Archive() && permitted && !locked;
+        editBtn.classList.toggle('hidden', !canEdit);
+        editBtn.disabled = !canEdit || S.busy;
+      }
       renderArchiveExtras(locked);
       return;
     }
@@ -1366,6 +1455,7 @@
 
   function resetView() {
     S.sel = new Set();
+    S.password = '';
     S.prefix = '';
     S.entriesCode = '';
     S.encrypted = false;
@@ -1451,6 +1541,7 @@
         return;
       }
       applyOpen(j, code, j.kind === 'archive' && (code === 'password_required' || code === 'wrong_password'));
+      if (j.kind === 'archive' && password && !code) S.password = password;
       if (j.kind === 'archive') mgrAfterOpen(realPath);
       else mgrClearPendingUnpack();
     }).catch(function (e) {
@@ -1792,6 +1883,7 @@
     }).then(function (res) {
       if (!res) { mgrClearPendingUnpack(path); return; }
       applyOpen(res.value, '', true);
+      S.password = res.password || '';
       setPwValue('unpackPassword', res.password || '');
       var real = (res.value && res.value.path) || path;
       mgrSetPassword(real, res.password || '');
@@ -1829,6 +1921,245 @@
       finishUnpack(res.value, selected, dest, stat, res.extra || 0, res.password);
     }).catch(function (e) {
       if (!isAbort(e)) toast(apiErr(e), 'err');
+    });
+  }
+
+  /* ---------------- FAW 5 archive editor ---------------- */
+  function updKindLabel(kind) {
+    return t(kind === 'add' ? 'updKindAdd' : kind === 'replace' ? 'updKindReplace' : kind === 'delete' ? 'updKindDelete' : 'updKindRename');
+  }
+  function updPlanSummary(c) {
+    if (c.kind === 'add') return (c.path || basename(c.source)) + ' ← ' + c.source;
+    if (c.kind === 'replace') return c.path + ' ← ' + c.source;
+    if (c.kind === 'delete') return c.path;
+    return c.path + ' → ' + c.new_name;
+  }
+  function updSetPlanError(msg) {
+    var el = $('updPlanErr');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.classList.toggle('hidden', !msg);
+  }
+  function updSelectedEntry() {
+    if (!updEd || !updEd.selected) return null;
+    for (var i = 0; i < updEd.entries.length; i++) if (updEd.entries[i].name === updEd.selected) return updEd.entries[i];
+    return null;
+  }
+  function updSyncEditorButtons() {
+    var has = !!(updEd && updEd.selected);
+    var d = $('updDelete'), r = $('updRename'), p = $('updReplace');
+    if (d) d.disabled = !has;
+    if (r) r.disabled = !has;
+    if (p) p.disabled = !has;
+  }
+  function renderUpdEditorPlan() {
+    var list = $('updPlan');
+    if (!list || !updEd) return;
+    var changes = updEd.changes || [], html = '';
+    if (!changes.length) {
+      html = '<li class="upd-plan-empty">' + esc(t('updPlannedEmpty')) + '</li>';
+    } else {
+      for (var i = 0; i < changes.length; i++) {
+        var c = changes[i];
+        html += '<li class="upd-plan-item upd-plan-' + esc(c.kind) + '">' +
+          '<span class="upd-plan-kind">' + esc(updKindLabel(c.kind)) + '</span>' +
+          '<span class="upd-plan-text mono">' + esc(updPlanSummary(c)) + '</span>' +
+          '<button type="button" class="icon-x sm upd-plan-remove" data-upd-remove="' + i + '" aria-label="' + esc(t('updDrop')) + '" title="' + esc(t('updDrop')) + '"><span aria-hidden="true">&times;</span></button>' +
+        '</li>';
+      }
+    }
+    list.innerHTML = html;
+    var n = changes.length;
+    var cnt = $('updPlanCount');
+    if (cnt) cnt.textContent = n ? '(' + n + ')' : '';
+    var apply = $('updApply');
+    if (apply) {
+      apply.disabled = !n;
+      apply.textContent = n ? t('updApplyN', { n: n }) : t('updApply');
+    }
+    updSyncEditorButtons();
+  }
+  function updSelectEntry(name) {
+    if (!updEd) return;
+    updEd.selected = name || '';
+    var rows = document.querySelectorAll('#updEntries [data-upd-entry]');
+    for (var i = 0; i < rows.length; i++) {
+      var on = rows[i].getAttribute('data-upd-entry') === updEd.selected;
+      rows[i].classList.toggle('sel', on);
+      rows[i].setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+    var rn = $('updRenameTo');
+    if (rn) rn.value = updEd.selected;
+    updSetPlanError('');
+    updSyncEditorButtons();
+  }
+  function updEditorDismiss() {
+    updEd = null;
+    closeModal();
+  }
+  function showArchiveEditor(opener) {
+    if (S.busy) return;
+    if (S.kind !== 'archive' || !S.path || isLockedCode()) return;
+    if (!isFaw5Archive()) { toast(t('updFailed'), 'err'); return; }
+    var entries = (S.entries || []).slice().sort(function (a, b) {
+      if (!!a.dir !== !!b.dir) return a.dir ? -1 : 1;
+      var an = String(a.name).toLowerCase(), bn = String(b.name).toLowerCase();
+      return an < bn ? -1 : (an > bn ? 1 : 0);
+    });
+    updEd = { path: S.path, entries: entries, changes: [], selected: '' };
+    var pw = mgrGetPassword(S.path) || S.password || ($('unpackPassword') ? $('unpackPassword').value : '') || '';
+    var entriesHTML = '';
+    if (!entries.length) {
+      entriesHTML = '<div class="upd-entries-empty">' + esc(t('updNoEntries')) + '</div>';
+    } else {
+      for (var i = 0; i < entries.length; i++) {
+        var en = entries[i];
+        entriesHTML += '<button type="button" class="upd-entry' + (en.dir ? ' is-dir' : '') + '" role="option" aria-selected="false" data-upd-entry="' + esc(en.name) + '">' +
+          iconHTML(en.dir ? 'folder' : (en.kind || 'file')) +
+          '<span class="upd-entry-name">' + esc(en.name) + '</span>' +
+          '<span class="upd-entry-meta">' + (en.dir ? '' : esc(fmtBytes(en.size, en.size_known))) + '</span>' +
+        '</button>';
+      }
+    }
+    var body = '<div class="upd-ed">' +
+      '<div class="upd-lead">' + esc(t('updEditorLead', { name: basename(S.path) })) + '</div>' +
+      '<div class="upd-grid">' +
+        '<div class="upd-col">' +
+          '<div class="upd-sec-title">' + esc(t('updArchiveContents')) + '</div>' +
+          '<div class="upd-entries" id="updEntries" role="listbox" aria-label="' + esc(t('updArchiveContents')) + '">' + entriesHTML + '</div>' +
+          '<div class="upd-hint">' + esc(t('updSelectHint')) + '</div>' +
+          '<div class="upd-actions">' +
+            '<button type="button" class="btn danger sm" id="updDelete">' + esc(t('updDelete')) + '</button>' +
+          '</div>' +
+          '<div class="upd-row">' +
+            '<div class="field grow"><label for="updRenameTo">' + esc(t('updNewPath')) + '</label><input id="updRenameTo" class="inp" type="text" autocomplete="off" spellcheck="false" placeholder="' + esc(t('updNewPath')) + '"></div>' +
+            '<button type="button" class="btn ghost" id="updRename">' + esc(t('updRenameBtn')) + '</button>' +
+          '</div>' +
+          '<div class="upd-row">' +
+            '<div class="field grow"><label for="updReplaceSrc">' + esc(t('updReplaceSource')) + '</label><input id="updReplaceSrc" class="inp" type="text" autocomplete="off" spellcheck="false" placeholder="/path/to/file"></div>' +
+            '<button type="button" class="btn ghost" id="updReplace">' + esc(t('updReplaceBtn')) + '</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="upd-col">' +
+          '<div class="upd-sec-title">' + esc(t('updAddTitle')) + '</div>' +
+          '<div class="field"><label for="updAddSrc">' + esc(t('updSourceDisk')) + '</label><input id="updAddSrc" class="inp" type="text" autocomplete="off" spellcheck="false" placeholder="/path/to/file-or-folder"></div>' +
+          '<div class="field"><label for="updAddPath">' + esc(t('updArchivePath')) + '</label><input id="updAddPath" class="inp" type="text" autocomplete="off" spellcheck="false" placeholder="dir/file.txt"></div>' +
+          '<div class="upd-actions"><button type="button" class="btn ghost sm" id="updAdd">' + esc(t('updAddBtn')) + '</button></div>' +
+          '<div class="upd-opts">' +
+            '<div class="field"><label for="updCodec">' + esc(t('updCodec')) + '</label><select id="updCodec" class="sel"><option value="">' + esc(t('updCodecKeep')) + '</option><option value="auto">auto</option><option value="fe1">fe1</option><option value="zstd">zstd</option><option value="store">store</option></select></div>' +
+            '<div class="field"><label for="updLevel">' + esc(t('updLevel')) + '</label><select id="updLevel" class="sel"><option value="0" selected>' + esc(t('updLevelKeep')) + '</option><option value="1">' + esc(t('lvlFast')) + '</option><option value="6">' + esc(t('lvlGood')) + '</option><option value="9">' + esc(t('lvlMax')) + '</option></select></div>' +
+          '</div>' +
+          '<div class="field"><label for="updPassword">' + esc(t('password')) + '</label><input id="updPassword" class="inp pw-inp" type="password" autocomplete="off" maxlength="1024" spellcheck="false" placeholder="' + esc(t('passOptPh')) + '" value="' + esc(pw) + '"></div>' +
+          '<div class="upd-note">' + esc(t('updPasswordNote')) + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="upd-sec-title">' + esc(t('updPlanned')) + ' <span id="updPlanCount" class="upd-count"></span></div>' +
+      '<div id="updPlanErr" class="field-hint bad hidden" role="alert"></div>' +
+      '<ul id="updPlan" class="upd-plan" aria-live="polite"></ul>' +
+    '</div>';
+    openModal(t('editArchiveTitle'), body, [
+      { label: t('cancel'), cls: 'ghost', id: 'updCancel', act: updEditorDismiss },
+      { label: t('updApply'), cls: 'primary', id: 'updApply', act: applyArchiveEditor }
+    ], true, { initial: '#updEntries', opener: opener || $('btnEditArchive') || null, onDismiss: updEditorDismiss });
+    var eb = $('updEntries');
+    if (eb) eb.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-upd-entry]') : null;
+      if (b && updEd) updSelectEntry(b.getAttribute('data-upd-entry'));
+    });
+    var delBtn = $('updDelete');
+    if (delBtn) delBtn.addEventListener('click', function () {
+      if (!updEd) return;
+      if (!updEd.selected) { updSetPlanError(t('updNoSelection')); return; }
+      updEd.changes.push({ kind: 'delete', path: updEd.selected, source: '', new_name: '' });
+      updSetPlanError('');
+      renderUpdEditorPlan();
+    });
+    var renBtn = $('updRename');
+    if (renBtn) renBtn.addEventListener('click', function () {
+      if (!updEd) return;
+      if (!updEd.selected) { updSetPlanError(t('updNoSelection')); return; }
+      var nn = String($('updRenameTo') ? $('updRenameTo').value : '').trim();
+      if (!nn) { updSetPlanError(t('updNeedNewName')); return; }
+      if (nn === updEd.selected) { updSetPlanError(t('updSameName')); return; }
+      updEd.changes.push({ kind: 'rename', path: updEd.selected, source: '', new_name: nn });
+      updSetPlanError('');
+      renderUpdEditorPlan();
+    });
+    var repBtn = $('updReplace');
+    if (repBtn) repBtn.addEventListener('click', function () {
+      if (!updEd) return;
+      if (!updEd.selected) { updSetPlanError(t('updNoSelection')); return; }
+      var src = String($('updReplaceSrc') ? $('updReplaceSrc').value : '').trim();
+      if (!src) { updSetPlanError(t('updNeedSource')); return; }
+      var en = updSelectedEntry();
+      if (en && en.dir) { updSetPlanError(t('updReplaceDir')); return; }
+      updEd.changes.push({ kind: 'replace', path: updEd.selected, source: src, new_name: '' });
+      updSetPlanError('');
+      renderUpdEditorPlan();
+    });
+    var addBtn = $('updAdd');
+    if (addBtn) addBtn.addEventListener('click', function () {
+      if (!updEd) return;
+      var src = String($('updAddSrc') ? $('updAddSrc').value : '').trim();
+      if (!src) { updSetPlanError(t('updNeedSource')); return; }
+      var p = String($('updAddPath') ? $('updAddPath').value : '').trim();
+      updEd.changes.push({ kind: 'add', path: p, source: src, new_name: '' });
+      updSetPlanError('');
+      renderUpdEditorPlan();
+    });
+    var plan = $('updPlan');
+    if (plan) plan.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-upd-remove]') : null;
+      if (!b || !updEd) return;
+      var idx = parseInt(b.getAttribute('data-upd-remove'), 10);
+      if (!isFinite(idx) || idx < 0 || idx >= updEd.changes.length) return;
+      updEd.changes.splice(idx, 1);
+      updSetPlanError('');
+      renderUpdEditorPlan();
+    });
+    renderUpdEditorPlan();
+  }
+  function applyArchiveEditor() {
+    if (S.busy || !updEd) return;
+    if (!updEd.changes.length) { updSetPlanError(t('updEmpty')); return; }
+    var pw = $('updPassword') ? $('updPassword').value : '';
+    if (pw.length > 1024) { updSetPlanError(t('passTooLong')); return; }
+    var codec = $('updCodec') ? $('updCodec').value : '';
+    var level = parseInt($('updLevel') ? $('updLevel').value : '0', 10) || 0;
+    var archivePath = updEd.path;
+    var changes = updEd.changes.map(function (c) {
+      return { kind: c.kind, path: c.path || '', source: c.source || '', new_name: c.new_name || '' };
+    });
+    updSetPlanError('');
+    var run = startRun({ title: t('updRunning'), detail: basename(archivePath), safeName: basename(archivePath), input: archivePath, output: archivePath, cancel: true, progress: true, kind: 'update' });
+    api('/api/update', { path: archivePath, password: pw, changes: changes, codec: codec, level: level }, { signal: run.signal, headers: { 'X-Fawusk-Operation': run.operationID } }).then(function (j) {
+      if (!isCurrentRun(run)) return;
+      if (j && j.ok) {
+        endRun(run, 'done');
+        run.applied = true;
+        var f = j.faw5 || {};
+        if (pw) { mgrSetPassword(j.path || archivePath, pw); S.password = pw; }
+        var okMsg = (f.reused !== undefined) ? t('updDoneStats', { reused: f.reused, created: f.new, removed: f.removed }) : t('updDone');
+        toast(okMsg, 'ok');
+        updEd = null;
+        closeModal();
+        openPath(j.path || archivePath, pw || undefined);
+        return;
+      }
+      endRun(run, 'failed');
+      run.applied = true;
+      var code = (j && j.code) || '';
+      var msg = code === 'wrong_password' || code === 'password_required' ? t('wrongPass') : ((j && j.error) || t('updFailed'));
+      if (updEd) updSetPlanError(msg);
+      toast(msg, 'err');
+    }).catch(function (e) {
+      if (!isCurrentRun(run)) { if (run.applied && !isAbort(e)) toast(apiErr(e), 'err'); return; }
+      endRun(run, isAbort(e) ? 'cancelled' : 'failed');
+      run.applied = true;
+      if (isAbort(e)) return;
+      var msg = apiErr(e);
+      if (updEd) updSetPlanError(msg);
+      toast(msg, 'err');
     });
   }
 
@@ -2112,9 +2443,9 @@
     var encOn = f4on || format === 'faw5';
     var password = encOn ? $('packPassword').value : '';
     if (password.length > 1024) { toast(t('passTooLong'), 'err'); try { $('packPassword').focus(); } catch (e) {} return; }
-    var recovery = f4on ? (parseInt($('packRecovery').value, 10) || 0) : 0;
+    var recovery = encOn ? (parseInt($('packRecovery').value, 10) || 0) : 0;
     if ([0, 1, 2, 3, 5].indexOf(recovery) < 0) recovery = 0;
-    var volRaw = f4on ? String($('packVolume').value).trim() : '';
+    var volRaw = encOn ? String($('packVolume').value).trim() : '';
     if (volRaw !== '' && (!/^\d+$/.test(volRaw) || Number(volRaw) > 1048576)) {
       toast(t('badVolume'), 'err');
       try { $('packVolume').focus(); } catch (e) {}
@@ -2128,7 +2459,7 @@
     if (f4) {
       if (format === 'faw5') chips.push(chip(t('chipDedup'), 'chip-codec'));
       chips.push(chip(password ? t('chipEnc') : t('chipNoEnc'), password ? 'chip-enc' : 'chip-muted'));
-      if (f4on) {
+      if (encOn) {
         chips.push(chip(recovery > 0 ? t('chipRec', { n: recovery }) : t('chipNoRec'), recovery > 0 ? 'chip-rec' : 'chip-muted'));
         chips.push(chip(volume > 0 ? t('chipVol', { n: volume }) : t('chipNoVol'), volume > 0 ? 'chip-vol' : 'chip-muted'));
       }
@@ -3352,7 +3683,7 @@
     var els = document.querySelectorAll('.faw4-opt');
     for (var i = 0; i < els.length; i++) els[i].classList.toggle('hidden', !on);
     var f4f = document.querySelectorAll('.faw4-field');
-    for (var j = 0; j < f4f.length; j++) f4f[j].classList.toggle('hidden', !f4on);
+    for (var j = 0; j < f4f.length; j++) f4f[j].classList.toggle('hidden', !on);
     var only = $('faw4Only');
     if (only) only.classList.toggle('hidden', on);
     var box = $('faw4Box');
@@ -3396,6 +3727,7 @@
       S.unpackInit = true;
     } });
   });
+  $('btnEditArchive').addEventListener('click', function () { if (!S.busy) showArchiveEditor(this); });
   $('btnUnpack').addEventListener('click', function () { doUnpack(null); });
   $('btnUnpackSel').addEventListener('click', function () {
     var ch = selectedChoices(sortedRows());

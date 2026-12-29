@@ -36,7 +36,11 @@ func (a *Archive) Verify() error {
 		return err
 	}
 	trailer := make([]byte, TrailerSize)
-	if err := readAtExact(a.ra, a.size-TrailerSize, trailer); err != nil {
+	trailerEnd := a.size
+	if a.recovery != nil {
+		trailerEnd = int64(a.recovery.footer.mainSize)
+	}
+	if err := readAtExact(a.ra, trailerEnd-TrailerSize, trailer); err != nil {
 		return err
 	}
 	hasher := sha256.New()

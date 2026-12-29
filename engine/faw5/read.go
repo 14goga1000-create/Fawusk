@@ -33,6 +33,12 @@ type Archive struct {
 	trailer     [TrailerSize]byte
 	crypto      *cryptoContext
 	closed      bool
+	rawMeta     []byte
+	recovery    *recoveryInfo
+	recovered   bool
+	volumeBase  string
+	volumeParts int
+	volumeSize  int64
 }
 
 func readAtExact(ra io.ReaderAt, off int64, buf []byte) error {
@@ -76,6 +82,33 @@ func openArchive(ra io.ReaderAt, size int64, opts OpenOptions) (*Archive, error)
 	if err != nil {
 		return nil, err
 	}
+	mainSize := size
+	var recInfo *recoveryInfo
+	if h.flags&flagRecovery != 0 {
+		footer, ferr := parseFooterAt(ra, size)
+		if ferr != nil {
+			return nil, ferr
+		}
+		wantHdrLen := HeaderSize
+		if h.flags&flagEncrypted != 0 {
+			wantHdrLen += CryptoHeaderSize
+		}
+		if int(footer.hdrLen) != wantHdrLen {
+			return nil, ErrCorrupt
+		}
+		mainSize = int64(footer.mainSize)
+		h, err = parseHeader(hdrBytes, mainSize)
+		if err != nil {
+			return nil, err
+		}
+		if h.flags&flagRecovery == 0 {
+			return nil, ErrCorrupt
+		}
+		recInfo, err = readRecoveryInfo(ra, size, footer)
+		if err != nil {
+			return nil, err
+		}
+	}
 	var cryptoBytes []byte
 	var cctx *cryptoContext
 	payloadBase := int64(HeaderSize)
@@ -94,7 +127,7 @@ func openArchive(ra io.ReaderAt, size int64, opts OpenOptions) (*Archive, error)
 		cctx = &cryptoContext{}
 	}
 	metaStart := int64(h.indexOffset)
-	rawMetaLen := size - metaStart - TrailerSize
+	rawMetaLen := mainSize - metaStart - TrailerSize
 	if rawMetaLen < 0 || rawMetaLen > int64(int(^uint(0)>>1)) {
 		return nil, ErrCorrupt
 	}
@@ -106,7 +139,7 @@ func openArchive(ra io.ReaderAt, size int64, opts OpenOptions) (*Archive, error)
 		return nil, err
 	}
 	trailer := make([]byte, TrailerSize)
-	if err := readAtExact(ra, size-TrailerSize, trailer); err != nil {
+	if err := readAtExact(ra, mainSize-TrailerSize, trailer); err != nil {
 		return nil, err
 	}
 	hasher := sha256.New()
@@ -132,7 +165,7 @@ func openArchive(ra io.ReaderAt, size int64, opts OpenOptions) (*Archive, error)
 	if err != nil {
 		return nil, err
 	}
-	if err := validateLayout(h, entries, recs, refs, chunks, size); err != nil {
+	if err := validateLayout(h, entries, recs, refs, chunks, mainSize); err != nil {
 		return nil, err
 	}
 	a := &Archive{
@@ -152,6 +185,8 @@ func openArchive(ra io.ReaderAt, size int64, opts OpenOptions) (*Archive, error)
 		metaPlain:   append([]byte(nil), plainMeta...),
 		crypto:      cctx,
 	}
+	a.rawMeta = append([]byte(nil), rawMeta...)
+	a.recovery = recInfo
 	copy(a.trailer[:], trailer)
 	for i := range entries {
 		a.byName[entries[i].Name] = i
@@ -159,8 +194,18 @@ func openArchive(ra io.ReaderAt, size int64, opts OpenOptions) (*Archive, error)
 	return a, nil
 }
 
-// Open opens the FAW 5 archive at path.
+// Open opens the FAW 5 archive at path. A path ending in .001, or a base path
+// whose .001 part exists, opens the multi-volume set transparently.
 func Open(path string, opts OpenOptions) (*Archive, error) {
+	if _, ok := parseVolumeFirst(path); ok {
+		return openVolumeSet(path, opts)
+	}
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		first := volumePartName(path, 1)
+		if _, serr := os.Stat(first); serr == nil {
+			return openVolumeSet(first, opts)
+		}
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err

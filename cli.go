@@ -450,18 +450,18 @@ func runCLIPack(args []string, stdout, stderr io.Writer) int {
 		volumeMB = n
 	}
 
-	if format != "faw4" {
-		if format != "faw5" && p.has("password") {
+	if format != "faw4" && format != "faw5" {
+		if p.has("password") {
 			return usage("--password is supported only for FAW 4 and FAW 5")
 		}
-		if format != "faw5" && p.has("codec") {
+		if p.has("codec") {
 			return usage("--codec is supported only for FAW 4 and FAW 5")
 		}
 		if recovery > 0 {
-			return usage("--recovery is supported only for FAW 4")
+			return usage("--recovery is supported only for FAW 4 and FAW 5")
 		}
 		if volumeMB > 0 {
-			return usage("--volume-mb is supported only for FAW 4")
+			return usage("--volume-mb is supported only for FAW 4 and FAW 5")
 		}
 	}
 
@@ -522,7 +522,7 @@ func runCLIPack(args []string, stdout, stderr io.Writer) int {
 		baseFormat, _ = faw4FormatToken(token)
 	}
 	if format == "faw5" {
-		ctx = withPackFormat(ctx, "faw5", password, 0, 0)
+		ctx = withPackFormat(ctx, "faw5", password, recovery, volumeMB)
 		if codec != "" {
 			ctx = withFAW5Codec(ctx, codec)
 		}
@@ -551,7 +551,7 @@ func runCLIPack(args []string, stdout, stderr io.Writer) int {
 		} else {
 			fmt.Fprintf(stdout, "Created: %s\n", outAbs)
 		}
-		if format == "faw5" && volumeMB == 0 {
+		if format == "faw5" {
 			if st, se := faw5ArchiveStats(withFAW5Password(context.Background(), password), outAbs); se == nil {
 				fmt.Fprintf(stdout, "FAW 5: %d files, %d dirs; raw %d bytes, unique %d bytes, stored %d bytes, dedup saved %d bytes\n",
 					st.Files, st.Dirs, st.RawBytes, st.UniqueBytes, st.StoredBytes, st.DedupSaved)
@@ -932,8 +932,12 @@ func runCLIRepair(args []string, stdout, stderr io.Writer) int {
 	if len(p.pos) != 1 {
 		return cliUsageErrorf(stderr, "repair", "exactly one archive path is required")
 	}
-	if _, err := cliResolvePassword(p); err != nil {
+	password, err := cliResolvePassword(p)
+	if err != nil {
 		return cliUsageErrorf(stderr, "repair", err.Error())
+	}
+	if len(password) > faw4MaxPasswordLen {
+		return cliUsageErrorf(stderr, "repair", "password is too long")
 	}
 	abs, err := cliResolveArchivePath(p.pos[0])
 	if err != nil {
@@ -943,8 +947,24 @@ func runCLIRepair(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return cliOpErrorf(stderr, "%v", err)
 	}
+	if version == 5 {
+		st, rerr := faw5.RecoverFile(abs, faw5.OpenOptions{Password: []byte(password)})
+		if errors.Is(rerr, faw5.ErrNoRecovery) {
+			return cliOpErrorf(stderr, "FAW 5 archive has no recovery records; cannot repair")
+		}
+		if rerr != nil {
+			fmt.Fprintf(stderr, "fawusk: repair failed: %v\n", cliArchiveError(faw5Error(rerr)))
+			return cliExitError
+		}
+		if st.RepairedChunks == 0 && !st.MetadataRecovered {
+			fmt.Fprintf(stdout, "Archive is intact; no repair needed: %s\n", abs)
+		} else {
+			fmt.Fprintf(stdout, "Repaired: %s (%d chunks, %d bytes, %d parity blocks restored)\n", abs, st.RepairedChunks, st.RepairedBytes, st.ParityBlocksUsed)
+		}
+		return cliExitOK
+	}
 	if version != 4 {
-		return cliOpErrorf(stderr, "repair is supported only for FAW 4 archives (detected: %s)", cliFormatLabel(version, abs))
+		return cliOpErrorf(stderr, "repair is supported only for FAW 4 and FAW 5 archives (detected: %s)", cliFormatLabel(version, abs))
 	}
 	written, err := faw4RepairArchive(context.Background(), abs)
 	if err != nil {
@@ -1163,6 +1183,8 @@ func runCLIConvert(args []string, stdout, stderr io.Writer) int {
 		{name: "overwrite"},
 		{name: "codec", hasValue: true},
 		{name: "level", hasValue: true},
+		{name: "recovery", hasValue: true},
+		{name: "volume-mb", hasValue: true},
 		{name: "max-files", hasValue: true},
 		{name: "max-total-mb", hasValue: true},
 		{name: "max-entry-mb", hasValue: true},
@@ -1245,6 +1267,28 @@ func runCLIConvert(args []string, stdout, stderr io.Writer) int {
 		}
 		opts.Faw5.Level = l
 	}
+	if p.has("recovery") {
+		if target != "faw5" {
+			return usage("--recovery is supported only with --to faw5")
+		}
+		n, e := strconv.Atoi(strings.TrimSpace(p.value("recovery")))
+		if e != nil || n < 0 || n > 5 {
+			return usage("--recovery requires an integer from 0 to 5")
+		}
+		opts.Faw5.RecoveryPercent = n
+	}
+	if p.has("volume-mb") {
+		if target != "faw5" {
+			return usage("--volume-mb is supported only with --to faw5")
+		}
+		n, e := strconv.Atoi(strings.TrimSpace(p.value("volume-mb")))
+		if e != nil || n < 0 || n > 1048576 {
+			return usage("--volume-mb requires an integer from 0 to 1048576")
+		}
+		if n > 0 {
+			opts.Faw5.VolumeSize = uint64(n) << 20
+		}
+	}
 	ctx := withExtractLimits(context.Background(), limits)
 	stats, err := convertArchive(ctx, srcAbs, dstAbs, opts, nil)
 	if err != nil {
@@ -1296,6 +1340,8 @@ Options:
       --overwrite                Replace an existing destination file
       --codec <name>             Target FAW 5 codec: auto, fe1, zstd, store
       --level <1|6|9>            Target FAW 5 level (default 6)
+      --recovery <0..5>          Target FAW 5 recovery percent (default 0)
+      --volume-mb <N>            Target FAW 5 volume size in MiB (0 = one file)
       --max-files <N>            Extraction limit: maximum entries
       --max-total-mb <N>         Extraction limit: total uncompressed MiB
       --max-entry-mb <N>         Extraction limit: MiB per entry
@@ -1318,7 +1364,7 @@ Commands:
   unpack   Extract an archive:   fawusk unpack [options] <archive> [-d <dir>]
   list     List entries:         fawusk list [options] <archive>
   verify   Check integrity:      fawusk verify [options] <archive>
-  repair   Repair a FAW 4 file:  fawusk repair [options] <archive>
+  repair   Repair FAW 4/5:      fawusk repair [options] <archive>
   update   Edit a FAW 5 archive: fawusk update [options] <archive.faw>
   convert  Convert archives:     fawusk convert [options] <source> <destination>
   help     Show help:            fawusk help [command]
@@ -1353,11 +1399,11 @@ Options:
                          1-4, auto for levels 5-9)
                          FAW 5: auto, fe1, zstd, store (default auto)
       --password <pw>    FAW 4/5 password (or env FAWUSK_PASSWORD; flag wins)
-      --recovery <0..5>  FAW 4 recovery record percent (default 0 = off)
-      --volume-mb <N>    FAW 4 volume size in MiB (default 0 = off; volumes are
-                         written as <archive>.001, <archive>.002, ...)
+      --recovery <0..5>  Recovery record percent for FAW 4/5 (default 0 = off)
+      --volume-mb <N>    Volume size in MiB for FAW 4/5 (default 0 = off;
+                         volumes are written as <archive>.001, <archive>.002, ...)
                          FAW 5 stores content-defined chunks with deduplication;
-                         recovery records and volumes are not available yet.
+                         recovery records and multi-volume sets work with it too.
       --skip-scan        Do not scan the created archive with CustomAV
                          (at your own risk; by default a blocked archive is
                          removed and packing fails)
@@ -1433,14 +1479,15 @@ Options:
 func printCLIRepairHelp(w io.Writer) {
 	fmt.Fprint(w, `Usage: fawusk repair [options] <archive>
 
-Repairs a FAW 4 archive (or volume set) in place using its recovery record.
-Only FAW 4 archives created with --recovery 1..5 can be repaired.
+Repairs a FAW 4 archive (or volume set) or a single-file FAW 5 archive in
+place using its recovery records. Only archives created with --recovery 1..5
+contain recovery data.
 Exit code 0: archive intact or repaired; 1: unsupported archive, no recovery
 record, or damage beyond redundancy.
 
 Options:
-      --password <pw>   Accepted for symmetry; repair works on raw blocks and
-                        does not need the archive password
+      --password <pw>   Password for an encrypted FAW 5 archive (FAW 4 repair
+                        works on raw blocks and does not need it)
   -h, --help            Show this help
 `)
 }

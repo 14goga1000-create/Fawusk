@@ -19,8 +19,10 @@ import (
 type faw5OptionsKey struct{}
 
 type faw5Settings struct {
-	password string
-	codec    faw5.Codec
+	password        string
+	codec           faw5.Codec
+	recoveryPercent int
+	volumeMB        int
 }
 
 type faw5Stats = faw5.Stats
@@ -32,6 +34,21 @@ func withFAW5Settings(ctx context.Context, s faw5Settings) context.Context {
 func withFAW5Password(ctx context.Context, password string) context.Context {
 	s, _ := ctx.Value(faw5OptionsKey{}).(faw5Settings)
 	s.password = password
+	return withFAW5Settings(ctx, s)
+}
+
+func withFAW5Reliability(ctx context.Context, recoveryPercent, volumeMB int) context.Context {
+	s, _ := ctx.Value(faw5OptionsKey{}).(faw5Settings)
+	s.recoveryPercent = recoveryPercent
+	s.volumeMB = volumeMB
+	return withFAW5Settings(ctx, s)
+}
+
+func withFAW5PackOptions(ctx context.Context, password string, recoveryPercent, volumeMB int) context.Context {
+	s, _ := ctx.Value(faw5OptionsKey{}).(faw5Settings)
+	s.password = password
+	s.recoveryPercent = recoveryPercent
+	s.volumeMB = volumeMB
 	return withFAW5Settings(ctx, s)
 }
 
@@ -76,7 +93,7 @@ func openFAW5(ctx context.Context, p string) (*faw5.Archive, error) {
 		return nil, err
 	}
 	password := faw5SettingsFrom(ctx).password
-	arc, err := faw5.Open(p, faw5.OpenOptions{Password: []byte(password)})
+	arc, err := faw5.Open(faw4FirstInputFile(p), faw5.OpenOptions{Password: []byte(password)})
 	if err != nil {
 		return nil, faw5Error(err)
 	}
@@ -93,7 +110,7 @@ func faw5ArchiveStats(ctx context.Context, p string) (faw5Stats, error) {
 }
 
 func faw5ArchiveNeedsPassword(p string) bool {
-	f, e := os.Open(p)
+	f, e := os.Open(faw4FirstInputFile(p))
 	if e != nil {
 		return false
 	}
@@ -138,6 +155,14 @@ func packFAW5(ctx context.Context, inputs []string, output string, level int, pr
 	if settings.password != "" {
 		opts.Password = []byte(settings.password)
 	}
+	opts.RecoveryPercent = settings.recoveryPercent
+	if settings.volumeMB > 0 {
+		if e := faw5VolumeConflict(output); e != nil {
+			return e
+		}
+		opts.VolumeSize = uint64(settings.volumeMB) << 20
+		return packFAW5Volumes(ctx, inputs, output, opts, progress)
+	}
 	tmp, e := os.CreateTemp(filepath.Dir(output), ".fawusk-*.tmp")
 	if e != nil {
 		return e
@@ -165,6 +190,76 @@ func packFAW5(ctx context.Context, inputs []string, output string, level int, pr
 	emitWorkProgress(ctx, "save", 0, 0)
 	if e = publishFile(tmpName, output); e != nil {
 		return e
+	}
+	progress(100, tr("Готово: ")+output)
+	return nil
+}
+
+func faw5VolumeConflict(output string) error {
+	if _, e := os.Lstat(output); e == nil {
+		return errors.New(tr("Файл назначения уже существует; выберите другое имя"))
+	} else if !os.IsNotExist(e) {
+		return e
+	}
+	if faw5.VolumeCount(output) > 0 {
+		return errors.New(tr("Файл назначения уже существует; выберите другое имя"))
+	}
+	return nil
+}
+
+func packFAW5Volumes(ctx context.Context, inputs []string, output string, opts faw5.Options, progress report) (err error) {
+	dir := filepath.Dir(output)
+	probe, e := os.CreateTemp(dir, ".fawusk-vol-*.tmp")
+	if e != nil {
+		return e
+	}
+	tmpBase := probe.Name()
+	if e = probe.Close(); e != nil {
+		os.Remove(tmpBase)
+		return e
+	}
+	if e = os.Remove(tmpBase); e != nil {
+		return e
+	}
+	parts := []string(nil)
+	defer func() {
+		for _, p := range parts {
+			os.Remove(p)
+		}
+	}()
+	progress(5, tr("Упаковка FAW 5…"))
+	emitWorkProgress(ctx, "pack", 0, 0)
+	if _, parts, e = faw5.PackVolumes(tmpBase, inputs, opts); e != nil {
+		parts = nil
+		return faw5Error(e)
+	}
+	if len(parts) == 0 {
+		return errors.New(tr("Не удалось создать тома архива"))
+	}
+	if e = check(ctx); e != nil {
+		return e
+	}
+	emitWorkProgress(ctx, "save", 0, 0)
+	if e = beforeArchivePublish(ctx, parts[0]); e != nil {
+		return e
+	}
+	emitWorkProgress(ctx, "save", 0, 0)
+	finalParts := faw5.VolumePaths(output, len(parts))
+	published := make([]string, 0, len(finalParts))
+	for i := range parts {
+		if e = check(ctx); e != nil {
+			for _, f := range published {
+				os.Remove(f)
+			}
+			return e
+		}
+		if e = publishFile(parts[i], finalParts[i]); e != nil {
+			for _, f := range published {
+				os.Remove(f)
+			}
+			return e
+		}
+		published = append(published, finalParts[i])
 	}
 	progress(100, tr("Готово: ")+output)
 	return nil

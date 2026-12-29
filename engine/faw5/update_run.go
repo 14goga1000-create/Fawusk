@@ -37,6 +37,19 @@ func (a *Archive) update(dst io.Writer, changes []Change, opts UpdateOptions) (U
 	if opts.Level != 0 {
 		norm.Level = opts.Level
 	}
+	recPct := 0
+	if a.recovery != nil {
+		recPct = a.recovery.footer.percent
+	}
+	if opts.RecoveryPercent < 0 {
+		recPct = 0
+	} else if opts.RecoveryPercent > 0 {
+		recPct = opts.RecoveryPercent
+	}
+	if recPct < 0 || recPct > 5 {
+		return zero, fmt.Errorf("faw5: RecoveryPercent must be 0..5")
+	}
+	norm.RecoveryPercent = recPct
 	if err := norm.normalize(); err != nil {
 		return zero, err
 	}

@@ -103,13 +103,6 @@ func updateFAW5Archive(ctx context.Context, archivePath string, req faw5UpdateRe
 	if err != nil {
 		return stats, err
 	}
-	info, err := os.Lstat(abs)
-	if err != nil {
-		return stats, err
-	}
-	if !info.Mode().IsRegular() {
-		return stats, errors.New(tr("Архив не является обычным файлом"))
-	}
 	if len(req.Changes) == 0 {
 		return stats, errors.New(tr("Не указаны изменения архива"))
 	}
@@ -118,8 +111,19 @@ func updateFAW5Archive(ctx context.Context, archivePath string, req faw5UpdateRe
 			return stats, err
 		}
 	}
-	if faw5SettingsFrom(ctx).password != "" {
-		// checked again by openFAW5 below
+	volumeBase := abs
+	if faw5.IsVolumePath(abs) {
+		volumeBase = strings.TrimSuffix(abs, ".001")
+	}
+	if faw5.VolumeCount(volumeBase) > 0 {
+		return updateFAW5VolumeSet(ctx, volumeBase, req, progress)
+	}
+	info, err := os.Lstat(abs)
+	if err != nil {
+		return stats, err
+	}
+	if !info.Mode().IsRegular() {
+		return stats, errors.New(tr("Архив не является обычным файлом"))
 	}
 	arc, err := openFAW5(ctx, abs)
 	if err != nil {
@@ -165,6 +169,143 @@ func updateFAW5Archive(ctx context.Context, archivePath string, req faw5UpdateRe
 	}
 	_ = os.Chmod(abs, info.Mode().Perm())
 	progress(100, tr("Готово: ")+abs)
+	return stats, nil
+}
+
+func copyVolumePart(ctx context.Context, src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	ok := false
+	defer func() {
+		if !ok {
+			_ = out.Close()
+			_ = os.Remove(dst)
+		}
+	}()
+	if _, err := io.Copy(out, in); err != nil {
+		return err
+	}
+	if err := check(ctx); err != nil {
+		return err
+	}
+	if err := out.Sync(); err != nil {
+		return err
+	}
+	if err := out.Close(); err != nil {
+		return err
+	}
+	ok = true
+	return nil
+}
+
+func publishVolumeSetUpdate(base string, oldParts, newParts []string, perm os.FileMode) error {
+	backupDir, err := os.MkdirTemp(filepath.Dir(base), ".fawusk-update-bak-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(backupDir)
+	backups := make([]string, len(oldParts))
+	restore := func() {
+		for i := range backups {
+			if backups[i] != "" {
+				_ = os.Rename(backups[i], oldParts[i])
+			}
+		}
+	}
+	for i, old := range oldParts {
+		bak := filepath.Join(backupDir, filepath.Base(old))
+		if err := os.Rename(old, bak); err != nil {
+			restore()
+			return err
+		}
+		backups[i] = bak
+	}
+	finals := faw5.VolumePaths(base, len(newParts))
+	for i, src := range newParts {
+		if err := publishReplaceFile(src, finals[i]); err != nil {
+			for j := 0; j < i; j++ {
+				_ = os.Remove(finals[j])
+			}
+			restore()
+			return err
+		}
+		_ = os.Chmod(finals[i], perm)
+	}
+	return nil
+}
+
+func updateFAW5VolumeSet(ctx context.Context, base string, req faw5UpdateRequest, progress report) (faw5.UpdateStats, error) {
+	var stats faw5.UpdateStats
+	count := faw5.VolumeCount(base)
+	if count <= 0 {
+		return stats, errors.New(tr("Архив не является обычным файлом"))
+	}
+	oldParts := faw5.VolumePaths(base, count)
+	info, err := os.Stat(oldParts[0])
+	if err != nil {
+		return stats, err
+	}
+	if !info.Mode().IsRegular() {
+		return stats, errors.New(tr("Архив не является обычным файлом"))
+	}
+	openOpts := faw5.OpenOptions{Password: []byte(faw5SettingsFrom(ctx).password)}
+	arc, err := faw5.Open(oldParts[0], openOpts)
+	if err != nil {
+		return stats, faw5Error(err)
+	}
+	if err := arc.Close(); err != nil {
+		return stats, err
+	}
+	progress(0, tr("Обновление FAW 5…"))
+	workDir, err := os.MkdirTemp(filepath.Dir(base), ".fawusk-update-vol-*")
+	if err != nil {
+		return stats, err
+	}
+	defer os.RemoveAll(workDir)
+	tempBase := filepath.Join(workDir, filepath.Base(base))
+	tempParts := faw5.VolumePaths(tempBase, count)
+	for i := range oldParts {
+		if err := check(ctx); err != nil {
+			return stats, err
+		}
+		if err := copyVolumePart(ctx, oldParts[i], tempParts[i]); err != nil {
+			return stats, err
+		}
+	}
+	opts := faw5.UpdateOptions{}
+	if req.Codec != nil {
+		opts.Codec = *req.Codec
+	}
+	if req.Level != nil {
+		opts.Level = *req.Level
+	}
+	stats, err = faw5.UpdateFile(tempParts[0], req.Changes, openOpts, opts)
+	if err != nil {
+		return stats, faw5Error(err)
+	}
+	if err := check(ctx); err != nil {
+		return stats, err
+	}
+	newCount := faw5.VolumeCount(tempBase)
+	if newCount <= 0 {
+		return stats, errors.New(tr("Не удалось создать тома архива"))
+	}
+	newParts := faw5.VolumePaths(tempBase, newCount)
+	emitWorkProgress(ctx, "save", 0, 0)
+	if err := beforeArchivePublish(ctx, newParts[0]); err != nil {
+		return stats, err
+	}
+	if err := publishVolumeSetUpdate(base, oldParts, newParts, info.Mode().Perm()); err != nil {
+		return stats, err
+	}
+	progress(100, tr("Готово: ")+faw5.VolumePaths(base, newCount)[0])
 	return stats, nil
 }
 
@@ -353,7 +494,7 @@ func convertArchive(ctx context.Context, src, dst string, opts facade.ConvertOpt
 	if strings.EqualFold(filepath.Clean(srcAbs), filepath.Clean(dstAbs)) {
 		return st, errors.New(tr("Исходный и конечный файл совпадают"))
 	}
-	if _, err := os.Stat(srcAbs); err != nil {
+	if _, err := os.Stat(faw4FirstInputFile(srcAbs)); err != nil {
 		return st, err
 	}
 	target, err := normalizeConvertTarget(opts.Format, dstAbs)
@@ -371,7 +512,8 @@ func convertArchive(ctx context.Context, src, dst string, opts facade.ConvertOpt
 	}
 	opts.Limits = limits
 	srcFmt, direct := engineSourceFormat(srcAbs)
-	if direct && target != "faw4" {
+	needsFaw5Staging := target == "faw5" && (opts.Faw5.VolumeSize > 0 || opts.Faw5.RecoveryPercent > 0)
+	if direct && target != "faw4" && !needsFaw5Staging {
 		tmp, err := reserveTempPath(filepath.Dir(dstAbs), ".fawusk-convert-*."+target)
 		if err != nil {
 			return st, err
@@ -386,7 +528,7 @@ func convertArchive(ctx context.Context, src, dst string, opts facade.ConvertOpt
 		}
 		opts.Faw5 = f5
 		progress(5, tr("Преобразование архива…"))
-		st, err = facade.Convert(ctx, srcAbs, tmp, opts)
+		st, err = facade.Convert(ctx, faw4FirstInputFile(srcAbs), tmp, opts)
 		if err != nil {
 			return st, faw5Error(err)
 		}
@@ -445,10 +587,12 @@ func convertArchive(ctx context.Context, src, dst string, opts facade.ConvertOpt
 	progress(35, tr("Упаковка нового архива…"))
 	switch target {
 	case "faw5":
-		pctx := withFAW5Password(ctx, string(opts.OutputPassword))
-		if opts.Faw5.Codec != 0 {
-			pctx = withFAW5Settings(pctx, faw5Settings{password: string(opts.OutputPassword), codec: opts.Faw5.Codec})
-		}
+		pctx := withFAW5Settings(ctx, faw5Settings{
+			password:        string(opts.OutputPassword),
+			codec:           opts.Faw5.Codec,
+			recoveryPercent: opts.Faw5.RecoveryPercent,
+			volumeMB:        int(opts.Faw5.VolumeSize >> 20),
+		})
 		level := 6
 		switch opts.Faw5.Level {
 		case faw5.LevelFast:
@@ -458,6 +602,46 @@ func convertArchive(ctx context.Context, src, dst string, opts facade.ConvertOpt
 		}
 		if err := packFAW5(pctx, roots, tmpTarget, level, nil); err != nil {
 			return st, err
+		}
+		if n := faw5.VolumeCount(tmpTarget); n > 0 {
+			parts := faw5.VolumePaths(tmpTarget, n)
+			defer func() {
+				for _, p := range parts {
+					os.Remove(p)
+				}
+			}()
+			finals := faw5.VolumePaths(dstAbs, n)
+			if !opts.Overwrite {
+				for _, p := range finals {
+					if _, err := os.Lstat(p); err == nil {
+						return st, errors.New(tr("Файл назначения уже существует; выберите другое имя"))
+					}
+				}
+			}
+			published := make([]string, 0, n)
+			for i := range parts {
+				if err := publishReplaceFile(parts[i], finals[i]); err != nil {
+					for _, p := range published {
+						os.Remove(p)
+					}
+					return st, err
+				}
+				published = append(published, finals[i])
+				if info, err := os.Stat(finals[i]); err == nil {
+					st.OutputBytes += uint64(info.Size())
+				}
+			}
+			if oldN := faw5.VolumeCount(dstAbs); opts.Overwrite && oldN > n {
+				oldParts := faw5.VolumePaths(dstAbs, oldN)
+				for _, p := range oldParts[n:] {
+					os.Remove(p)
+				}
+			}
+			if opts.Overwrite {
+				os.Remove(dstAbs)
+			}
+			progress(100, tr("Готово: ")+finals[0])
+			return st, nil
 		}
 	case "faw4":
 		pctx := withFAW4Options(ctx, faw4Options{Password: string(opts.OutputPassword)})

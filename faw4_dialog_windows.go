@@ -58,7 +58,7 @@ func f4Proc(h uintptr, m uint32, w, l uintptr) uintptr {
 		if f4Mode == f4ModePack {
 			f4Control(0, "STATIC", tr("Пароль (пусто — без шифрования):"), 0, 18, 16, 380, 20)
 			f4CtrlPass = f4Control(f4IDPass, "EDIT", "", 0x80|0x20, 18, 38, 380, 24)
-			f4Control(0, "STATIC", tr("Восстановление (Reed–Solomon):"), 0, 18, 74, 240, 20)
+			f4Control(0, "STATIC", tr("Восстановление, % (0 — выкл.):"), 0, 18, 74, 380, 20)
 			f4CtrlRec = f4Control(f4IDRec, "COMBOBOX", "", 0x3|0x10000|0x00200000, 18, 96, 180, 180)
 			for _, s := range []string{"0%", "1%", "2%", "3%", "5%"} {
 				send.Call(f4CtrlRec, 0x143, 0, ptr(u(s)))
@@ -137,7 +137,7 @@ func faw4OptionsDialog() (pw string, recovery, volumeMB int, ok bool) {
 	w, h := scaled(420), scaled(278)
 	x := parent.Left + (parent.Right-parent.Left-w)/2
 	y := parent.Top + (parent.Bottom-parent.Top-h)/2
-	hwnd, _, _ := createWindow.Call(0x1, ptr(u("FawuskFaw4Dialog")), ptr(u(tr("FAW 4 — параметры архива"))), 0x00C80000,
+	hwnd, _, _ := createWindow.Call(0x1, ptr(u("FawuskFaw4Dialog")), ptr(u(tr("FAW — параметры архива"))), 0x00C80000,
 		uintptr(x), uintptr(y), uintptr(w), uintptr(h), mainWindow, 0, instance, 0)
 	if hwnd == 0 {
 		return "", 0, 0, false

@@ -91,8 +91,12 @@ func (a faw4RootSink) Cleanup()                          { a.s.cleanup() }
 
 func withFAW4Options(ctx context.Context, o faw4Options) context.Context {
 	ctx = faw4.WithOptions(ctx, o)
-	if o.Password != "" {
-		ctx = withFAW5Password(ctx, o.Password)
+	volumeMB := 0
+	if o.VolumeSize > 0 {
+		volumeMB = int(o.VolumeSize >> 20)
+	}
+	if o.Password != "" || o.RecoveryPercent > 0 || volumeMB > 0 {
+		ctx = withFAW5PackOptions(ctx, o.Password, o.RecoveryPercent, volumeMB)
 	}
 	return ctx
 }

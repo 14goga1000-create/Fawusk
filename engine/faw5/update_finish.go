@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"io"
+	"os"
 	"sort"
 )
 
@@ -110,7 +111,13 @@ func (b *updBuilder) finish(dst io.Writer, opts Options) (UpdateStats, error) {
 		UniqueChunks: len(chunks), StoredBytes: storedBytes, DedupSaved: rawBytes - uniqueBytes,
 	}
 	h := b.a.h
+	useRecovery := opts.RecoveryPercent > 0 && len(chunks) > 0
 	h.flags = b.a.h.flags
+	if useRecovery {
+		h.flags |= flagRecovery
+	} else {
+		h.flags &^= flagRecovery
+	}
 	h.codec = opts.Codec
 	h.level = opts.Level
 	h.chunkMin = uint32(opts.ChunkMin)
@@ -150,13 +157,28 @@ func (b *updBuilder) finish(dst io.Writer, opts Options) (UpdateStats, error) {
 	hasher.Write(outMeta)
 	var trailer [TrailerSize]byte
 	copy(trailer[:], hasher.Sum(nil))
+	var payloadTmp *os.File
+	payloadDst := dst
+	if useRecovery {
+		var terr error
+		payloadTmp, terr = os.CreateTemp("", "faw5-update-payload-*")
+		if terr != nil {
+			return stats, terr
+		}
+		payloadName := payloadTmp.Name()
+		defer func() {
+			payloadTmp.Close()
+			os.Remove(payloadName)
+		}()
+		payloadDst = io.MultiWriter(dst, payloadTmp)
+	}
 	if err := writeAll(dst, hdr); err != nil {
 		return stats, err
 	}
 	if err := writeAll(dst, cryptoBytes); err != nil {
 		return stats, err
 	}
-	if err := b.writePayloads(dst, finalIDs, chunks); err != nil {
+	if err := b.writePayloads(payloadDst, finalIDs, chunks); err != nil {
 		return stats, err
 	}
 	if err := writeAll(dst, outMeta); err != nil {
@@ -164,6 +186,12 @@ func (b *updBuilder) finish(dst io.Writer, opts Options) (UpdateStats, error) {
 	}
 	if err := writeAll(dst, trailer[:]); err != nil {
 		return stats, err
+	}
+	if useRecovery {
+		mainSize := h.indexOffset + uint64(len(outMeta)) + TrailerSize
+		if err := appendRecovery(dst, opts.RecoveryPercent, mainSize, hdr, cryptoBytes, outMeta, chunks, payloadTmp); err != nil {
+			return stats, err
+		}
 	}
 	return stats, nil
 }

@@ -33,4 +33,7 @@ type ConvertStats struct {
 	Dirs         int
 	RawBytes     uint64
 	OutputBytes  uint64
+	// OutputPaths lists the written files (a single destination, or the
+	// numbered .001... parts when FAW 5 multi-volume output was requested).
+	OutputPaths []string
 }

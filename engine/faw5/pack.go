@@ -309,6 +309,10 @@ func Pack(dst io.Writer, roots []string, opts Options) (Stats, error) {
 		flags |= flagEncrypted | flagKeyedDedup
 		payloadStart += CryptoHeaderSize
 	}
+	useRecovery := opts.RecoveryPercent > 0 && len(chunks) > 0
+	if useRecovery {
+		flags |= flagRecovery
+	}
 	h := header{
 		flags:       flags,
 		codec:       opts.Codec,
@@ -375,6 +379,12 @@ func Pack(dst io.Writer, roots []string, opts Options) (Stats, error) {
 	}
 	if err := writeAll(dst, trailer[:]); err != nil {
 		return st, err
+	}
+	if useRecovery {
+		mainSize := h.indexOffset + uint64(len(outMeta)) + TrailerSize
+		if err := appendRecovery(dst, opts.RecoveryPercent, mainSize, hdrBytes, cryptoBytes, outMeta, chunks, spool); err != nil {
+			return st, err
+		}
 	}
 	return st, nil
 }

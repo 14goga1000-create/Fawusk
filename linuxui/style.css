@@ -881,3 +881,37 @@ kbd {
   .busy-bar::after { animation: none !important; left: 0; width: 100%; opacity: .55; }
   .pw-wrap.shake { animation: none !important; }
 }
+
+/* FAW 5 archive editor */
+.upd-ed { display: flex; flex-direction: column; gap: 12px; }
+.upd-lead { color: var(--muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.upd-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.upd-col { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.upd-sec-title { font-size: 13.5px; font-weight: 700; color: var(--ink); display: flex; align-items: center; gap: 6px; }
+.upd-count { color: var(--muted); font-weight: 600; font-size: 12px; }
+.upd-entries { border: 1px solid var(--line); border-radius: 11px; background: #fbfcfe; max-height: 220px; overflow: auto; padding: 5px; display: flex; flex-direction: column; gap: 3px; }
+.upd-entry { appearance: none; border: 1px solid transparent; background: transparent; border-radius: 8px; padding: 6px 8px; display: flex; align-items: center; gap: 8px; text-align: left; cursor: pointer; width: 100%; min-width: 0; }
+.upd-entry:hover { background: #edf4fc; }
+.upd-entry.sel { background: var(--accent-soft); border-color: #c7ddf5; }
+.upd-entry .ico { width: 17px; height: 17px; flex: none; }
+.upd-entry-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13.5px; }
+.upd-entry-meta { color: var(--muted); font-size: 11.5px; flex: none; }
+.upd-entries-empty { padding: 12px; color: var(--muted); font-size: 13px; text-align: center; }
+.upd-hint, .upd-note { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.upd-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.upd-row { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+.upd-row .field { min-width: 180px; }
+.upd-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.upd-plan { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.upd-plan-empty { color: var(--muted); font-size: 13px; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 10px; }
+.upd-plan-item { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 10px; background: #fbfcfe; min-width: 0; }
+.upd-plan-kind { flex: none; font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--blue-bg); color: var(--blue); }
+.upd-plan-delete .upd-plan-kind { background: var(--red-bg); color: var(--red); }
+.upd-plan-rename .upd-plan-kind { background: var(--amber-bg); color: var(--amber); }
+.upd-plan-add .upd-plan-kind { background: var(--green-bg); color: var(--green); }
+.upd-plan-text { flex: 1; min-width: 0; font-size: 12.5px; overflow-wrap: anywhere; }
+.upd-plan-remove { flex: none; }
+@media (max-width: 760px) {
+  .upd-grid { grid-template-columns: 1fr; }
+  .upd-opts { grid-template-columns: 1fr; }
+}

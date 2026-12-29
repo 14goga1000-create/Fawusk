@@ -26,7 +26,7 @@ func faw4FormatToken(format string) (base string, codec string) {
 func withPackFormat(ctx context.Context, format, password string, recoveryPercent, volumeMB int) context.Context {
 	base, codec := faw4FormatToken(format)
 	if base == "faw5" {
-		return withFAW5Password(ctx, password)
+		return withFAW5PackOptions(ctx, password, recoveryPercent, volumeMB)
 	}
 	if base != "faw4" {
 		return ctx

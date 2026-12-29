@@ -1,22 +1,30 @@
-# Fawusk — Beta 4 (Engine 3.1.0)
+# Fawusk — Beta 5 (Engine 4.0.0)
 
-> **Beta 4 is the archive-management and FAW 5 update release.** Engine 3.1.0 adds FAW 5 updates without a full repack (existing chunks are reused), keyed deduplication for encrypted archives, archive conversion/repack (`zip`, FAW 4, FAW 5, FAWARC), extraction limits, an archive manager with titles, in-memory passwords and a three-dot action menu, CustomAV v7 findings with rule IDs, evidence and bounded snippets, and fixes for hangs and crashes found in the audit. See [docs/WHAT_IS_NEW_BETA4.md](docs/WHAT_IS_NEW_BETA4.md), [docs/FAW5.md](docs/FAW5.md), [docs/CLI.md](docs/CLI.md), [docs/WHAT_IS_NEW_BETA2.md](docs/WHAT_IS_NEW_BETA2.md), and [Map.md](Map.md).
+> **Beta 5 is the FAW 5 reliability and browser-editing release.** Engine 4.0.0 adds multi-volume FAW 5 archives (`.faw.001…`), recovery records up to 5% with atomic repair, and keeps FAW 4/5/FAWARC conversion, extraction limits, keyed deduplication and CustomAV v7. The Linux web UI can now edit FAW 5 archives (add, replace, delete, rename) without repacking the whole archive from scratch. See [docs/WHAT_IS_NEW_BETA5.md](docs/WHAT_IS_NEW_BETA5.md), [docs/FAW5.md](docs/FAW5.md), [docs/CLI.md](docs/CLI.md), [docs/WHAT_IS_NEW_BETA4.md](docs/WHAT_IS_NEW_BETA4.md), and [Map.md](Map.md).
 
-**A local Windows/Linux archiver being developed as a competitor to WinRAR and 7-Zip.** Beta 4; no demonstrated overall compression or security superiority. Test on copies of important files.
+**A local Windows/Linux archiver being developed as a competitor to WinRAR and 7-Zip.** Beta 5; no demonstrated overall compression or security superiority. Test on copies of important files.
 
 ## Структура репозитория / Repository layout
 Краткая карта каталогов и правила размещения нового кода: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## English
 
-### New in Beta 4 — archive manager, FAW 5 updates, conversion, limits and CustomAV v7 (Engine 3.1.0)
+### New in Beta 5 — FAW 5 recovery, multi-volume archives and browser editing (Engine 4.0.0)
+- **FAW 5 multi-volume archives:** `fawusk pack --format faw5 --volume-mb N` creates `.faw.001`, `.faw.002`, …; `list`, `verify`, `unpack`, `update`, `repair` and `convert` accept the base path or the first volume, including encrypted and recovery-enabled sets. Single-file FAW 5 archives remain compatible with Beta 3–4.
+- **FAW 5 recovery records:** `--recovery 0..5` stores parity blocks and duplicate header/metadata in the archive tail. `fawusk repair archive.faw` fixes one corrupted chunk per parity group, restores damaged header/metadata, and writes atomically; encrypted archives require the password. More than one damaged chunk in the same group cannot be repaired by this scheme.
+- **Browser archive editor:** the Linux web UI edits FAW 5 archives — add files/folders, replace, rename and delete entries, choose chunk codec/level, with progress and password held only in tab memory (`/api/update`).
+- **Convert and limits:** `convert` supports FAW 5 multi-volume/recovery output; extraction limits (`--max-files`, `--max-total-mb`, `--max-entry-mb`, `--max-depth`) remain for FAW 5, ZIP and external archives.
+- **Desktop UI:** Windows archive options expose recovery % and volume size for FAW 5; the archive manager stores titles and in-memory passwords with a “⋮” action menu.
+- **Honest limits:** FAW 5 recovery is XOR parity (one damaged chunk per group); backup snapshots are not part of Beta 5; external crypto audit, signing, real Linux/VM runs, CI `-race` and long fuzz/soak remain future work.
+
+### Retained from Beta 4 — archive manager, FAW 5 updates, conversion, limits and CustomAV v7 (Engine 3.1.0)
 - **FAW 5 updates:** `fawusk update archive.faw --add/--replace/--delete/--rename` rewrites the archive atomically while reusing existing chunks; encrypted archives use keyed deduplication (HMAC-SHA256) so plaintext chunk hashes are not exposed.
 - **Archive conversion:** `fawusk convert source dest --to zip|faw4|faw5|fawarc` with streaming repack where possible, preserved names/modes/mtimes, optional source/output passwords, `--overwrite`, and post-conversion validation.
 - **Extraction limits:** `--max-files`, `--max-total-mb`, `--max-entry-mb`, `--max-depth` for FAW 5, ZIP and external archives (architecture, count, per-entry and total size caps); FAW 1–4 keep their built-in limits and reject custom limit flags.
 - **Archive manager:** Windows dialog and Linux web UI store archive titles and let you open, extract, copy the path, rename, set/clear a password, or remove an entry via the “⋮” menu. Passwords live only in process memory and are never written to settings or localStorage.
 - **CustomAV v7:** findings carry `rule_id`, bounded `evidence` lines and a short bounded `snippet`; existing verdicts stay compatible.
 - **Stability:** guarded modal update prompts, bounded preview/Office XML validation with context cancellation, a single-heavy-operation server semaphore (HTTP 409 when busy), preview write deadlines, and graceful Linux web-server shutdown that cancels work before exit.
-- **Compatibility:** FAW 1–5 remain readable and creatable, ZIP creation and external readers preserved. FAW 5 remains without recovery records or multi-volume support.
+- **Compatibility:** FAW 1–5 remain readable and creatable, ZIP creation and external readers preserved.
 
 ### Retained from Beta 3 — FAW 5, deduplication and Engine 3.0.0
 - **FAW 5 container:** 64-byte header, unique chunk payload, manifest + chunk references + chunk table, SHA-256 trailer; version 5 in the existing `FAWUSK\r\n` signature. Chunking FastCDC with 64 KiB / 256 KiB / 1 MiB defaults (min/avg/max).

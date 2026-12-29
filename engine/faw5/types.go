@@ -54,12 +54,14 @@ var magic = [8]byte{'F', 'A', 'W', 'U', 'S', 'K', '\r', '\n'}
 
 // Options configures Pack.
 type Options struct {
-	ChunkMin int
-	ChunkAvg int
-	ChunkMax int
-	Codec    Codec
-	Level    Level
-	Password []byte
+	ChunkMin        int
+	ChunkAvg        int
+	ChunkMax        int
+	Codec           Codec
+	Level           Level
+	Password        []byte
+	VolumeSize      uint64
+	RecoveryPercent int
 }
 
 // OpenOptions configures Open and OpenReaderAt.
@@ -116,6 +118,9 @@ func (o *Options) normalize() error {
 	}
 	if o.Level == 0 {
 		o.Level = LevelBalanced
+	}
+	if o.RecoveryPercent < 0 || o.RecoveryPercent > 5 {
+		return errors.New("faw5: RecoveryPercent must be 0..5")
 	}
 	if o.Level < LevelFast || o.Level > LevelBest {
 		return errors.New("faw5: unknown level")

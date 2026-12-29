@@ -34,6 +34,12 @@ type UpdateOptions struct {
 	ChunkMax int
 	Codec    Codec
 	Level    Level
+	// RecoveryPercent keeps the source recovery level when zero, enables or
+	// overrides it when 1..5, and disables recovery when negative.
+	RecoveryPercent int
+	// VolumeSize changes the part size for multi-volume UpdateFile targets
+	// when non-zero (256..1TiB). Zero preserves the source part size.
+	VolumeSize uint64
 }
 
 // UpdateStats reports chunk reuse across Update/UpdateFile.

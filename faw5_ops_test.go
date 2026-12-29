@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"engine/v2/faw5"
 )
 
 func TestCLIFAW5UpdateLifecycle(t *testing.T) {
@@ -218,5 +221,325 @@ func TestCustomAVV7Evidence(t *testing.T) {
 	}
 	if f.Snippet == "" || !strings.Contains(f.Snippet, "EICAR") {
 		t.Fatalf("finding has no useful bounded snippet: %+v", f)
+	}
+}
+
+func TestCLIFAW5Volumes(t *testing.T) {
+	dir := t.TempDir()
+	rnd := rand.New(rand.NewSource(7))
+	const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"
+	makePayload := func(n int) []byte {
+		b := make([]byte, n)
+		for i := range b {
+			b[i] = alphabet[rnd.Intn(len(alphabet))]
+		}
+		return b
+	}
+	first := filepath.Join(dir, "first.txt")
+	second := filepath.Join(dir, "second.txt")
+	p1, p2 := makePayload(1300000), makePayload(1300000)
+	cliWrite(t, first, p1)
+	cliWrite(t, second, p2)
+	archive := filepath.Join(dir, "parts.faw")
+	code, out, errOut := cliTestRun("pack", "--format", "faw5", "--level", "1", "--codec", "store", "--volume-mb", "1", "-o", archive, first, second)
+	if code != cliExitOK {
+		t.Fatalf("pack volumes failed: %d %s", code, errOut)
+	}
+	if !strings.Contains(out, "Created:") || !strings.Contains(out, "volumes") {
+		t.Fatalf("pack volumes output missing created/volumes: %s", out)
+	}
+	if _, err := os.Lstat(archive); !os.IsNotExist(err) {
+		t.Fatalf("single-file archive unexpectedly exists for volume set")
+	}
+	if count := faw5.VolumeCount(archive); count < 2 {
+		t.Fatalf("expected multiple volumes, got %d", count)
+	}
+	if code, _, _ := cliTestRun("pack", "--format", "faw5", "--volume-mb", "1", "--skip-scan", "-o", archive, first, second); code == cliExitOK {
+		t.Fatalf("pack volumes overwrote existing volume set")
+	}
+	for _, p := range []string{archive, archive + ".001"} {
+		if code, listOut, errOut := cliTestRun("list", p); code != cliExitOK {
+			t.Fatalf("list %s failed: %s", p, errOut)
+		} else if !strings.Contains(listOut, "first.txt") || !strings.Contains(listOut, "second.txt") {
+			t.Fatalf("list %s missing entries:\n%s", p, listOut)
+		}
+		if code, _, errOut := cliTestRun("verify", p); code != cliExitOK {
+			t.Fatalf("verify %s failed: %s", p, errOut)
+		}
+	}
+	dest := filepath.Join(dir, "unpacked")
+	if code, _, errOut := cliTestRun("unpack", "-d", dest, archive); code != cliExitOK {
+		t.Fatalf("unpack volumes failed: %s", errOut)
+	}
+	if got := cliRead(t, filepath.Join(dest, "first.txt")); !bytes.Equal(got, p1) {
+		t.Fatalf("first volume file content mismatch")
+	}
+	if got := cliRead(t, filepath.Join(dest, "second.txt")); !bytes.Equal(got, p2) {
+		t.Fatalf("second volume file content mismatch")
+	}
+	// Removing a middle volume must fail verification, and restoring it must work.
+	secondPart := archive + ".002"
+	if faw5.VolumeCount(archive) >= 2 {
+		part, err := os.ReadFile(secondPart)
+		if err != nil {
+			t.Fatalf("read second volume: %v", err)
+		}
+		if err := os.Remove(secondPart); err != nil {
+			t.Fatalf("remove second volume: %v", err)
+		}
+		if code, _, _ := cliTestRun("verify", archive); code == cliExitOK {
+			t.Fatalf("verify succeeded with a missing volume")
+		}
+		if err := os.WriteFile(secondPart, part, 0600); err != nil {
+			t.Fatalf("restore second volume: %v", err)
+		}
+	}
+	// Encrypted multi-volume archives need the password everywhere.
+	enc := filepath.Join(dir, "encparts.faw")
+	if code, _, errOut := cliTestRun("pack", "--format", "faw5", "--level", "1", "--codec", "store", "--volume-mb", "1", "--password", "secret", "--skip-scan", "-o", enc, first, second); code != cliExitOK {
+		t.Fatalf("encrypted volume pack failed: %s", errOut)
+	}
+	if code, _, _ := cliTestRun("list", enc); code == cliExitOK {
+		t.Fatalf("encrypted volumes list without password succeeded")
+	}
+	if code, _, errOut := cliTestRun("verify", "--password", "secret", enc); code != cliExitOK {
+		t.Fatalf("encrypted volume verify failed: %s", errOut)
+	}
+	encDest := filepath.Join(dir, "enc-unpacked")
+	if code, _, errOut := cliTestRun("unpack", "--password", "secret", "-d", encDest, enc); code != cliExitOK {
+		t.Fatalf("encrypted volume unpack failed: %s", errOut)
+	}
+	if got := cliRead(t, filepath.Join(encDest, "second.txt")); !bytes.Equal(got, p2) {
+		t.Fatalf("encrypted volume content mismatch")
+	}
+}
+
+func TestCLIFAW5Recovery(t *testing.T) {
+	dir := t.TempDir()
+	rnd := rand.New(rand.NewSource(11))
+	payload := make([]byte, 300000)
+	for i := range payload {
+		payload[i] = byte('a' + rnd.Intn(26))
+	}
+	src := filepath.Join(dir, "data.txt")
+	cliWrite(t, src, payload)
+	flip := func(path string, off int64) {
+		t.Helper()
+		f, err := os.OpenFile(path, os.O_RDWR, 0)
+		if err != nil {
+			t.Fatalf("open for flip: %v", err)
+		}
+		defer f.Close()
+		b := make([]byte, 1)
+		if _, err := f.ReadAt(b, off); err != nil {
+			t.Fatalf("read for flip: %v", err)
+		}
+		b[0] ^= 0x5a
+		if _, err := f.WriteAt(b, off); err != nil {
+			t.Fatalf("write flip: %v", err)
+		}
+	}
+
+	archive := filepath.Join(dir, "protected.faw")
+	if code, out, errOut := cliTestRun("pack", "--format", "faw5", "--level", "1", "--codec", "store", "--recovery", "3", "-o", archive, src); code != cliExitOK {
+		t.Fatalf("pack recovery failed: %d %s %s", code, out, errOut)
+	}
+	if code, out, errOut := cliTestRun("repair", archive); code != cliExitOK || !strings.Contains(out, "intact") {
+		t.Fatalf("intact repair: %d %s %s", code, out, errOut)
+	}
+	// Payload damage (after the 64-byte header) must be repaired in place.
+	flip(archive, 90)
+	if code, _, _ := cliTestRun("verify", archive); code == cliExitOK {
+		t.Fatalf("verify passed after payload corruption")
+	}
+	repCode, repOut, repErr := cliTestRun("repair", archive)
+	if repCode != cliExitOK || !strings.Contains(repOut, "Repaired:") {
+		t.Fatalf("payload repair failed: %d %s %s", repCode, repOut, repErr)
+	}
+	if code, out, errOut := cliTestRun("verify", archive); code != cliExitOK {
+		t.Fatalf("verify after payload repair failed: repair=%q verify=%q %s", repOut, out, errOut)
+	}
+	// Header damage must be recoverable from the duplicated header.
+	flip(archive, 20)
+	if code, _, _ := cliTestRun("verify", archive); code == cliExitOK {
+		t.Fatalf("verify passed after header corruption")
+	}
+	if code, out, errOut := cliTestRun("repair", archive); code != cliExitOK || !strings.Contains(out, "Repaired:") {
+		t.Fatalf("header repair failed: %d %s %s", code, out, errOut)
+	}
+	dest := filepath.Join(dir, "out")
+	if code, _, errOut := cliTestRun("unpack", "-d", dest, archive); code != cliExitOK {
+		t.Fatalf("unpack after repair failed: %s", errOut)
+	}
+	if got := cliRead(t, filepath.Join(dest, "data.txt")); !bytes.Equal(got, payload) {
+		t.Fatalf("repaired payload mismatch")
+	}
+
+	// Encrypted archive with recovery: wrong/missing password must fail and not damage it.
+	enc := filepath.Join(dir, "encrypted.faw")
+	if code, _, errOut := cliTestRun("pack", "--format", "faw5", "--level", "1", "--codec", "store", "--recovery", "5", "--password", "secret", "--skip-scan", "-o", enc, src); code != cliExitOK {
+		t.Fatalf("encrypted recovery pack failed: %s", errOut)
+	}
+	flip(enc, 150)
+	if code, _, _ := cliTestRun("repair", enc); code == cliExitOK {
+		t.Fatalf("encrypted repair without password succeeded")
+	}
+	if code, _, _ := cliTestRun("repair", "--password", "wrong", enc); code == cliExitOK {
+		t.Fatalf("encrypted repair with wrong password succeeded")
+	}
+	if code, out, errOut := cliTestRun("repair", "--password", "secret", enc); code != cliExitOK || !strings.Contains(out, "Repaired:") {
+		t.Fatalf("encrypted repair failed: %d %s %s", code, out, errOut)
+	}
+	if code, _, errOut := cliTestRun("verify", "--password", "secret", enc); code != cliExitOK {
+		t.Fatalf("encrypted verify after repair failed: %s", errOut)
+	}
+	encDest := filepath.Join(dir, "enc-out")
+	if code, _, errOut := cliTestRun("unpack", "--password", "secret", "-d", encDest, enc); code != cliExitOK {
+		t.Fatalf("encrypted unpack after repair failed: %s", errOut)
+	}
+	if got := cliRead(t, filepath.Join(encDest, "data.txt")); !bytes.Equal(got, payload) {
+		t.Fatalf("encrypted repaired payload mismatch")
+	}
+
+	// Update must keep the recovery records usable.
+	extra := filepath.Join(dir, "extra.txt")
+	cliWrite(t, extra, []byte("added after update\n"))
+	if code, out, errOut := cliTestRun("update", archive, "--add", "extra.txt="+extra); code != cliExitOK {
+		t.Fatalf("update recovered archive failed: %s %s", out, errOut)
+	}
+	flip(archive, 90)
+	if code, out, errOut := cliTestRun("repair", archive); code != cliExitOK || !strings.Contains(out, "Repaired:") {
+		t.Fatalf("repair after update failed: %d %s %s", code, out, errOut)
+	}
+	if code, out, errOut := cliTestRun("verify", archive); code != cliExitOK {
+		t.Fatalf("verify after update+repair failed: %s %s", out, errOut)
+	}
+	dest2 := filepath.Join(dir, "out2")
+	if code, _, errOut := cliTestRun("unpack", "-d", dest2, archive); code != cliExitOK {
+		t.Fatalf("unpack after update+repair failed: %s", errOut)
+	}
+	if got := cliRead(t, filepath.Join(dest2, "extra.txt")); string(got) != "added after update\n" {
+		t.Fatalf("extra.txt mismatch after update+repair")
+	}
+
+	// Archive without recovery data is reported honestly.
+	plain := filepath.Join(dir, "plain.faw")
+	if code, _, errOut := cliTestRun("pack", "--format", "faw5", "--skip-scan", "-o", plain, src); code != cliExitOK {
+		t.Fatalf("plain pack failed: %s", errOut)
+	}
+	if code, _, errOut := cliTestRun("repair", plain); code == cliExitOK || !strings.Contains(errOut, "no recovery records") {
+		t.Fatalf("repair without recovery records: %d %s", code, errOut)
+	}
+}
+
+func TestCLIFAW5VolumesWithRecovery(t *testing.T) {
+	dir := t.TempDir()
+	rnd := rand.New(rand.NewSource(12))
+	payload := make([]byte, 1300000)
+	for i := range payload {
+		payload[i] = byte('a' + rnd.Intn(26))
+	}
+	src := filepath.Join(dir, "big.txt")
+	cliWrite(t, src, payload)
+	base := filepath.Join(dir, "split.faw")
+	code, out, errOut := cliTestRun("pack", "--format", "faw5", "--level", "1", "--codec", "store", "--recovery", "3", "--volume-mb", "1", "-o", base, src)
+	if code != cliExitOK || !strings.Contains(out, "Created") {
+		t.Fatalf("pack volume+recovery failed: %d %s %s", code, out, errOut)
+	}
+	if _, err := os.Stat(base + ".001"); err != nil {
+		t.Fatalf("volume .001 missing: %v", err)
+	}
+	if code, out, errOut := cliTestRun("verify", base); code != cliExitOK {
+		t.Fatalf("verify volume+recovery failed: %s %s", out, errOut)
+	}
+	dest := filepath.Join(dir, "out")
+	if code, _, errOut := cliTestRun("unpack", "-d", dest, base); code != cliExitOK {
+		t.Fatalf("unpack volume+recovery failed: %s", errOut)
+	}
+	if got := cliRead(t, filepath.Join(dest, "big.txt")); !bytes.Equal(got, payload) {
+		t.Fatalf("volume+recovery content mismatch")
+	}
+	// Converting from a multi-volume source must work transparently.
+	zipOut := filepath.Join(dir, "converted.zip")
+	if code, out, errOut := cliTestRun("convert", "--to", "zip", base, zipOut); code != cliExitOK {
+		t.Fatalf("convert volume source to zip failed: %s %s", out, errOut)
+	}
+	zipDest := filepath.Join(dir, "zip-out")
+	if code, _, errOut := cliTestRun("unpack", "-d", zipDest, zipOut); code != cliExitOK {
+		t.Fatalf("unpack converted zip failed: %s", errOut)
+	}
+	if got := cliRead(t, filepath.Join(zipDest, "big.txt")); !bytes.Equal(got, payload) {
+		t.Fatalf("converted zip content mismatch")
+	}
+	// Converting to a multi-volume FAW 5 with recovery must also work.
+	conv := filepath.Join(dir, "converted-vol.faw")
+	if code, out, errOut := cliTestRun("convert", "--to", "faw5", "--level", "1", "--codec", "store", "--recovery", "3", "--volume-mb", "1", zipOut, conv); code != cliExitOK {
+		t.Fatalf("convert zip to volume+recovery faw5 failed: %s %s", out, errOut)
+	}
+	if _, err := os.Stat(conv + ".001"); err != nil {
+		t.Fatalf("converted volume .001 missing: %v", err)
+	}
+	if code, out, errOut := cliTestRun("verify", conv); code != cliExitOK {
+		t.Fatalf("verify converted volume+recovery failed: %s %s", out, errOut)
+	}
+	// Flip one payload byte in the first volume: verification must reject it.
+	f, err := os.OpenFile(base+".001", os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := make([]byte, 1)
+	if _, err := f.ReadAt(b, 100); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	b[0] ^= 0x33
+	if _, err := f.WriteAt(b, 100); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	f.Close()
+	if code, _, _ := cliTestRun("verify", base); code == cliExitOK {
+		t.Fatalf("verify passed after volume corruption")
+	}
+	if code, out, errOut := cliTestRun("repair", base); code != cliExitOK || !strings.Contains(out, "Repaired:") {
+		t.Fatalf("repair multi-volume set failed: %d %s %s", code, out, errOut)
+	}
+	if code, out, errOut := cliTestRun("verify", base); code != cliExitOK {
+		t.Fatalf("verify after multi-volume repair failed: %s %s", out, errOut)
+	}
+	repairedDest := filepath.Join(dir, "repaired-out")
+	if code, _, errOut := cliTestRun("unpack", "-d", repairedDest, base); code != cliExitOK {
+		t.Fatalf("unpack after multi-volume repair failed: %s", errOut)
+	}
+	if got := cliRead(t, filepath.Join(repairedDest, "big.txt")); !bytes.Equal(got, payload) {
+		t.Fatalf("multi-volume repaired content mismatch")
+	}
+	extra := filepath.Join(dir, "extra.txt")
+	cliWrite(t, extra, []byte("volume update\n"))
+	if code, out, errOut := cliTestRun("update", base, "--add", "extra.txt="+extra); code != cliExitOK || !strings.Contains(out, "Updated") {
+		t.Fatalf("update multi-volume archive failed: %d %s %s", code, out, errOut)
+	}
+	if _, err := os.Stat(base + ".001"); err != nil {
+		t.Fatalf("volume set disappeared after update: %v", err)
+	}
+	if code, out, errOut := cliTestRun("verify", base); code != cliExitOK {
+		t.Fatalf("verify after multi-volume update failed: %s %s", out, errOut)
+	}
+	updatedDest := filepath.Join(dir, "updated-out")
+	if code, _, errOut := cliTestRun("unpack", "-d", updatedDest, base); code != cliExitOK {
+		t.Fatalf("unpack after multi-volume update failed: %s", errOut)
+	}
+	if got := cliRead(t, filepath.Join(updatedDest, "big.txt")); !bytes.Equal(got, payload) {
+		t.Fatalf("updated big.txt mismatch")
+	}
+	if got := cliRead(t, filepath.Join(updatedDest, "extra.txt")); string(got) != "volume update\n" {
+		t.Fatalf("updated extra.txt mismatch")
+	}
+	// Update can also be addressed through the first volume path.
+	if code, out, errOut := cliTestRun("update", base+".001", "--delete", "extra.txt"); code != cliExitOK || !strings.Contains(out, "Updated") {
+		t.Fatalf("update via .001 failed: %d %s %s", code, out, errOut)
+	}
+	if code, out, errOut := cliTestRun("verify", base); code != cliExitOK {
+		t.Fatalf("verify after update via .001 failed: %s %s", out, errOut)
 	}
 }
