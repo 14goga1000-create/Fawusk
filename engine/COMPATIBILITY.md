@@ -1,12 +1,13 @@
-# Engine 2.1.0 compatibility
+# Engine 3.0.0 compatibility
 
-- **Versions:** Engine 2.1.0 / lawo-av/2.1.0 / Fawusk Beta 2.
-- **Go module:** `engine/v2` (root `go.mod`: `require engine/v2 v2.1.0`, `replace engine/v2 => ./engine`). Zero third-party dependencies.
+- **Versions:** Engine 3.0.0 / lawo-av/3.0.0 / Fawusk Beta 3 (FAW 5 v1).
+- **Go module:** `engine/v2` (root `go.mod`: `require engine/v2 v3.0.0`, `replace engine/v2 => ./engine`). Zero third-party dependencies.
 - **Platforms:** Windows amd64, Linux amd64 (Go 1.25+).
 - **Archive formats:** FAW 1-3 read; FAW 4 v1 read/write, format frozen at Beta 1 (golden fixtures in `internal/faw4/testdata/`, SHA-256 pinned); legacy PBKDF2 (KDF ids 0/1) readable, new default scrypt + AES-256-GCM.
-- **Public API:** existing Inspect/Verify APIs remain; Beta 2 adds `VerifyBatch`, `InspectBatch`, `ScanBatch`, `CodecCapabilities()`, and `archive.Plan` without removing Beta 1.x signatures.
-- **CustomAV v6:** `lawo-av/2.1.0`, report JSON remains compatible with v2+ (`engine`, `version`, `verdict`, `score`, `complete`, `scan_scope`, `findings`, `container_format`).
-- **Stability promise:** no breaking FAW 4 v1 format change; Beta 1.x data remains readable.
+- **FAW 5 v1 (`engine/v2/faw5`):** read/write container with magic `FAWUSK\r\n` and version 5; FastCDC 64 KiB/256 KiB/1 MiB defaults; SHA-256 content dedup; per-chunk store/FE1/Zstd; optional AES-256-GCM (chunks + metadata) with PBKDF2-HMAC-SHA256 100000 iterations; SHA-256 trailer over header+metadata; streaming `Open(name)`, `Verify`, safe `ExtractTo`; sentinels `ErrPasswordRequired`, `ErrPasswordWrong`, `ErrCorrupt`, `ErrNotFound`. FAW 1-4 behavior is unchanged.
+- **Public API:** existing Inspect/Verify APIs remain; Beta 3 adds `faw5.Pack`, `faw5.Open`, `faw5.OpenReaderAt`, `(*faw5.Archive).Entries/Entry/Stats/Open/Verify/ExtractTo/Close`, `faw5.DefaultOptions`, codec/level constants and stats. Beta 2 APIs (`VerifyBatch`, `InspectBatch`, `ScanBatch`, `CodecCapabilities()`, `archive.Plan`) remain.
+- **CustomAV v6:** `lawo-av/3.0.0`, report JSON remains compatible with v2+ (`engine`, `version`, `verdict`, `score`, `complete`, `scan_scope`, `findings`, `container_format`).
+- **Stability promise:** no breaking FAW 4 v1 format change; Beta 1.x/2.x data remains readable; FAW 5 remains versioned at 5.
 
 ## Fawusk Beta 2 / Engine 2.1.0 (working tree)
 - Pattern matcher scratch pooling is measured at approximately **1.7-2.0x** for the 64 KiB class benchmark and reduces matcher allocations from 3 to 0 per operation.
@@ -32,3 +33,10 @@
 - 18 real fixes with regression tests: short-write/error propagation in internal/faweng (ReadAll/Extract/Writer/NewWriter), archive Pack/WriteEntry, internal/zstd Encoder and zstd writer Write-after-Close; nil args/nil ctx validation (faweng Compress/Decompress, deflate reader/writer, xz NewReaderOptions, facade ScanArchive/Extract); parser correctness (RAR3 ext times n=1/2, ZIP DOS invalid-date rejection, PDF CR EOL, CFB truncated stream rejection, strconvx prefix underscore parity); full-read+EOF acceptance in archive ReaderAt and pefmt readExact.
 - Fuzz 15s/target sequential GOMAXPROCS=2 -p 1 PASS, no crashes: FuzzLZMA1 367434, FuzzLZMA2 83074, FuzzNewReader(xz) 105453, FuzzDecodeBlock 557855, FuzzScanAVInput 426838, FuzzOpenIndexed 91944, FuzzCompileMatch 720585 execs.
 - Build: go vet ./... = 0; go test -p 1 -count=1 -timeout=600s ./... PASS; GOOS=linux go build ./... = 0; zero-byte .go = 0.
+
+## Fawusk Beta 3 / Engine 3.0.0 (FAW 5 v1)
+
+- Versions: Engine 3.0.0 / lawo-av/3.0.0 / faweng API 3.0.0; module `engine/v2`; root `require engine/v2 v3.0.0` is owned by the main session integration.
+- New `engine/v2/faw5` package: `Options`, `OpenOptions`, `Entry`, `Stats`, `DefaultOptions`, `Pack`, `Open`, `OpenReaderAt`, `Archive.Entries/Entry/Stats/Open/Verify/ExtractTo/Close`, codec `CodecAuto/CodecFE1/CodecZstd/CodecStore`, levels `LevelFast/LevelBalanced/LevelBest`; sentinels `ErrPasswordRequired`, `ErrPasswordWrong`, `ErrCorrupt`, `ErrNotFound`.
+- Format: 64-byte header (`FAWUSK\r\n`, version 5), unique chunk payloads, manifest + chunk-reference array + 56-byte chunk table, 32-byte SHA-256 trailer over header(+crypto header)+metadata. Encrypted archives add a 64-byte crypto header and AES-256-GCM protected payloads/metadata; wrong/missing password has distinct sentinels.
+- Quality: faw5 unit tests and malformed mutation/fuzz-style checks PASS; `FuzzOpenReaderAt` 5s 158773 execs PASS; full engine `go vet ./...` = 0, `go test -p 1 -count=1 -timeout=600s ./...` PASS, `GOOS=linux go build ./...` = 0 (all under 3% CPU cap).

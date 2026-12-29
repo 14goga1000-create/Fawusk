@@ -1,4 +1,4 @@
-﻿; Fawusk Beta 2 - Windows installer (NSIS 3 / Modern UI 2)
+﻿; Fawusk Beta 3 - Windows installer (NSIS 3 / Modern UI 2)
 ; Per-user installation (no administrator rights), Russian + English UI.
 ; The file is stored as UTF-8 with BOM: NSIS needs the BOM for Unicode strings.
 ; Build from the repository root (or installer/windows):
@@ -12,16 +12,16 @@ ManifestDPIAware true
 !include "FileFunc.nsh"
 
 !ifndef VERSION
-  !define VERSION "2.0.0"
+  !define VERSION "3.0.0"
 !endif
 !ifndef VERSION_FULL
-  !define VERSION_FULL "beta 2"
+  !define VERSION_FULL "beta 3"
 !endif
 !ifndef EXE_PATH
-  !define EXE_PATH "..\..\dist\Fawusk-beta2.exe"
+  !define EXE_PATH "..\..\dist\Fawusk-beta3.exe"
 !endif
 !ifndef OUT_PATH
-  !define OUT_PATH "..\..\dist\Fawusk-beta2-setup.exe"
+  !define OUT_PATH "..\..\dist\Fawusk-beta3-setup.exe"
 !endif
 !ifndef LICENSE_FILE
   !define LICENSE_FILE "..\..\LICENSE"
@@ -109,7 +109,7 @@ ShowUnInstDetails nevershow
 ; ---------- Russian ----------
 LangString CaptionText ${LANG_RUSSIAN} "Установка Fawusk ${VERSION_FULL}"
 LangString WelTitle ${LANG_RUSSIAN} "Установка Fawusk ${VERSION_FULL}"
-LangString WelText ${LANG_RUSSIAN} "Fawusk — лёгкий архиватор для Windows и Linux с нативным чтением FAW, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ и ZST, выборочной распаковкой и статической проверкой CustomAV.$\r$\n$\r$\nВ Beta 2: Engine 2.1.0, ускоренные операции, расширенные API движка, улучшенный интерфейс с честным прогрессом и историей операций. FAW 4 v1 совместим с Beta 1/1.1; кодеки Zstandard, XZ/LZMA2, 7z и RAR работают без сторонних библиотек.$\r$\n$\r$\nУстановка выполняется для текущего пользователя и не требует прав администратора. Если Fawusk уже установлен, он будет обновлён.$\r$\n$\r$\nНажмите «Далее», чтобы продолжить."
+LangString WelText ${LANG_RUSSIAN} "Fawusk — лёгкий архиватор для Windows и Linux с нативным чтением FAW, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ и ZST, выборочной распаковкой и статической проверкой CustomAV.$\r$\n$\r$\nВ Beta 3: движок Engine 3.0.0 и новый формат FAW 5 v1 с контентными блоками, дедупликацией и шифрованием AES-256-GCM. FAW 1–4 остаются доступными для чтения и создания; кодеки Zstandard, XZ/LZMA2, 7z и RAR работают без сторонних библиотек.$\r$\n$\r$\nУстановка выполняется для текущего пользователя и не требует прав администратора. Если Fawusk уже установлен, он будет обновлён.$\r$\n$\r$\nНажмите «Далее», чтобы продолжить."
 LangString LicTop ${LANG_RUSSIAN} "Лицензионное соглашение (MIT)"
 LangString LicBottom ${LANG_RUSSIAN} "Fawusk распространяется по лицензии MIT: гарантии и ответственность ограничены, исходный код открыт."
 LangString LicNext ${LANG_RUSSIAN} "Принимаю"
@@ -138,7 +138,7 @@ LangString AlreadyInst ${LANG_RUSSIAN} "Найдена установленна�
 ; ---------- English ----------
 LangString CaptionText ${LANG_ENGLISH} "Install Fawusk ${VERSION_FULL}"
 LangString WelTitle ${LANG_ENGLISH} "Install Fawusk ${VERSION_FULL}"
-LangString WelText ${LANG_ENGLISH} "Fawusk is a lightweight archiver for Windows and Linux with native FAW, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ and ZST readers, selective extraction and static CustomAV scanning.$\r$\n$\r$\nNew in Beta 2: Engine 2.1.0, faster operations, expanded engine APIs, and a clearer interface with real progress and operation history. FAW 4 v1 remains compatible with Beta 1/1.1; Zstandard, XZ/LZMA2, 7z and RAR codecs use no third-party libraries.$\r$\n$\r$\nSetup installs for the current user and does not require administrator rights. If Fawusk is already installed it will be updated.$\r$\n$\r$\nClick Next to continue."
+LangString WelText ${LANG_ENGLISH} "Fawusk is a lightweight archiver for Windows and Linux with native FAW, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ and ZST readers, selective extraction and static CustomAV scanning.$\r$\n$\r$\nNew in Beta 3: Engine 3.0.0 and the new FAW 5 v1 format with content-defined chunks, deduplication and AES-256-GCM encryption. FAW 1–4 remain readable and available for new archives; Zstandard, XZ/LZMA2, 7z and RAR codecs use no third-party libraries.$\r$\n$\r$\nSetup installs for the current user and does not require administrator rights. If Fawusk is already installed it will be updated.$\r$\n$\r$\nClick Next to continue."
 LangString LicTop ${LANG_ENGLISH} "License agreement (MIT)"
 LangString LicBottom ${LANG_ENGLISH} "Fawusk is distributed under the MIT License: warranties and liability are limited, the source code is open."
 LangString LicNext ${LANG_ENGLISH} "I Agree"

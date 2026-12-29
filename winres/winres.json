@@ -12,9 +12,9 @@
       "0409": {
         "identity": {
           "name": "Fawusk.Archiver",
-          "version": "2.0.0.0"
+          "version": "3.0.0.0"
         },
-        "description": "Fawusk Beta 2",
+        "description": "Fawusk Beta 3",
         "minimum-os": "win10",
         "execution-level": "as invoker",
         "ui-access": false,
@@ -36,18 +36,18 @@
     "#1": {
       "0000": {
         "fixed": {
-          "file_version": "2.0.0.0",
-          "product_version": "2.0.0.0"
+          "file_version": "3.0.0.0",
+          "product_version": "3.0.0.0"
         },
         "info": {
           "0409": {
-            "FileDescription": "Fawusk Beta 2 - portable archiver",
-            "FileVersion": "2.0.0.0 (beta 2)",
+            "FileDescription": "Fawusk Beta 3 - portable archiver",
+            "FileVersion": "3.0.0.0 (beta 3)",
             "ProductName": "Fawusk",
-            "ProductVersion": "beta 2",
-            "OriginalFilename": "Fawusk-beta2.exe",
+            "ProductVersion": "beta 3",
+            "OriginalFilename": "Fawusk-beta3.exe",
             "InternalName": "Fawusk",
-            "Comments": "FAW 4 v1 with Zstd/LZMA2, encryption, recovery and volumes; FAW 1-3, ZIP, RAR, 7z, ISO, TAR and stream readers; Engine 2.1.0, CustomAV v6, CLI and GUI."
+            "Comments": "FAW 5 v1 with content-defined chunk deduplication and AES-256-GCM; FAW 4 v1 with Zstd/LZMA2, encryption, recovery and volumes; ZIP, RAR, 7z, ISO, TAR and stream readers; Engine 3.0.0, CustomAV v6, CLI and GUI."
           }
         }
       }

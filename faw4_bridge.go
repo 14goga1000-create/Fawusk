@@ -90,7 +90,11 @@ func (a faw4RootSink) Publish(ctx context.Context) error { return a.s.publish(ct
 func (a faw4RootSink) Cleanup()                          { a.s.cleanup() }
 
 func withFAW4Options(ctx context.Context, o faw4Options) context.Context {
-	return faw4.WithOptions(ctx, o)
+	ctx = faw4.WithOptions(ctx, o)
+	if o.Password != "" {
+		ctx = withFAW5Password(ctx, o.Password)
+	}
+	return ctx
 }
 
 func faw4OptionsFrom(ctx context.Context) faw4Options { return faw4.OptionsFrom(ctx) }
@@ -113,7 +117,7 @@ func faw4RepairArchive(ctx context.Context, path string) (int, error) {
 
 func faw4Repair(path string) error { return faw4.Repair(path) }
 
-func archiveNeedsPassword(p string) bool { return faw4.NeedsPassword(p) }
+func archiveNeedsPassword(p string) bool { return faw4.NeedsPassword(p) || faw5ArchiveNeedsPassword(p) }
 
 func faw4InputFiles(p string) []string { return faw4.InputFiles(p) }
 

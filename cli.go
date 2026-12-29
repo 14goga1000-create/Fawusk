@@ -183,7 +183,7 @@ func cliResolvePassword(p *cliParsed) (string, error) {
 	return os.Getenv(cliPasswordEnv), nil
 }
 
-// cliArchiveError turns FAW 4 password errors into clear CLI messages while
+// cliArchiveError turns FAW 4/5 password errors into clear CLI messages while
 // leaving all other errors untouched.
 func cliArchiveError(err error) error {
 	if err == nil {
@@ -193,7 +193,7 @@ func cliArchiveError(err error) error {
 		return errors.New("archive is encrypted: pass --password or set FAWUSK_PASSWORD")
 	}
 	if errors.Is(err, errWrongArchivePassword) {
-		return errors.New("wrong archive password or damaged encrypted catalogue")
+		return errors.New("wrong password or damaged encrypted archive")
 	}
 	return err
 }
@@ -220,7 +220,7 @@ func cliResolveArchivePath(arg string) (string, error) {
 }
 
 func cliFormatLabel(version int, path string) string {
-	if version >= 1 && version <= 4 {
+	if version >= 1 && version <= 5 {
 		return fmt.Sprintf("FAW %d", version)
 	}
 	if version == 0 {
@@ -376,6 +376,8 @@ func runCLIPack(args []string, stdout, stderr io.Writer) int {
 	format := "faw4"
 	if p.has("format") {
 		switch strings.ToLower(strings.TrimSpace(p.value("format"))) {
+		case "faw5":
+			format = "faw5"
 		case "faw4", "faw":
 			format = "faw4"
 		case "faw3":
@@ -402,11 +404,21 @@ func runCLIPack(args []string, stdout, stderr io.Writer) int {
 
 	codec := ""
 	if p.has("codec") {
-		switch strings.ToLower(strings.TrimSpace(p.value("codec"))) {
-		case "auto", "zstd", "lzma2":
-			codec = strings.ToLower(strings.TrimSpace(p.value("codec")))
-		default:
-			return usage(fmt.Sprintf("invalid --codec %q (use auto, zstd or lzma2)", p.value("codec")))
+		val := strings.ToLower(strings.TrimSpace(p.value("codec")))
+		if format == "faw5" {
+			switch val {
+			case "auto", "fe1", "zstd", "store":
+				codec = val
+			default:
+				return usage(fmt.Sprintf("invalid FAW 5 --codec %q (use auto, fe1, zstd or store)", p.value("codec")))
+			}
+		} else {
+			switch val {
+			case "auto", "zstd", "lzma2":
+				codec = val
+			default:
+				return usage(fmt.Sprintf("invalid --codec %q (use auto, zstd or lzma2)", p.value("codec")))
+			}
 		}
 	}
 
@@ -429,11 +441,11 @@ func runCLIPack(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if format != "faw4" {
-		if p.has("password") {
-			return usage("--password is supported only for FAW 4")
+		if format != "faw5" && p.has("password") {
+			return usage("--password is supported only for FAW 4 and FAW 5")
 		}
-		if p.has("codec") {
-			return usage("--codec is supported only for FAW 4")
+		if format != "faw5" && p.has("codec") {
+			return usage("--codec is supported only for FAW 4 and FAW 5")
 		}
 		if recovery > 0 {
 			return usage("--recovery is supported only for FAW 4")
@@ -499,6 +511,12 @@ func runCLIPack(args []string, stdout, stderr io.Writer) int {
 		ctx = withPackFormat(ctx, token, password, recovery, volumeMB)
 		baseFormat, _ = faw4FormatToken(token)
 	}
+	if format == "faw5" {
+		ctx = withPackFormat(ctx, "faw5", password, 0, 0)
+		if codec != "" {
+			ctx = withFAW5Codec(ctx, codec)
+		}
+	}
 
 	skipScan := p.bools["skip-scan"]
 	quiet := p.bools["quiet"]
@@ -522,6 +540,12 @@ func runCLIPack(args []string, stdout, stderr io.Writer) int {
 			}
 		} else {
 			fmt.Fprintf(stdout, "Created: %s\n", outAbs)
+		}
+		if format == "faw5" && volumeMB == 0 {
+			if st, se := faw5ArchiveStats(withFAW5Password(context.Background(), password), outAbs); se == nil {
+				fmt.Fprintf(stdout, "FAW 5: %d files, %d dirs; raw %d bytes, unique %d bytes, stored %d bytes, dedup saved %d bytes\n",
+					st.Files, st.Dirs, st.RawBytes, st.UniqueBytes, st.StoredBytes, st.DedupSaved)
+			}
 		}
 	}
 	return cliExitOK
@@ -757,6 +781,31 @@ func cliVerifyArchive(ctx context.Context, abs string, progress report) (cliVeri
 	}
 	res.Version = version
 	switch {
+	case version == 5:
+		res.Format = cliFormatLabel(version, abs)
+		entries, err := scanArchive(ctx, abs, nil)
+		if err != nil {
+			return res, err
+		}
+		res.Entries = len(entries)
+		before, beforeSize, err := hashArchive(ctx, abs)
+		if err != nil {
+			return res, err
+		}
+		files, total, err := verifyFAW5(ctx, abs, progress)
+		if err != nil {
+			return res, err
+		}
+		res.Files = files
+		res.TotalBytes = total
+		after, afterSize, err := hashArchive(ctx, abs)
+		if err != nil {
+			return res, err
+		}
+		if before != after || beforeSize != afterSize {
+			return res, errors.New("archive changed during verification")
+		}
+		return res, nil
 	case version >= 1 && version <= 4:
 		res.Format = cliFormatLabel(version, abs)
 		entries, err := scanArchive(ctx, abs, nil)
@@ -932,14 +981,17 @@ name inside the archive (like the GUI).
 Options:
   -o, --output <path>    Output archive path (required; ".faw" is appended
                          when the path has no extension; format zip needs ".zip")
-      --format <fmt>     faw4 (default), faw3, faw2, faw1, zip
+      --format <fmt>     faw4 (default), faw5, faw3, faw2, faw1, zip
       --level <1|6|9>    Compression level (default 6)
-      --codec <name>     FAW 4 codec: auto, zstd, lzma2 (default: zstd for
-                         levels 1-4, auto for levels 5-9)
-      --password <pw>    FAW 4 password (or env FAWUSK_PASSWORD; flag wins)
+      --codec <name>     FAW 4: auto, zstd, lzma2 (default: zstd for levels
+                         1-4, auto for levels 5-9)
+                         FAW 5: auto, fe1, zstd, store (default auto)
+      --password <pw>    FAW 4/5 password (or env FAWUSK_PASSWORD; flag wins)
       --recovery <0..5>  FAW 4 recovery record percent (default 0 = off)
       --volume-mb <N>    FAW 4 volume size in MiB (default 0 = off; volumes are
                          written as <archive>.001, <archive>.002, ...)
+                         FAW 5 stores content-defined chunks with deduplication;
+                         recovery records and volumes are not available yet.
       --skip-scan        Do not scan the created archive with CustomAV
                          (at your own risk; by default a blocked archive is
                          removed and packing fails)
@@ -954,7 +1006,7 @@ shell history; prefer FAWUSK_PASSWORD.
 func printCLIUnpackHelp(w io.Writer) {
 	fmt.Fprint(w, `Usage: fawusk unpack [options] <archive> [-d <dest>]
 
-Extracts FAW 1-4, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ and ZST archives.
+Extracts FAW 1-5, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ and ZST archives.
 The destination directory must not exist yet.
 
 Options:
@@ -962,7 +1014,7 @@ Options:
                          without extension in the current directory)
       --selected <names> Extract only the listed entries; comma-separated,
                          repeatable; a folder selects its whole subtree
-      --password <pw>    Password for FAW 4 archives (or env FAWUSK_PASSWORD)
+      --password <pw>    Password for FAW 4/5 archives (or env FAWUSK_PASSWORD)
       --yes              Allow extraction of an archive with warnings/blocks at
                          your own risk; requires an intact archive and a scan
                          covering all entries (damaged or partially scanned
@@ -985,7 +1037,7 @@ Prints archive entries without extracting them: type (d directory, - file,
 l symlink), mode, size and name ("name -> target" for FAW 4 symlinks).
 
 Options:
-      --password <pw>   Password for FAW 4 archives (or env FAWUSK_PASSWORD)
+      --password <pw>   Password for FAW 4/5 archives (or env FAWUSK_PASSWORD)
   -h, --help            Show this help
 `)
 }
@@ -1002,7 +1054,7 @@ reader if they are damaged. verify reports that as a failure (the archive was
 damaged); run verify again or use "fawusk repair" explicitly.
 
 Options:
-      --password <pw>   Password for encrypted FAW 4 archives (or env
+      --password <pw>   Password for encrypted FAW 4/5 archives (or env
                         FAWUSK_PASSWORD)
   -h, --help            Show this help
 `)

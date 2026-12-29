@@ -17,7 +17,7 @@ import (
 	"unicode/utf8"
 )
 
-const appVersion = "beta 2"
+const appVersion = "beta 3"
 const maxDirectory = uint64(64) << 20
 
 type item struct {
@@ -181,6 +181,9 @@ func (c *copying) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 func pack(ctx context.Context, inputs []string, output, format string, level int, progress report) (err error) {
+	if format == "faw5" {
+		return packFAW5(ctx, inputs, output, level, progress)
+	}
 	if format == "faw" || format == "faw4" || format == "faw4-zstd" || format == "faw4-lzma2" {
 		if format == "faw4-zstd" || format == "faw4-lzma2" {
 			o := faw4OptionsFrom(ctx)
@@ -481,6 +484,9 @@ func unpack(ctx context.Context, path, dest string, progress report) (err error)
 	_, e = f.ReadAt(prefix[:], 0)
 	f.Close()
 	if e == nil && equalBytes(prefix[:8], fawMagic[:]) {
+		if prefix[8] == 5 {
+			return walkFAW5(ctx, path, dest, progress, nil)
+		}
 		switch binary.LittleEndian.Uint16(prefix[8:10]) {
 		case 2:
 			return unpackFAW2(ctx, path, dest, progress)

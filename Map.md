@@ -4,12 +4,19 @@
 > что меняли, зачем, что это дало, где остановились, что дальше. Не переписывать историю —
 > только дописывать сверху новую запись и обновлять раздел «Текущее состояние».
 
-_Последнее обновление: 28.12.2026._
+_Последнее обновление: 29.12.2026._
 
 ## Текущее состояние
 
-- **Текущий релиз:** Fawusk **Beta 2**, Engine **2.1.0**, `lawo-av/2.1.0`, CLI `beta 2`. Код и артефакты интегрированы и прошли финальный прогон под Windows Job Object hard cap 3% CPU.
-- **Git:** ветка `main`; базовый HEAD до Beta 2 `79415d0`. Релизная точка фиксируется тегом `beta2`.
+- **Текущая рабочая версия (29.12.2026):** Fawusk **Beta 3**, Engine **3.0.0**, `lawo-av/3.0.0`, CLI `beta 3`; добавлен **FAW 5 v1**. Изменения лежат в рабочем дереве `main` **без коммита, push и GitHub-релиза**; HEAD всё ещё `2e7e9bad` (Beta 2). Локальные артефакты Beta 3 собраны в `dist/` и проверены.
+- **FAW 5 v1 (Engine 3.0.0):** контентные блоки FastCDC (64 КиБ / 256 КиБ / 1 МиБ), дедупликация внутри архива по SHA-256, сжатие каждого блока FE1/Zstd/Store с fallback в Store, опциональное шифрование AES-256-GCM (PBKDF2-HMAC-SHA256, 100 000 итераций); заголовок 64 Б, CryptoHeader 64 Б, манифест, таблица блоков 56 Б, trailer SHA-256 32 Б. API `engine/v2/faw5`: `Pack`, `Open`, `OpenReaderAt`, `Archive.Entries/Entry/Stats/Open/Verify/ExtractTo/Close`, `Options`, `Stats`, sentinel-ошибки. Ограничения: без symlink/hardlink/ACL/xattr, без recovery и томов, дедупликация только внутри одного архива, внешний криптоаудит не проводился.
+- **FAW 5 в Fawusk:** `faw5_bridge.go` (упаковка через temp + sync + `beforeArchivePublish` + `publishFile`, распаковка/предпросмотр через `extractionSink` с name guard, лимитами, CustomAV и отменой, проверка `verifyFAW5`); `archive_view.go`, `core.go`, `faw4_bridge.go`, `faw4_ui.go`, `faw_reader.go` (CustomAV читает FAW 5), `cli.go` (`pack --format faw5 --codec auto|fe1|zstd|store`, пароль, статистика дедупликации, list/unpack/verify, без recovery/volume), `uisrv.go` (формат `faw5`, stats в ответе API), `linuxui/index.html` + `app.js` (формат FAW 5 и поле пароля), `gui_windows.go` (пункт FAW 5, пароль), `internal/l10n/l10n.go`, `winres/winres.json` (3.0.0.0 / beta 3).
+- **Документация Beta 3:** `docs/FAW5.md`, обновлены `README.md`, `docs/CLI.md`, `docs/ARCHIVE_FORMATS.md`, `build.ps1`, `build.sh`, `installer/build_linux.py`, `installer/windows/fawusk.nsi`, `installer/windows/make_assets.py` (+ перегенерированы `header.bmp`/`welcome.bmp`), engine-доки (agent-1).
+- **Проверки Beta 3 (29.12.2026, все через CPU cap 3%):** root `go vet ./...` PASS; root `go test -p 1 -count=1 -timeout=600s ./...` PASS (`fawusk` 44.668 с, `internal/faw4` 29.623 с, `internal/l10n` 0.029 с, `security/fawsecurity` 0.361 с); 5 FAW 5 тестов PASS (roundtrip+dedup, encrypted, corrupt/truncated, CustomAV scan без `--skip-scan`, usage validation); engine `go vet ./...`, полный `go test -p 1 -count=1 -timeout=600s ./...` PASS (включая `engine/faw5` 0.562 с и `FuzzOpenReaderAt` 5 с/158 773 exec), `GOOS=linux GOARCH=amd64 go build ./...` PASS; root Linux build PASS; `node --check linuxui/app.js` PASS; Windows build `build.ps1` PASS (portable + NSIS setup); `Fawusk-beta3.exe version` -> `Fawusk beta 3 (engine 3.0.0; windows/amd64)`; `scripts/windows_gui_smoke.ps1` PASS; смоук собранного exe: FAW 5 `pack --codec zstd --skip-scan` 3 файла / 666 017 Б raw / 444 017 Б unique / 158 Б stored / 222 000 Б dedup saved, list/verify/unpack и SHA-256 файлов совпали. Реальный запуск Linux-бинарника и чистая Windows VM не выполнялись.
+- **Локальные артефакты Beta 3 (`dist/`):** `Fawusk-beta3.exe` 9 895 424 Б sha256 `76c6426c…`, `Fawusk-beta3-setup.exe` 3 375 185 Б `a9ff2c52…`, `Fawusk-beta3-linux-x64.tar.gz` 4 212 066 Б `1f749089…`, `Fawusk-beta3-linux-x64-installer.run` 4 224 462 Б `6a616894…`, `SHA256SUMS.txt` 371 Б (4 строки). Windows FileVersion `3.0.0.0 (beta 3)`, ProductVersion `beta 3`. Обложка Beta 3 и GitHub-релиз не делались.
+- **Не сделано из плана Beta 3:** редактор архивов/очередь операций, конвертация/перепаковка, лимиты распаковки (сверх существующих 8 ГиБ/файл и 20 ГиБ/архив), расширение CustomAV evidence/FP/FN (~2000 файлов), дифференциальный fuzz, бенчмарки FAW 5; отложено, т.к. пользователь срочно попросил FAW 5. Внешняя проверка agent-1 по Beta 3 не запрашивалась.
+- **Предыдущий опубликованный релиз:** Fawusk **Beta 2**, Engine **2.1.0**, `lawo-av/2.1.0`, CLI `beta 2`, коммит `2e7e9bad`, тег `beta2`, prerelease id `500768908`; 5 ассетов, agent-1 PASS. Артефакты и описание Beta 2 сохранены в `dist/` и docs.
+- **Git:** ветка `main`; локально и на GitHub только `main` и архивная `legacy-library`; упразднённая `new-engine` удалена. Рабочее дерево содержит незакоммиченные изменения Beta 3.
 - **Beta 2 — Engine/API:** `CodecCapabilities`, `archive.Plan`, batch Verify/Inspect/Scan с отменой и частичными результатами; FAW 4 FormatCapabilities/Inspect/Verify/PreviewRepair без смены формата; исправлены overflow в Plan и паника progress callback.
 - **Beta 2 — безопасность/надёжность:** short-write в FAW 4, полный recovery preflight до записи, обнаружение изменения/подмены томов, защищённое CustomAV-хеширование, пустой Verify завершается на 100%.
 - **Beta 2 — скорость/размер:** большой каталог FAW 4 примерно +11–17%, память −39%; Engine class matcher примерно 1,7–2,0× и 3→0 allocations; stripped Linux binary одинаковой командой −8 192 Б. Single-volume замер шумный и не используется как claim; Base64 experiment полностью отменён.
@@ -26,18 +33,20 @@ _Последнее обновление: 28.12.2026._
   - `SHA256SUMS.txt` — 379 Б, 4 строки, без self-строки (sha256 `36f63e13…`).
 - **fpCheck:** PASS — 779 файлов, raw 15 816 720 Б, zip 9 227 972 Б, coverage 875/875, non_clean 0, score 0, findings 0, EICAR 100.
 - **Объём кода (28.12.2026):** 58 978 непустых строк кода без комментариев (Engine 31 069, Fawusk Go 23 362, UI 3 622, скрипты 925); ~1 345 582 непробельных символов (1 715 625 с отступами). Тесты и доки не входят. Цель пользователя — 120 000 строк чистого кода; честно добивать обёртками нельзя, только реальные подсистемы.
-- **Независимая проверка agent-1:** PASS по Beta 1; проверка Beta 1.1 запрошена после релиза.
-- **Осталось после Beta 1.1:** внешний криптоаудит (scrypt/AES-GCM/FAW 4 v1), подпись сборок/SmartScreen, реальные прогоны Linux-дистрибутива и чистой Windows VM, `-race` в CI (локально нет gcc), длинные fuzz 60 с+ и soak; 32-битной сборки не было.
+- **Независимая проверка agent-1:** PASS по Beta 1, Beta 1.1 и Beta 2 (refs, релиз, обложка, 5 ассетов, SHA256). По Beta 3/FAW 5 независимая проверка agent-1 не запрашивалась (agent-1 сам писал engine/faw5 и его тесты).
+- **Осталось после Beta 3 (честные пробелы):** внешний криптоаудит (scrypt/AES-GCM FAW 4, PBKDF2/AES-GCM FAW 5), подпись сборок/SmartScreen, реальные прогоны Linux-дистрибутива и чистой Windows VM, `-race` в CI (локально нет gcc), длинные fuzz 60 с+ и soak; 32-битной сборки не было. Для FAW 5 нет recovery/томов/симлинков и бенчмарков.
 
 ## Быстрая навигация по коду
 
 | Путь | Что там |
 |---|---|
-| `core.go` | `appVersion = "beta 2"`, версия/брендинг |
+| `core.go` | `appVersion = "beta 3"`, версия/брендинг |
+| `faw5_bridge.go` | Мост к `engine/v2/faw5`: pack/walk/verify/stats, контекст пароля/кодека, ошибки-сентинелы |
 | `customav.go`, `customav_*.go` | CustomAV v6: правила, FP-логика, вложенные контейнеры, `avFAWVolumeName` |
 | `internal/faw4/` | FAW 4 v1: pack/read/repair/тома/шифрование; `testdata/` — 12 golden-фикстур (6 raw + 6 `.b64`) |
-| `update.go`, `update_test.go`, `update_beta_test.go` | Проверка обновлений: `alpha`/`beta`-теги, Beta = 1000+n (Beta 1 выше всех альф) |
-| `cli.go` | CLI: pack/unpack/list/verify/repair |
+| `engine/faw5/` | FAW 5 v1 (Engine 3.0.0): FastCDC-блоки, SHA-256 дедупликация, FE1/Zstd/Store, AES-256-GCM; API + тесты (зона agent-1) |
+| `update.go`, `update_test.go`, `update_beta_test.go` | Проверка обновлений: `alpha`/`beta`-теги, Beta = 1000+n (Beta 3 = 1003) |
+| `cli.go` | CLI: pack (FAW 1–5, ZIP), unpack, list, verify, repair |
 | `*_windows.go` | Windows GUI, диалоги, настройки (Esc/IDCANCEL, default-кнопки) |
 | `linuxui/` | Web UI (RU/EN, баннер Beta 1, ключ `beta1ReleaseNoticeDismissed`, headless-проверки) |
 | `engine/` | Собственный движок `module engine/v2` (нулевые сторонние зависимости): кодеки, архивы, `engine/av` |
@@ -46,7 +55,7 @@ _Последнее обновление: 28.12.2026._
 | `installer/` | `build_linux.py`, `update_sums.py`, `windows/fawusk.nsi`, `make_assets.py` |
 | `build.ps1`, `build.sh` | Сборка Windows/Linux |
 | `scripts/windows_gui_smoke.ps1`, `scripts/linux_selftest.sh` | QA-автоматизация |
-| `docs/` | USER_GUIDE, CLI, SECURITY, QA_CHECKLIST, PERF, LINUX, ARCHIVE_FORMATS, SETTINGS, FAW4, CUSTOMAV, BETA1, TESTING, WHAT_IS_NEW_BETA1, UPGRADING, FAQ, `covers/` |
+| `docs/` | USER_GUIDE, CLI, SECURITY, QA_CHECKLIST, PERF, LINUX, ARCHIVE_FORMATS, SETTINGS, FAW5, FAW4, CUSTOMAV, BETA1, TESTING, WHAT_IS_NEW_BETA1, UPGRADING, FAQ, `covers/` |
 
 ## Как проверять (коротко и без нагрузки CPU)
 
@@ -54,11 +63,24 @@ _Последнее обновление: 28.12.2026._
 - Engine: `cd engine; go vet ./...; go test -p 1 -count=1 -timeout=600s ./...; GOOS=linux go build ./...`.
 - Fawusk: `go vet ./...; go test -p 1 -count=1 -timeout=600s ./...; GOOS=linux go build ./...`.
 - UI: `node --check linuxui/app.js`; Go-тесты UI в общем прогоне.
-- Релиз Beta 2: source-only CustomAV gate сканером `dist/Fawusk-beta2.exe` — 794 верхнеуровневых файла / 890 объектов, полное покрытие, `score 0`, `findings 0`, non-clean 0; EICAR 100. `scripts/windows_gui_smoke.ps1 -Exe dist/Fawusk-beta2.exe` — PASS.
-- Сборка: `powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 -NsisDir 'C:\Program Files (x86)\NSIS'`; `python -X utf8 installer/build_linux.py`; `python -X utf8 installer/update_sums.py dist`.
+- Проверки Beta 3: `go vet ./...`; `go test -p 1 -count=1 -timeout=600s ./...`; `GOOS=linux GOARCH=amd64 go build ./...` (root и engine); `node --check linuxui/app.js`; `scripts/windows_gui_smoke.ps1 -Exe dist/Fawusk-beta3.exe`; `dist/Fawusk-beta3.exe version`. Source-only CustomAV gate, EICAR 100 и fpCheck на Beta 3 не перепрогонялись (только тест CustomAV-сканирования FAW 5 в root-тестах). Для релиза Beta 2 они проходили: 794 файла / 890 объектов, score 0, findings 0, EICAR 100.
+- Сборка: `powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 -NsisDir 'C:\Program Files (x86)\NSIS'`; `python -X utf8 installer/build_linux.py`; `python -X utf8 installer/update_sums.py dist`. В окружении перед запуском: Go bin в PATH, `GOMAXPROCS=1`, `TEMP=TMP=C:\Users\User\AppData\Local\Temp\opencode\2b_tmp`.
 - **Правила:** все тесты, vet, build, benchmark, fuzz, check-build, node/gofmt и другие executable-проверки запускать только через `C:\Users\User\.config\opencode\run_cpu_limited.ps1 -CpuPercent 3`; дополнительно `GOMAXPROCS=1`, `-p 1`; никаких фоновых fuzz/soak/бенчмарков; `generate_image` не использовать (обложки только PIL/вектор); коммиты от `14goga1000-create <14goga1000@gmail.com>`; токен GitHub не хранить в `UserInfoOpenCode`; обложка в первой строке тела релиза — ровно один `<img>`; SHA256SUMS только по файлам текущей версии; agent-1 не пинговать без нужды.
 
 ## Хронология изменений (новое сверху)
+
+### 29.12.2026 — Beta 3: FAW 5 v1, Engine 3.0.0 (рабочее дерево, локальные артефакты)
+- **FAW 5 v1:** `engine/faw5` (agent-1) — контентные FastCDC-блоки, дедупликация по SHA-256 внутри архива, блочное сжатие FE1/Zstd/Store, опциональное AES-256-GCM (+PBKDF2-HMAC-SHA256); манифест/таблица блоков/trailer; API `Pack/Open/OpenReaderAt/Archive`. Спецификация: `docs/FAW5.md`. FAW 4 v1 не менялся и остаётся читаемым/создаваемым.
+- **Root/UI/CLI:** `faw5_bridge.go` + тесты; `archive_view.go`, `core.go`, `faw4_bridge.go`, `faw4_ui.go`, `faw_reader.go` (CustomAV/`NewFawReader` допускает v5); `cli.go` (`--format faw5`, `--codec auto|fe1|zstd|store`, пароль, stats, list/unpack/verify); `uisrv.go`; `linuxui`; `gui_windows.go`; `internal/l10n/l10n.go`; `winres/winres.json` (3.0.0.0/beta 3); версии `beta 3` / Engine 3.0.0 / `lawo-av/3.0.0`.
+- **Скрипты/установщики/доки:** `build.ps1`, `build.sh`, `installer/build_linux.py`, `installer/windows/fawusk.nsi`, `make_assets.py` (+ BMP), `README.md`, `docs/CLI.md`, `docs/ARCHIVE_FORMATS.md`, новый `docs/FAW5.md`; engine-доки обновлены agent-1.
+- **Проверено (CPU cap 3%):** root vet + полный test PASS (root 44.668 с); 5 FAW 5 тестов PASS; engine vet + полный test PASS (`faw5` 0.562 с, FuzzOpenReaderAt 5 с/158 773 exec) + Linux build PASS; root Linux build PASS; `node --check` PASS; Windows `build.ps1` PASS; GUI smoke PASS; собранный exe `version` -> beta 3/engine 3.0.0; смоук FAW 5 на exe: 222 000 Б dedup saved, list/verify/unpack и SHA-256 совпали.
+- **Артефакты Beta 3 в `dist/`:** exe 9 895 424 Б `76c6426c…`, setup 3 375 185 Б `a9ff2c52…`, linux tar.gz 4 212 066 Б `1f749089…`, installer.run 4 224 462 Б `6a616894…`, SHA256SUMS 371 Б. Коммит/push/тег/GitHub-релиз/обложка Beta 3 не делались.
+- **Не сделано/отложено:** редактор архивов и очередь, конвертация, новые лимиты распаковки, CustomAV evidence/FP-корпус, дифференциальный fuzz, бенчмарки FAW 5; реальный Linux/VM прогон; внешний криптоаудит; source-only FP/EICAR gate для Beta 3.
+
+### 28.12.2026 — Beta 2: Engine 2.1.0, релиз и удаление `new-engine`
+- Опубликован Beta 2: коммит `2e7e9bad`, annotated tag `beta2`, prerelease id `500768908`, 5 ассетов и SHA256SUMS (4 строки), обложка `RELEASE_COVER_BETA2.png` 314 147 Б; agent-1 независимо подтвердил PASS.
+- Упразднённая ветка `new-engine` удалена локально и на GitHub; остались `main` и `legacy-library`.
+- Основное: Engine API (`CodecCapabilities`, `archive.Plan`, batch Verify/Inspect/Scan), FAW 4 read-only Inspect/Verify/PreviewRepair, защита от short-write/подмены томов, конкурентный прогресс и приватная история web UI.
 
 ### 28.12.2026 — Beta 1.1: глубокий баг-хант (44 фикса), Engine 2.0.1, релиз
 - **44 реальных бага** найдено и исправлено (каждый с регресс-тестом): **18 engine** (short-write/ошибки в faweng/archive/zstd; nil-аргументы/ctx в faweng/deflate/xz/facade; RAR3 ext times, ZIP DOS-даты, PDF CR, CFB truncated, strconvx prefix underscore, полное чтение + io.EOF в archive/pefmt); **8 Fawusk/FAW 4** (переполнения/phdr/PT_INTERP → паника ELF; CFB циклическая FAT 69 КБ → 50 МБ; потеря base64 >2 МиБ; мёртвый FAW 4 priority prefetch; потеря ошибки Close() при распаковке; путаница форматов в GUI после смены языка; `.env` → `.faw`); **18 web UI/UI-сервер** (HTTP-методы включая GET /api/quit; строгий JSON; валидации snooze/пароль/путь; FIFO; симлинк-папки; Content-Disposition; inline-видео; state snapshot; concurrent activeN; фронт: sessionStorage-токен, локализованный 403, пароль после unlock, имена распаковки, bold-модалка, подсказка).

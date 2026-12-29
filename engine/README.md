@@ -1,4 +1,4 @@
-# Engine 2.1.0 - own zero-dependency engine for Fawusk and CustomAV
+# Engine 3.0.0 - own zero-dependency engine for Fawusk and CustomAV
 
 This directory is the **engine/** module (`module engine/v2`, Go 1.25 directive) used by Fawusk on the `main` branch. It is a single self-contained Go engine: **no external modules, no third-party libraries, no downloads**. The Go standard library is used only behind documented ABI boundary seams (`internal/iox`, `contextx`, `timex`, `sys`, `fmtx`) to keep `io`/`context`/`time`/`os` types in public Go signatures; production `av`, `archive`, `cmd/fawarc` and `facade` contain no direct stdlib imports and every codec/parser is implemented inside the module.
 
@@ -16,7 +16,8 @@ This directory is the **engine/** module (`module engine/v2`, Go 1.25 directive)
   - `NewXZReader`, `NewXZReaderOptions`, `NewXZWriter`;
   - `OpenRARReader`, `NewRARReader`, `RARFileHeader`, `RAROptions`, `RARLink*`, `ErrRAR*`;
   - `OpenSevenZip`, `NewSevenZipReader`, `SevenZipFile`, `SevenZipReader`, `SevenZipReadCloser`, `SevenZipReadError`, `ErrSevenZipUnsupported`;
-  - `Version = "2.1.0"`.
+  - **FAW 5 v1 (`engine/faw5`):** content-defined FastCDC chunks (defaults 64 KiB / 256 KiB / 1 MiB), SHA-256 dedup, per-chunk FE1/Zstandard/store with automatic store fallback, optional AES-256-GCM encryption of chunks and metadata with PBKDF2-HMAC-SHA256 (100000 iterations), manifest, SHA-256 trailer, streaming `Open(name)`, `Verify`, safe `ExtractTo` (symlink/traversal protection), `Pack`/`Open`/`OpenReaderAt` (this package uses Go standard library directly: crypto, os, io, path/filepath; still zero external modules);
+  - `Version = "3.0.0"`.
 - **Subpackages of the same module:** `engine/archive` (FAWARC01 archive layer + context-aware APIs, `cmd/fawarc`), `engine/av` (library-free CustomAV v2 static antivirus engine: streaming `Scan`/`ScanReader`, `SignatureDB` v1/v2, report v2, PE/ELF/PDF/Office/CFB/MS-OVBA detectors, `ScanFAWARC`/`ScanFAWENG`), `engine/cmd/engine` CLI.
 
 ## Usage
@@ -24,7 +25,7 @@ This directory is the **engine/** module (`module engine/v2`, Go 1.25 directive)
 From the Fawusk repository root, `Fawusk/go.mod` contains only a local module reference — no external `require`, no `go.sum`:
 
 ```go
-require engine/v2 v2.1.0
+require engine/v2 v3.0.0
 replace engine/v2 => ./engine
 ```
 
@@ -155,3 +156,11 @@ See `ROADMAP.md`. Current milestone: **Engine 2.1.0 / lawo-av/2.1.0 / Fawusk Bet
 - 18 real fixes with regression tests: short-write/error propagation in internal/faweng (ReadAll/Extract/Writer/NewWriter), archive Pack/WriteEntry, internal/zstd Encoder and zstd writer Write-after-Close; nil args/nil ctx validation (faweng Compress/Decompress, deflate reader/writer, xz NewReaderOptions, facade ScanArchive/Extract); parser correctness (RAR3 ext times n=1/2, ZIP DOS invalid-date rejection, PDF CR EOL, CFB truncated stream rejection, strconvx prefix underscore parity); full-read+EOF acceptance in archive ReaderAt and pefmt readExact.
 - Fuzz 15s/target sequential GOMAXPROCS=2 -p 1 PASS, no crashes: FuzzLZMA1 367434, FuzzLZMA2 83074, FuzzNewReader(xz) 105453, FuzzDecodeBlock 557855, FuzzScanAVInput 426838, FuzzOpenIndexed 91944, FuzzCompileMatch 720585 execs.
 - Build: go vet ./... = 0; go test -p 1 -count=1 -timeout=600s ./... PASS; GOOS=linux go build ./... = 0; zero-byte .go = 0.
+
+## Engine 3.0.0 / FAW 5 v1 (Fawusk Beta 3)
+
+- Versions: Engine 3.0.0 / lawo-av/3.0.0 / faweng API 3.0.0; module engine/v2. Root go.mod and app version are handled by the main Fawusk session.
+- New package `engine/v2/faw5`: FAW 5 v1 container with magic `FAWUSK\r\n`, version byte 5; FastCDC chunking (default 64 KiB / 256 KiB / 1 MiB), SHA-256 dedup, per-chunk store/FE1/Zstd, optional AES-256-GCM encryption for chunks and metadata with PBKDF2-HMAC-SHA256 (100000 iterations), SHA-256 trailer, streaming `Open(name)`, `Verify`, and safe `ExtractTo`.
+- Verified under 3% CPU hard cap: `go test ./faw5` PASS (roundtrip all codecs, dedup stats, deterministic plain pack, encrypted missing/wrong/corrupt, malformed/fuzz-style mutations, symlink/traversal safety, short writers, path open/close); `FuzzOpenReaderAt` 5s PASS, 158773 execs.
+- Engine-wide validation under 3% CPU cap: `go vet ./...` = 0; `go test -p 1 -count=1 -timeout=600s ./...` PASS (all packages, including faw5); `GOOS=linux go build ./...` = 0.
+- No performance claims for FAW 5 were measured in this round; no changes to FAW 1-4 formats.

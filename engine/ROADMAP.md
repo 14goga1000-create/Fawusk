@@ -1,6 +1,13 @@
-# Engine 2.1.0 Roadmap
+# Engine 3.0.0 Roadmap
 
-## Current milestone: Engine 2.1.0 / lawo-av/2.1.0 (Fawusk Beta 2)
+## Current milestone: Engine 3.0.0 / lawo-av/3.0.0 (Fawusk Beta 3, FAW 5 v1)
+
+- [x] FAW 5 v1 container package `engine/v2/faw5`: FastCDC chunking, SHA-256 dedup, FE1/zstd/store codecs, optional AES-256-GCM + PBKDF2-HMAC-SHA256 encryption, manifest/trailer, streaming `Open`, `Verify`, safe `ExtractTo`.
+- [x] `faw5` tests PASS under 3% CPU cap: roundtrip for all codecs, dedup, deterministic plain pack, encryption (missing/wrong/corrupt), malformed input/fuzz-style mutations, symlink/traversal protection, short-writer errors, path open/close; `FuzzOpenReaderAt` 5s PASS (158,773 execs).
+- [x] Final engine-wide validation PASS under 3% CPU cap: `go vet ./...` = 0; `go test -p 1 -count=1 -timeout=600s ./...` PASS (including `engine/v2/faw5`); `GOOS=linux go build ./...` = 0.
+- Host integration, CLI/UI, release notes and release build are handled outside `engine/**` by the main Fawusk session.
+
+## Historical milestone: Engine 2.1.0 / lawo-av/2.1.0 (Fawusk Beta 2)
 
 - [x] Pattern matcher scratch pooling: measured `MatchClass64KiB` improvement from 1.050-1.097 ms / 65-68 MB/s / 3 allocs to 567-617 us / 116-126 MB/s / 0 allocs, approximately **1.7-2.0x**.
 - [x] Batch facade API: `VerifyBatch`, `InspectBatch`, `ScanBatch`, batch options/progress/item/result types, limits, cancellation, partial results, and panic-isolated progress callbacks.

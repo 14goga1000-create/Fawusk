@@ -174,6 +174,11 @@ func archiveVersion(p string) (int, error) {
 	var h [10]byte
 	n, e := io.ReadFull(f, h[:])
 	if n >= 10 && equalBytes(h[:8], fawMagic[:]) {
+		// FAW 5 stores the version in one byte and flags in the next byte,
+		// so the low byte must be read without folding flags into the version.
+		if h[8] == 5 {
+			return 5, nil
+		}
 		v := int(binary.LittleEndian.Uint16(h[8:10]))
 		if v < 1 || v > 4 {
 			return 0, errors.New(tr("Неподдерживаемая версия архива"))
@@ -215,6 +220,8 @@ func scanArchive(ctx context.Context, p string, progress report) ([]archiveEntry
 			}
 		case 4:
 			e = walkFAW4(ctx, p, "", progress, visit)
+		case 5:
+			e = walkFAW5(ctx, p, "", progress, visit)
 		default:
 			e = errors.New(tr("Неподдерживаемая версия архива"))
 		}

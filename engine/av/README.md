@@ -1,4 +1,4 @@
-# engine/av — независимый антивирусный движок (lawo-av/2.1.0, CustomAV v6)
+# engine/av — независимый антивирусный движок (lawo-av/3.0.0, CustomAV v6)
 
 `engine/av` (ранее `lawo/av`) — собственный статический антивирусный движок без сторонних библиотек и без импортов из Fawusk: только стандартная библиотека Go и `engine`/`engine/archive`. Проверяемые файлы не исполняются, сеть/телеметрия и файловые allowlist’ы не используются.
 
@@ -123,3 +123,9 @@
 - 18 real fixes with regression tests: short-write/error propagation in internal/faweng (ReadAll/Extract/Writer/NewWriter), archive Pack/WriteEntry, internal/zstd Encoder and zstd writer Write-after-Close; nil args/nil ctx validation (faweng Compress/Decompress, deflate reader/writer, xz NewReaderOptions, facade ScanArchive/Extract); parser correctness (RAR3 ext times n=1/2, ZIP DOS invalid-date rejection, PDF CR EOL, CFB truncated stream rejection, strconvx prefix underscore parity); full-read+EOF acceptance in archive ReaderAt and pefmt readExact.
 - Fuzz 15s/target sequential GOMAXPROCS=2 -p 1 PASS, no crashes: FuzzLZMA1 367434, FuzzLZMA2 83074, FuzzNewReader(xz) 105453, FuzzDecodeBlock 557855, FuzzScanAVInput 426838, FuzzOpenIndexed 91944, FuzzCompileMatch 720585 execs.
 - Build: go vet ./... = 0; go test -p 1 -count=1 -timeout=600s ./... PASS; GOOS=linux go build ./... = 0; zero-byte .go = 0.
+
+## Engine 3.0.0 / lawo-av 3.0.0 (FAW 5 v1)
+
+- Versions bumped to `lawo-av/3.0.0` (`version` 3.0.0); AV report JSON schema remains v2-compatible.
+- Engine-wide validation under 3% CPU cap: `go vet ./...` = 0; `go test -p 1 -count=1 -timeout=600s ./...` PASS (including av); Linux build OK.
+- FAW 5 engine package `engine/v2/faw5` added; CustomAV detector behavior unchanged in this round. No new AV FP/EICAR run was claimed in this round.

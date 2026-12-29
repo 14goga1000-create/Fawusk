@@ -11,9 +11,10 @@ import (
 
 // Unknown FAW header versions must be reported as an unsupported archive, not
 // silently treated as a plain file / ZIP even when the extension is different.
+// Version 5 is the FAW 5 format and is covered by the FAW 5 tests.
 func TestFAWMagicUnknownVersionRejected(t *testing.T) {
 	dir := t.TempDir()
-	for _, v := range []byte{0, 5, 255} {
+	for _, v := range []byte{0, 6, 255} {
 		p := filepath.Join(dir, "fake.zip")
 		h := make([]byte, 64)
 		copy(h, fawMagic[:])

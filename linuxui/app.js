@@ -128,6 +128,7 @@
 
   /* New RU strings (kept symmetric with the EN block below). Passwords are never stored. */
   Object.assign(I18N.ru, {
+    fmtFaw5: 'FAW 5 · дедупликация (блоки)', faw5BoxTitle: 'FAW 5 · дедупликация и шифрование', chipDedup: 'блоки переменного размера',
     fmtFaw4: 'FAW 4 · авто (лучший из Zstd/LZMA2)', fmtFaw4Zstd: 'FAW 4 · Zstd (быстро)', fmtFaw4Lzma: 'FAW 4 · LZMA2 (максимум)',
     password: 'Пароль', passSetPh: 'пусто — без шифрования', passOptPh: 'если архив зашифрован',
     recovery: 'Восстановление', recOff: 'без RR', volume: 'Том, МБ',
@@ -221,6 +222,7 @@
   });
 
   Object.assign(I18N.en, {
+    fmtFaw5: 'FAW 5 · deduplication (chunked)', faw5BoxTitle: 'FAW 5 · deduplication and encryption', chipDedup: 'content-defined chunks',
     fmtFaw4: 'FAW 4 · auto (best of Zstd/LZMA2)', fmtFaw4Zstd: 'FAW 4 · Zstd (fast)', fmtFaw4Lzma: 'FAW 4 · LZMA2 (maximum)',
     password: 'Password', passSetPh: 'empty — no encryption', passOptPh: 'if the archive is encrypted',
     recovery: 'Recovery', recOff: 'no RR', volume: 'Volume, MB',
@@ -313,7 +315,7 @@
     brFallback: 'Could not open the folder ({e}). Trying {path}.'
   });
 
-  var FORMATS = ['faw4', 'faw4-zstd', 'faw4-lzma2', 'faw3', 'faw2', 'faw1', 'zip'];
+  var FORMATS = ['faw5', 'faw4', 'faw4-zstd', 'faw4-lzma2', 'faw3', 'faw2', 'faw1', 'zip'];
   var PREFS_KEY = 'fawusk.ui.prefs.v1';
   var ACTIVITY_KEY = 'fawusk.ui.activity.v1';
   var ACTIVITY_MAX = 20;
@@ -1144,6 +1146,7 @@
   }
   function formatName(fmt) {
     switch (fmt) {
+      case 'faw5': return 'FAW 5 · dedup';
       case 'faw4': return 'FAW 4 · auto';
       case 'faw4-zstd': return 'FAW 4 · Zstd';
       case 'faw4-lzma2': return 'FAW 4 · LZMA2';
@@ -1191,6 +1194,11 @@
         var vol = parseInt($('packVolume').value, 10) || 0;
         list.push(vol > 0 ? chip(t('chipVol', { n: vol }), 'chip-vol') : chip(t('chipNoVol'), 'chip-muted'));
         chips.innerHTML = list.join('');
+      } else if (fmt === 'faw5') {
+        var list5 = [];
+        list5.push(chip(t('chipDedup'), 'chip-codec'));
+        list5.push($('packPassword').value ? chip(t('chipEnc'), 'chip-enc') : chip(t('chipNoEnc'), 'chip-muted'));
+        chips.innerHTML = list5.join('');
       } else chips.innerHTML = '';
     }
     updatePwMeter();
@@ -2002,7 +2010,8 @@
       return;
     }
     var f4on = format.indexOf('faw4') === 0;
-    var password = f4on ? $('packPassword').value : '';
+    var encOn = f4on || format === 'faw5';
+    var password = encOn ? $('packPassword').value : '';
     if (password.length > 1024) { toast(t('passTooLong'), 'err'); try { $('packPassword').focus(); } catch (e) {} return; }
     var recovery = f4on ? (parseInt($('packRecovery').value, 10) || 0) : 0;
     if ([0, 1, 2, 3, 5].indexOf(recovery) < 0) recovery = 0;
@@ -2013,14 +2022,17 @@
       return;
     }
     var volume = volRaw === '' ? 0 : Number(volRaw);
-    var f4 = f4on ? { password: password, recovery: recovery, volume_mb: volume } : null;
+    var f4 = encOn ? { password: password, recovery: recovery, volume_mb: volume } : null;
     var cnt = packCount();
     var src = cnt > 0 ? t('sourceSel', { n: cnt }) : (t('sourceCur') + ': ' + S.path);
     var chips = [];
     if (f4) {
+      if (format === 'faw5') chips.push(chip(t('chipDedup'), 'chip-codec'));
       chips.push(chip(password ? t('chipEnc') : t('chipNoEnc'), password ? 'chip-enc' : 'chip-muted'));
-      chips.push(chip(recovery > 0 ? t('chipRec', { n: recovery }) : t('chipNoRec'), recovery > 0 ? 'chip-rec' : 'chip-muted'));
-      chips.push(chip(volume > 0 ? t('chipVol', { n: volume }) : t('chipNoVol'), volume > 0 ? 'chip-vol' : 'chip-muted'));
+      if (f4on) {
+        chips.push(chip(recovery > 0 ? t('chipRec', { n: recovery }) : t('chipNoRec'), recovery > 0 ? 'chip-rec' : 'chip-muted'));
+        chips.push(chip(volume > 0 ? t('chipVol', { n: volume }) : t('chipNoVol'), volume > 0 ? 'chip-vol' : 'chip-muted'));
+      }
     }
     var body = '<div class="confirm">' +
       '<div class="confirm-grid">' +
@@ -2028,7 +2040,7 @@
         '<div class="confirm-row"><span class="k">' + esc(t('formatW')) + '</span><span class="v">' + esc(formatName(format)) + '</span></div>' +
         '<div class="confirm-row"><span class="k">' + esc(t('levelW')) + '</span><span class="v">' + esc(levelName(String(level))) + '</span></div>' +
         '<div class="confirm-row"><span class="k">' + esc(t('outputW')) + '</span><span class="v mono">' + esc(output) + '</span></div>' +
-        (f4 ? '<div class="confirm-row"><span class="k">FAW 4</span><span class="v"><span class="chips">' + chips.join('') + '</span></span></div>' : '') +
+        (f4 ? '<div class="confirm-row"><span class="k">' + (format === 'faw5' ? 'FAW 5' : 'FAW 4') + '</span><span class="v"><span class="chips">' + chips.join('') + '</span></span></div>' : '') +
       '</div>' +
       '<label class="check-card" for="pkSkip"><input type="checkbox" id="pkSkip"><span>' + esc(t('skipScan')) + '</span></label>' +
       '<div class="note" id="pkWarn">' + esc(t('skipWarn')) + '</div>' +
@@ -2725,11 +2737,23 @@
   });
 
   function syncFaw4Opts() {
-    var on = $('format').value.indexOf('faw4') === 0;
+    var val = $('format').value;
+    var f4on = val.indexOf('faw4') === 0;
+    var on = f4on || val === 'faw5';
     var els = document.querySelectorAll('.faw4-opt');
     for (var i = 0; i < els.length; i++) els[i].classList.toggle('hidden', !on);
+    var f4f = document.querySelectorAll('.faw4-field');
+    for (var j = 0; j < f4f.length; j++) f4f[j].classList.toggle('hidden', !f4on);
     var only = $('faw4Only');
     if (only) only.classList.toggle('hidden', on);
+    var box = $('faw4Box');
+    if (box) {
+      var title = box.querySelector('[data-i18n="faw4BoxTitle"]');
+      if (title) {
+        title.setAttribute('data-i18n', val === 'faw5' ? 'faw5BoxTitle' : 'faw4BoxTitle');
+        title.textContent = t(val === 'faw5' ? 'faw5BoxTitle' : 'faw4BoxTitle');
+      }
+    }
   }
   $('format').addEventListener('change', function () {
     syncFaw4Opts();

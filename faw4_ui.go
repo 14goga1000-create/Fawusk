@@ -25,6 +25,9 @@ func faw4FormatToken(format string) (base string, codec string) {
 // withPackFormat injects FAW 4 packing options into ctx for pack entry points.
 func withPackFormat(ctx context.Context, format, password string, recoveryPercent, volumeMB int) context.Context {
 	base, codec := faw4FormatToken(format)
+	if base == "faw5" {
+		return withFAW5Password(ctx, password)
+	}
 	if base != "faw4" {
 		return ctx
 	}

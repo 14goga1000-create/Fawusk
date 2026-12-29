@@ -19,7 +19,7 @@ func NewFawReader(p string) (*FawReader, error) {
 	if e != nil {
 		return nil, e
 	}
-	if v < 1 || v > 4 {
+	if v < 1 || v > 5 {
 		return nil, errors.New(tr("Неверная сигнатура или неподдерживаемая версия FAW"))
 	}
 	return &FawReader{p, v}, nil

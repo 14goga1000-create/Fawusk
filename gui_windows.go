@@ -266,6 +266,7 @@ type archiveFormatChoice struct {
 }
 
 var archiveFormatChoices = []archiveFormatChoice{
+	{"faw5", "FAW 5 · дедупликация"},
 	{"faw4", "FAW 4 · Авто (макс.)"},
 	{"faw4-zstd", "FAW 4 · Zstd (быстро)"},
 	{"faw4-lzma2", "FAW 4 · LZMA2 (максимум)"},
@@ -570,7 +571,13 @@ func doPack() {
 		return
 	}
 	var f4 faw4Options
-	if baseFormat == "faw4" {
+	if baseFormat == "faw5" {
+		pw, ok := askArchivePassword()
+		if !ok {
+			return
+		}
+		f4 = faw4Options{Password: pw}
+	} else if baseFormat == "faw4" {
 		pw, rec, vol, ok := faw4OptionsDialog()
 		if !ok {
 			return
@@ -608,7 +615,7 @@ func launchReviewedPack(r *packReview) {
 	taskKind = "pack"
 	setBusy(true)
 	ctx = startUIWork(ctx, "prepare")
-	if r.Format == "faw4" {
+	if r.Format == "faw4" || r.Format == "faw5" {
 		ctx = withFAW4Options(ctx, r.F4)
 	}
 	send.Call(controls[idProgress], 0x402, 0, 0)
@@ -766,7 +773,7 @@ func popup(id int, opening bool) {
 	case 1014:
 		showSettings()
 	case 1009:
-		message("Fawusk "+appVersion, "Fawusk "+appVersion+tr("\n\nАрхиватор для Windows и Linux на собственном Engine 2.1.0.\nFAW 4 v1: Zstd/LZMA2/автовыбор, AES-256-GCM, восстановление 1–5% и многотомные архивы.\nСоздание: FAW 1–4 и ZIP.\nЧтение: FAW 1–4, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ и ZST.\n\nФормат FAW 4 v1 совместим с Beta 1/1.1. Внешние архиваторы и облачные сервисы не требуются.\nCustomAV выполняет ограниченный статический анализ и не заменяет полноценный антивирус.\nBeta-версия: храните резервные копии важных данных."), 0x40)
+		message("Fawusk "+appVersion, "Fawusk "+appVersion+tr("\n\nАрхиватор для Windows и Linux на собственном Engine 3.0.0.\nFAW 5 v1: контентные блоки с дедупликацией, FE1/Zstd/Store и AES-256-GCM.\nFAW 4 v1: Zstd/LZMA2/автовыбор, AES-256-GCM, восстановление 1–5% и многотомные архивы.\nСоздание: FAW 1–5 и ZIP.\nЧтение: FAW 1–5, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ и ZST.\n\nФормат FAW 4 v1 совместим с Beta 1/1.1. Внешние архиваторы и облачные сервисы не требуются.\nCustomAV выполняет ограниченный статический анализ и не заменяет полноценный антивирус.\nBeta-версия: храните резервные копии важных данных."), 0x40)
 	}
 }
 func pathProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {

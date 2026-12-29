@@ -203,7 +203,7 @@ func uiWorkContext(r *http.Request) (context.Context, string) {
 
 func validFormat(f string) bool {
 	switch f {
-	case "faw4", "faw4-zstd", "faw4-lzma2", "faw3", "faw2", "faw1", "zip":
+	case "faw5", "faw4", "faw4-zstd", "faw4-lzma2", "faw3", "faw2", "faw1", "zip":
 		return true
 	}
 	return false
@@ -484,8 +484,12 @@ func (s *uiServer) apiPack(w http.ResponseWriter, r *http.Request) {
 		uiError(w, 400, errors.New("invalid volume size"))
 		return
 	}
-	if (req.Password != "" || req.Recovery > 0 || req.VolumeMB > 0) && !strings.HasPrefix(req.Format, "faw4") {
-		uiError(w, 400, errors.New("password, recovery and volumes are supported only by FAW 4"))
+	if (req.Recovery > 0 || req.VolumeMB > 0) && !strings.HasPrefix(req.Format, "faw4") {
+		uiError(w, 400, errors.New("recovery and volumes are supported only by FAW 4"))
+		return
+	}
+	if req.Password != "" && !strings.HasPrefix(req.Format, "faw4") && req.Format != "faw5" {
+		uiError(w, 400, errors.New("password is supported only by FAW 4 and FAW 5"))
 		return
 	}
 	if len(req.Password) > 1024 {
@@ -553,6 +557,15 @@ func (s *uiServer) apiPack(w http.ResponseWriter, r *http.Request) {
 	}
 	if res != nil {
 		resp["av"] = makeUIReport(*res)
+	}
+	if e == nil && req.Format == "faw5" {
+		if st, se := faw5ArchiveStats(withFAW5Password(context.Background(), req.Password), out); se == nil {
+			resp["faw5"] = map[string]any{
+				"files": st.Files, "dirs": st.Dirs, "raw_bytes": st.RawBytes,
+				"unique_bytes": st.UniqueBytes, "unique_chunks": st.UniqueChunks,
+				"stored_bytes": st.StoredBytes, "dedup_saved": st.DedupSaved,
+			}
+		}
 	}
 	writeUIJSON(w, 200, resp)
 }
