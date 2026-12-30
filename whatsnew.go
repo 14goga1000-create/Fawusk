@@ -78,9 +78,9 @@ func markWhatsNewSeen() error {
 }
 
 func whatsNewNotes(version, language string) (string, string) {
-	title := "Что нового в Fawusk Beta 8"
+	title := "Что нового в Fawusk Beta 8.1"
 	lines := []string{
-		"Fawusk Beta 8 · Engine 4.3.0",
+		"Fawusk Beta 8.1 · Engine 4.3.0",
 		"",
 		"• Ускорен запуск: окно появляется быстрее, таблица и анимации кнопок создаются после показа.",
 		"• Исправлено обрезанное окно загрузки обновления — кнопки «Установить и закрыть» и «Позже» теперь видны полностью.",
@@ -92,9 +92,9 @@ func whatsNewNotes(version, language string) (string, string) {
 		"Спасибо, что пользуетесь Fawusk!",
 	}
 	if strings.EqualFold(strings.TrimSpace(language), "EN") {
-		title = "What's new in Fawusk Beta 8"
+		title = "What's new in Fawusk Beta 8.1"
 		lines = []string{
-			"Fawusk Beta 8 · Engine 4.3.0",
+			"Fawusk Beta 8.1 · Engine 4.3.0",
 			"",
 			"• Faster startup: the main window appears sooner; the file table and button hover effects are created after it is shown.",
 			"• Fixed the clipped update download dialog — the Install and close and Later buttons are fully visible now.",

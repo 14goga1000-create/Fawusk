@@ -23,7 +23,7 @@ func TestWhatsNewSeenStateAndLanguage(t *testing.T) {
 	if err != nil || !strings.Contains(string(raw), appVersion) {
 		t.Fatalf("state file missing version: %v %q", err, raw)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "whats-new.json"), []byte(`{"version":"beta 7.1"}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "whats-new.json"), []byte(`{"version":"beta 8"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if !shouldShowWhatsNew() {
@@ -37,7 +37,7 @@ func TestWhatsNewSeenStateAndLanguage(t *testing.T) {
 	}
 	ruTitle, ruBody := whatsNewNotes(appVersion, "RU")
 	enTitle, enBody := whatsNewNotes(appVersion, "EN")
-	if ruTitle == enTitle || !strings.Contains(ruTitle, "Beta 8") || !strings.Contains(enTitle, "What's new") {
+	if ruTitle == enTitle || !strings.Contains(ruTitle, "Beta 8.1") || !strings.Contains(enTitle, "What's new") {
 		t.Fatalf("titles wrong: %q / %q", ruTitle, enTitle)
 	}
 	if !strings.Contains(ruBody, "Engine 4.3.0") || !strings.Contains(enBody, "Engine 4.3.0") || !strings.Contains(ruBody, "FAW 5") {

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -68,10 +69,10 @@ func updInstProc(h uintptr, m uint32, w, l uintptr) uintptr {
 	switch m {
 	case 0x1:
 		updInstHwnd = h
-		updInstStatus = updInstControl(updInstStatusID, "STATIC", tr("Загрузка обновления…"), 0, 22, 18, 456, 48)
-		updInstBar = updInstControl(updInstBarID, "msctls_progress32", "", 0x1, 22, 68, 456, 18)
-		updInstPrimary = updInstControl(updInstPrimaryID, "BUTTON", tr("Загрузка…"), 0x1, 218, 108, 130, 32)
-		updInstSecondary = updInstControl(updInstCancelID, "BUTTON", tr("Отмена"), 0x0, 356, 108, 120, 32)
+		updInstStatus = updInstControl(updInstStatusID, "STATIC", tr("Загрузка обновления…"), 0, 24, 18, 492, 78)
+		updInstBar = updInstControl(updInstBarID, "msctls_progress32", "", 0x1, 24, 104, 492, 18)
+		updInstPrimary = updInstControl(updInstPrimaryID, "BUTTON", tr("Загрузка…"), 0x1, 204, 156, 184, 36)
+		updInstSecondary = updInstControl(updInstCancelID, "BUTTON", tr("Отмена"), 0x0, 400, 156, 116, 36)
 		enable.Call(updInstPrimary, 0)
 		return 0
 	case wmUpdateDlStatus:
@@ -207,7 +208,8 @@ func launchWindowsUpdateInstaller(path string) error {
 }
 
 func runWindowsUpdateInstall(info updateInfo) bool {
-	if !updateDownloadAvailable(info) {
+	preview := os.Getenv("FAWUSK_UPDATE_PREVIEW") == "1"
+	if !preview && !updateDownloadAvailable(info) {
 		openUpdateURL(info.URL)
 		return false
 	}
@@ -227,7 +229,10 @@ func runWindowsUpdateInstall(info updateInfo) bool {
 		}
 		updInstRegistered = true
 	}
-	w, h := scaled(500), scaled(204)
+	clientW, clientH := scaled(540), scaled(214)
+	wr := rect{0, 0, clientW, clientH}
+	proc(user, "AdjustWindowRectEx").Call(uintptr(unsafe.Pointer(&wr)), 0x00C80000, 0, 0)
+	w, h := wr.Right-wr.Left, wr.Bottom-wr.Top
 	x, y := centeredOnWorkArea(w, h)
 	mainIconic, _, _ := proc(user, "IsIconic").Call(mainWindow)
 	hwnd, _, _ := createWindow.Call(0x1, ptr(u("FawuskUpdateDialog")), ptr(u(tr("Обновление Fawusk"))), 0x00C80000,
@@ -244,7 +249,18 @@ func runWindowsUpdateInstall(info updateInfo) bool {
 		}
 	}()
 
-	startWindowsUpdateDownload(hwnd, info)
+	if preview {
+		updInstMu.Lock()
+		updInstLabel = info.Label
+		updInstErr = nil
+		updInstPath = ""
+		updInstMu.Unlock()
+		time.AfterFunc(250*time.Millisecond, func() {
+			proc(user, "PostMessageW").Call(hwnd, wmUpdateDlDone, 0, 0)
+		})
+	} else {
+		startWindowsUpdateDownload(hwnd, info)
+	}
 	forceForegroundWindow(hwnd)
 	var m msg
 	for {

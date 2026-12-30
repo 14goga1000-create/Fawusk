@@ -1,4 +1,20 @@
-# Fawusk - Beta 8 (Engine 4.3.0)
+# Fawusk - Beta 8.1 (Engine 4.3.0)
+
+> **Beta 8.1 — исправление окна обновления и имени процесса.** Окно загрузки/установки обновления теперь подбирает размер от клиентской области через `AdjustWindowRectEx`, поэтому кнопки «Установить и закрыть» и «Позже» видны полностью при любом DPI; окно предложения обновления тоже. Установщик кладёт настоящий exe как версионированный `Fawusk-beta8.1.exe`, а `Fawusk.exe` оставляет крошечным launcher-стабом для совместимости со старым обновлением и ярлыками — Windows Task Manager показывает актуальное имя процесса вместо закэшированного «Fawusk Beta 6». Остальное из Beta 8 сохранено: «Что нового» на языке приложения, просмотр EXE как папки, ускоренная инициализация, движок 4.3.0. Подробности: [docs/WHAT_IS_NEW_BETA8_1.md](docs/WHAT_IS_NEW_BETA8_1.md), [Map.md](Map.md).
+
+**Бета-версия:** храните резервные копии важных данных. Установщики не подписаны; внешний криптоаудит, реальный Linux/Red OS и длительные fuzz/soak-прогоны остаются на будущее.
+
+### New in Beta 8.1 - update dialog and process name fix
+
+- **Update dialog fits all buttons:** both update installer and update prompt windows are sized with `AdjustWindowRectEx` from scaled client area (540x214 and 456x192 logical pixels), with repositioned progress bar and buttons. Screenshot verified on the user's desktop; buttons «Установить и закрыть» and «Позже» are fully visible with margins.
+- **Process name fixed:** the NSIS installer now installs the real app as `Fawusk-beta8.1.exe` (fresh path, correct FileDescription `Fawusk Beta 8.1 - portable archiver`) and a small `Fawusk.exe` launcher stub for old update batch/shortcut compatibility. Task Manager no longer keeps the stale `Fawusk Beta 6 - portable archiver` label for the old path.
+- **What's new:** Beta 8.1 notes shown once after upgrade in app language (RU/EN), marker stored in `whats-new.json`.
+- **Engine 4.3.0 retained:** FAW 5 Pack/Update reuse one chunk buffer (~3.98x faster many-files pack, ~156x less memory per op in benchmark); FAW 5 format version remains 5.
+- **Lightweight CLI:** still only FAW 5 + ZIP in fast mode; Windows 2 484 736 B, Linux 2 384 032 B.
+- **School / Red OS plan:** target import-substitution pilots on Red OS Linux (RPM-based). Current Linux delivery is tar.gz/.run; planned: RPM package and offline repo, tested Red OS VM, menu/file associations, school lesson docs. See Map.md plans.
+- **Honest limits:** installers are unsigned; no external crypto audit, clean Windows VM, real Linux/Red OS run, CI `-race` or long fuzz/soak; Fawusk Backup snapshots are not included; PE view is an inspector/structure dump, not a decompiler.
+
+# Previous release: Fawusk - Beta 8 (Engine 4.3.0)
 
 > **Beta 8 — ускорение запуска, окно «Что нового», просмотр EXE как папки и исправления.** Таблица файлов и подписка кнопок на hover создаются после первого показа окна — это уменьшает работу при создании окна. При этом замер времени до появления главного окна на тестовой машине не показал надёжного ускорения (медиана Beta 7.1 ~186 мс против Beta 8 ~191–204 мс в пределах шума). После обновления один раз показывается окно «Что нового» на языке приложения (RU/EN). Двойной клик по `.exe` больше не открывает встроенный текстовый просмотр кода: PE-структура раскладывается в папку (`Info`, `Sections`, `Imports`, `Exports`, `Metadata`, `Strings`) и открывается как обычная папка. Исправлены обрезанные кнопки окна обновления и перерисовка баннера CustomAV при развороте на весь экран. Engine 4.3.0 ускорил упаковку и обновление FAW 5 за счёт переиспользования одного чанк-буфера. Подробности: [docs/WHAT_IS_NEW_BETA8.md](docs/WHAT_IS_NEW_BETA8.md), [docs/CLI.md](docs/CLI.md), [docs/FAW5.md](docs/FAW5.md), [Map.md](Map.md).
 

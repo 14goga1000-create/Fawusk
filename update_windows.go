@@ -97,9 +97,9 @@ func updProc(h uintptr, m uint32, w, l uintptr) uintptr {
 	case 1:
 		updWindow = h
 		msg := fmt.Sprintf("%s\n\n%s", tr("Доступна новая версия Fawusk."), fmt.Sprintf(tr("Хотите обновить Fawusk до %s?"), updInfoToShow.Label))
-		updControl(updText, "STATIC", msg, 0x1, 24, 20, 392, 92)
-		updControl(updBtnGo, "BUTTON", tr("Обновить"), 0x10000|1, 208, 128, 102, 34)
-		updControl(updBtnLate, "BUTTON", tr("Позже"), 0x10000, 314, 128, 102, 34)
+		updControl(updText, "STATIC", msg, 0x1, 24, 18, 408, 96)
+		updControl(updBtnGo, "BUTTON", tr("Обновить"), 0x10000|1, 206, 132, 108, 36)
+		updControl(updBtnLate, "BUTTON", tr("Позже"), 0x10000, 326, 132, 104, 36)
 		return 0
 	case 0x111:
 		switch int(w & 0xffff) {
@@ -135,8 +135,10 @@ func showUpdatePrompt(info updateInfo) int {
 	}
 	updInfoToShow = info
 	updAction = 0
-	w := scaled(440)
-	h := scaled(210)
+	clientW, clientH := scaled(456), scaled(192)
+	wr := rect{0, 0, clientW, clientH}
+	proc(user, "AdjustWindowRectEx").Call(uintptr(unsafe.Pointer(&wr)), 0x00C80000, 0, 0)
+	w, h := wr.Right-wr.Left, wr.Bottom-wr.Top
 	x, y := centeredOnWorkArea(w, h)
 	mainIconic, _, _ := proc(user, "IsIconic").Call(mainWindow)
 	hwnd, _, _ := createWindow.Call(0x1, ptr(u("FawuskUpdateWindow")), ptr(u(tr("Обновление Fawusk"))), 0x00C80000, uintptr(x), uintptr(y), uintptr(w), uintptr(h), 0, 0, instance, 0)
