@@ -3,6 +3,12 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      rpm_test_image:
+        description: 'Docker image for the RPM integration job (Red OS stand-in, default almalinux:9)'
+        required: false
+        default: 'almalinux:9'
+        type: string
 permissions:
   contents: read
 jobs:
@@ -38,19 +44,65 @@ jobs:
         run: ./scripts/windows_gui_smoke.ps1 -Exe (Resolve-Path ./fawusk-ci.exe)
   race-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: 'stable'
           cache: false
+      - name: Install gcc (required for -race CGO)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc
+          gcc --version | head -n 1
+          go env CGO_ENABLED
       - name: Engine race tests
         run: cd engine && go test -race -count=1 -timeout=600s ./...
-      - name: Fawusk race tests (core)
-        run: go test -race -count=1 -timeout=600s -run 'TestWebWorkProgressSnapshot|TestUIServer|TestUIPack|TestFAW4' ./cmd/fawusk
+      - name: Full repository race tests (root)
+        run: go test -race -count=1 -timeout=600s ./...
+  stress-soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+          cache: false
+      - name: Install gcc (required for -race CGO)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc
+          gcc --version | head -n 1
+      - name: Engine RC1 stress tests (race)
+        run: cd engine && FAW_RC_STRESS=1 go test -race -p 1 -timeout=1200s -run 'TestRC1Stress' ./faw5 ./av
+      - name: Engine corrupt/ENOSPC/update-cleanup and package tests
+        run: |
+          cd engine
+          FAW_RC_STRESS=1 go test -count=1 -p 1 -timeout=600s -run 'TestRC1(CorruptTruncatedAndFailingWriter|UpdateFileFailureCleanup)' ./faw5
+          go test -count=1 -p 1 -timeout=600s ./faw5 ./facade ./av
+      - name: Bounded FAW 5 fuzz (FuzzOpenReaderAt)
+        run: cd engine && go test ./faw5 -run=^$ -fuzz=FuzzOpenReaderAt -fuzztime=45s
+      - name: Root FAW 4 soak tests
+        env:
+          FAW_FAW4_SOAK: '1'
+        run: go test -count=1 -p 1 -timeout=600s ./internal/faw4 -run 'TestFAW4Soak'
+      - name: Root CLI FAW 5 corruption/recovery tests
+        run: go test -count=1 -p 1 -timeout=600s ./cmd/fawusk -run '^(TestCLIFAW5CorruptArchive|TestCLIFAW5Recovery|TestCLIFAW5Volumes|TestCLIFAW5VolumesWithRecovery|TestCLIFAW5UpdateLifecycle|TestCLIVerifyCorruptionAndRepair)$'
+      - name: CLI stress/soak script (large and corrupt FAW5, ENOSPC, interruption)
+        run: bash scripts/ci_stress_soak.sh
   release-artifacts:
-    needs: [core-tests, race-tests]
+    needs: [core-tests, race-tests, stress-soak]
     runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+      WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -68,6 +120,16 @@ jobs:
         run: |
           python installer/build_linux.py
           python installer/update_sums.py dist Fawusk-beta10
+      - name: Optional Authenticode signing (Windows)
+        if: env.WINDOWS_CERT_PFX_BASE64 != ''
+        shell: pwsh
+        run: |
+          ./scripts/sign_windows.ps1 -DistDir dist
+          python installer/update_sums.py dist Fawusk-beta10
+      - name: Authenticode signing skipped notice
+        if: env.WINDOWS_CERT_PFX_BASE64 == ''
+        shell: pwsh
+        run: Write-Host '::notice title=Authenticode signing skipped::WINDOWS_CERT_PFX_BASE64 secret is not configured; Windows binaries remain unsigned.'
       - name: Show artifacts and checksums
         shell: pwsh
         run: |
@@ -90,3 +152,93 @@ jobs:
             docs/
             RELEASE_RU.md
             .github/workflows/build.yml
+  signing:
+    needs: release-artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+      GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+      GPG_KEY_ID: ${{ secrets.GPG_KEY_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Fawusk-beta10-windows-linux-x64
+          path: artifacts/release
+      - name: Check GPG signing secret
+        id: gpg_check
+        shell: bash
+        run: |
+          if [ -z "${GPG_PRIVATE_KEY:-}" ]; then
+            echo "::notice title=GPG signing skipped::GPG_PRIVATE_KEY repository secret is not configured; artifacts remain unsigned."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "GPG_PRIVATE_KEY is configured; signing manifest and RPM."
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install gnupg and rpm
+        if: steps.gpg_check.outputs.enabled == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gnupg rpm
+          gpg --version | head -n 1
+          rpm --version
+      - name: Sign SHA256SUMS and RPMs
+        if: steps.gpg_check.outputs.enabled == 'true'
+        shell: bash
+        run: bash scripts/sign_release.sh artifacts/release/dist
+      - uses: actions/upload-artifact@v4
+        if: steps.gpg_check.outputs.enabled == 'true'
+        with:
+          name: Fawusk-beta10-signed
+          path: |
+            artifacts/release/dist/SHA256SUMS.txt
+            artifacts/release/dist/SHA256SUMS.txt.asc
+            artifacts/release/dist/*.rpm
+  windows-install-test:
+    needs: release-artifacts
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Fawusk-beta10-windows-linux-x64
+          path: artifacts/release
+      - name: Windows silent install, CLI integration, upgrade and uninstall
+        shell: pwsh
+        run: ./scripts/ci_windows_install_test.ps1 -ArtifactsDir artifacts/release
+  linux-rpm-docker-test:
+    needs: release-artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RPM_TEST_IMAGE: ${{ github.event.inputs.rpm_test_image || 'almalinux:9' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Fawusk-beta10-windows-linux-x64
+          path: artifacts/release
+      - name: Install createrepo-c and check Docker
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y createrepo-c
+          docker --version
+          createrepo_c --version
+      - name: Build offline RPM repository from release artifact
+        run: |
+          bash scripts/build_offline_repo.sh \
+            --out offline-repo \
+            artifacts/release/dist/Fawusk-beta10-linux-x64.rpm \
+            artifacts/release/dist/SHA256SUMS.txt
+          ls -la offline-repo offline-repo/redos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fawusk-beta10-offline-repo
+          path: |
+            offline-repo/Fawusk-beta10-redos-offline-repo.tar.gz
+            offline-repo/redos/fawusk.repo
+      - name: Docker RPM install/reinstall/remove integration
+        run: bash scripts/ci_linux_docker_rpm_test.sh offline-repo/redos
