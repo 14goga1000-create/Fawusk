@@ -6,7 +6,8 @@
 
 _Последнее обновление: 30.12.2026._
 
-## Текущее состояние (Beta 9 / Engine 4.4.0 — MegaPatch I, рабочий релиз)
+## Текущее состояние (Beta 9 / Engine 4.4.0 — MegaPatch I, релиз опубликован 30.12.2026)
+- **Релиз Beta 9 (30.12.2026):** GitHub prerelease id `503967098`, https://github.com/14goga1000-create/Fawusk/releases/tag/beta9; коммит `ac257f01451a465a8e2c0c927cfc8a753bcba211`, annotated tag `beta9` object `9ff13e8cca7ffdc335a01d723d9ffc60b6ee7e40`; 8 ассетов (incl. `Fawusk-beta9-linux-x64.rpm` 5 496 039 Б `543e3cb1…`), exe 10 578 432 Б `633f7414…`, setup 4 027 703 Б `c0166bd6…`, tar.gz 4 452 018 Б `dd3ad4a1…`, installer.run 4 464 398 Б `c71ce5e9…`, CLI win 2 484 736 Б `876e68da…`, CLI Linux 2 384 032 Б `4a25620f…`, `SHA256SUMS.txt` 644 Б `76e864bd…` (7 строк); обложка 146 704 Б `01c355dc…`. Исходники перенесены в `cmd/fawusk/`. Независимая read-only проверка agent-1: PASS (`a2a-mya68x1z-0nvbuy`) — релиз 503967098, тег beta9, 8 ассетов и SHA256SUMS (644 Б, 7 строк), RPM-структура, raw-обложка 146704 Б, ветки/старые теги/чистое дерево и версии бинарников подтверждены.
 
 - **Версия:** Fawusk Beta 9, Engine 4.4.0, lawo-av/4.4.0. Формат FAW 5 — версия 5 (не менялся).
 - **MegaPatch I:** P0 фикс каталогов FAW 5 на Linux (`statToRec` size=0), RAR UTC, golden-фикстуры FAW 5 v5 (plain/encrypted), обязательный CI (core Ubuntu+Windows, `-race`, Windows GUI smoke), чистка корня репозитория (170 `*.go` и `linuxui` → `cmd/fawusk`), добавлен RPM-ассет `Fawusk-beta9-linux-x64.rpm` для Red OS / Альт / Астра (собственный Python-генератор `installer/build_rpm.py`; без подписи, без реальной Red OS VM).
