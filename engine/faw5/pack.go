@@ -21,13 +21,17 @@ type packItem struct {
 func statToRec(path, name string, info fs.FileInfo, isDir bool) manifestRec {
 	mode := info.Mode().Perm()
 	mt := info.ModTime()
+	size := uint64(info.Size())
+	if isDir {
+		size = 0 // directory sizes are filesystem-dependent (e.g. 4096 on Linux)
+	}
 	return manifestRec{
 		name:      name,
 		isDir:     isDir,
 		mode:      mode,
 		mtimeSec:  mt.Unix(),
 		mtimeNsec: uint32(mt.Nanosecond()),
-		size:      uint64(info.Size()),
+		size:      size,
 	}
 }
 

@@ -6,7 +6,7 @@ import (
 )
 
 // Version is the shared Lawo library prototype version.
-const Version = "4.3.0"
+const Version = "4.4.0"
 
 // ErrCorrupt reports malformed, truncated or checksum-mismatched Lawo data.
 var ErrCorrupt = errors.New("lawo: corrupt data")

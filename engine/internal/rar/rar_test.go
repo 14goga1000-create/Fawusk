@@ -289,16 +289,16 @@ func TestRAR3Subdirs(t *testing.T) {
 		dir   bool
 		mtime int64
 	}{
-		{"sub/dir2/file2.txt", file2Text, false, 1595246504},
-		{"sub/with space/long fn.txt", longFnText, false, 1595246537},
-		{uniDir + "/file.txt", fileText, false, 1595246820},
-		{"sub/dir1/file1.txt", file1Text, false, 1595246493},
-		{"sub/dir2", "", true, 1595246504},
-		{"sub/with space", "", true, 1595246537},
-		{"sub/empty", "", true, 1595246469},
-		{uniDir, "", true, 1595246820},
-		{"sub/dir1", "", true, 1595246493},
-		{"sub", "", true, 1595246802},
+		{"sub/dir2/file2.txt", file2Text, false, 1595278904},
+		{"sub/with space/long fn.txt", longFnText, false, 1595278937},
+		{uniDir + "/file.txt", fileText, false, 1595279220},
+		{"sub/dir1/file1.txt", file1Text, false, 1595278893},
+		{"sub/dir2", "", true, 1595278904},
+		{"sub/with space", "", true, 1595278937},
+		{"sub/empty", "", true, 1595278869},
+		{uniDir, "", true, 1595279220},
+		{"sub/dir1", "", true, 1595278893},
+		{"sub", "", true, 1595279202},
 	}
 	for i, w := range want {
 		e := entries[i]

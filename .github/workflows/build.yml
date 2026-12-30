@@ -28,18 +28,16 @@ jobs:
           go test -count=1 -timeout=300s ./...
       - name: Build native binary
         shell: bash
-        run: go build -trimpath -o fawusk-ci .
+        run: go build -trimpath -o fawusk-ci ./cmd/fawusk
       - name: Linux CLI self-test (real Ubuntu binary)
         if: runner.os == 'Linux'
         run: bash scripts/linux_selftest.sh ./fawusk-ci
-      - name: Windows GUI smoke (advisory)
+      - name: Windows GUI smoke
         if: runner.os == 'Windows'
-        continue-on-error: true
         shell: pwsh
         run: ./scripts/windows_gui_smoke.ps1 -Exe (Resolve-Path ./fawusk-ci.exe)
-  race-advisory:
+  race-tests:
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -49,8 +47,9 @@ jobs:
       - name: Engine race tests
         run: cd engine && go test -race -count=1 -timeout=600s ./...
       - name: Fawusk race tests (core)
-        run: go test -race -count=1 -timeout=600s -run 'TestWebWorkProgressSnapshot|TestUIServer|TestUIPack|TestFAW4' .
+        run: go test -race -count=1 -timeout=600s -run 'TestWebWorkProgressSnapshot|TestUIServer|TestUIPack|TestFAW4' ./cmd/fawusk
   release-artifacts:
+    needs: [core-tests, race-tests]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -68,7 +67,7 @@ jobs:
         shell: pwsh
         run: |
           python installer/build_linux.py
-          python installer/update_sums.py dist Fawusk-beta7.1
+          python installer/update_sums.py dist Fawusk-beta9
       - name: Show artifacts and checksums
         shell: pwsh
         run: |
@@ -76,13 +75,14 @@ jobs:
           Get-Content dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Fawusk-beta7.1-windows-linux-x64
+          name: Fawusk-beta9-windows-linux-x64
           path: |
-            dist/Fawusk-beta7.1*.exe
-            dist/Fawusk-beta7.1*-linux-x64.tar.gz
-            dist/Fawusk-beta7.1*-linux-x64-installer.run
-            dist/Fawusk-cli-beta7.1*.exe
-            dist/Fawusk-cli-beta7.1-linux-x64
+            dist/Fawusk-beta9*.exe
+            dist/Fawusk-beta9*-linux-x64.tar.gz
+            dist/Fawusk-beta9*-linux-x64-installer.run
+            dist/Fawusk-beta9-linux-x64.rpm
+            dist/Fawusk-cli-beta9*.exe
+            dist/Fawusk-cli-beta9-linux-x64
             dist/SHA256SUMS.txt
             README.md
             LICENSE

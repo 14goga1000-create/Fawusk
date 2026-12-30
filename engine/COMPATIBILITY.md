@@ -83,3 +83,10 @@
 - No new confirmed engine bugs found in this pass; Beta 7.1 ZIP creator-version fix remains.
 - Versions Engine 4.3.0 / lawo-av/4.3.0 / faweng 4.3.0; FAW 5 format version stays 5.
 
+
+## Engine 4.4.0 / Beta 9 - notes
+- Fixed FAW 5 directory round-trip: statToRec now forces size=0 for directories (actual directory st_size is filesystem-dependent, e.g. 4096 on Linux) so parseMetadata accepts archives packed on Linux. Test faw5/dir_size_test.go covers fake dir size=4096, nested/empty dirs, encrypted, volume, recovery and UpdateFile; facade/beta9_dir_test.go covers Convert.
+- RAR3 DOS MTime now parsed in UTC (was time.Local: same archive gave different Unix time on different host timezones, +9h failure on UTC hosts). Test internal/rar/timezone_test.go; TestRAR3Subdirs expected constants updated to UTC wall time.
+- Added pinned FAW 5 v5 golden fixtures faw5/testdata/golden_plain.faw5 (602 B, sha256 965baa6f557b92286c793f864821349b3fe346434129d4d0297141a41b82af44) and golden_encrypted.faw5 (1455 B, sha256 d7d6b8c8e82e7f6222bbfeb9ee3e88d3f4d1c31fd17a80cc271d2ef39e5fbe2d, encrypted + recovery). Test faw5/golden_test.go opens/verifies/reads/extracts both, checks dirs size=0, wrong/missing password errors, recovery flags.
+- Versions Engine 4.4.0 / lawo-av/4.4.0 / faweng 4.4.0; FAW 5 format version stays 5.
+

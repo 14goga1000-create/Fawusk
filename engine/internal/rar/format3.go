@@ -396,7 +396,7 @@ func parseDosTime(t uint32) time.Time {
 	day := int((t >> 16) & 0x1f)
 	month := int((t >> 21) & 0x0f)
 	year := int((t>>25)&0x7f) + 1980
-	return time.Date(year, time.Month(month), day, hour, min, sec, 0, time.Local)
+	return time.Date(year, time.Month(month), day, hour, min, sec, 0, time.UTC)
 }
 
 // decodeR3Name decodes the RAR3 Unicode filename encoding. The name consists

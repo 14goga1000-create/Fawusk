@@ -1,4 +1,18 @@
-# Fawusk - Beta 8.1 (Engine 4.3.0)
+# Fawusk - Beta 9 (Engine 4.4.0)
+
+> **MegaPatch I:** стабилизация после Beta 8.1 по независимому разбору. Исправлены каталоги FAW 5 на Linux, RAR-даты UTC, закреплены golden-фикстуры FAW 5, CI стал обязательным (core, race, Windows GUI smoke), исходники перенесены в `cmd/fawusk`, добавлен RPM-пакет для Red OS / Альт / Астра. Предыдущий релиз: [Beta 8.1](docs/WHAT_IS_NEW_BETA8_1.md), [Beta 8](docs/WHAT_IS_NEW_BETA8.md), карта проекта: [Map.md](Map.md).
+
+### New in Beta 9 — MegaPatch I
+
+- **FAW 5 directory round-trip fixed:** directory records always store size 0, so archives created on Linux (where `st_size` for directories is often 4096) no longer fail `parseMetadata`; tests cover nested/empty dirs, encrypted, volumes, recovery, update and convert.
+- **RAR timestamps:** DOS/Unix time normalization now uses UTC; timezone regression test added.
+- **Golden fixtures:** pinned plain and encrypted FAW 5 fixtures with SHA-256 checks, read/extract tests and recovery/password checks for format v5 freeze.
+- **Mandatory CI:** Ubuntu + Windows core tests, `-race` tests and Windows GUI smoke are required; release artifacts depend on them.
+- **Clean Code page:** 170 flat root Go files and `linuxui` moved into `cmd/fawusk`; build/install/CI paths updated.
+- **Extra RPM asset:** `Fawusk-beta9-linux-x64.rpm` built without rpmbuild/WSL, installs `/usr/bin/fawusk`, `/usr/bin/fawusk-cli`, desktop entry, icon and docs — for `dnf install ./Fawusk-beta9-linux-x64.rpm` on Red OS / Alt / Astra. RPM is unsigned and not yet tested on a real Red OS VM.
+- **Kept from Beta 8.1:** fixed update dialog, versioned installed exe + `Fawusk.exe` launcher stub, What's New, PE folder viewer, compact CLI, Defender-friendly `-buildid=` build.
+
+# Previous release: Fawusk - Beta 8.1 (Engine 4.3.0)
 
 > **Beta 8.1 — исправление окна обновления и имени процесса.** Окно загрузки/установки обновления теперь подбирает размер от клиентской области через `AdjustWindowRectEx`, поэтому кнопки «Установить и закрыть» и «Позже» видны полностью при любом DPI; окно предложения обновления тоже. Установщик кладёт настоящий exe как версионированный `Fawusk-beta8.1.exe`, а `Fawusk.exe` оставляет крошечным launcher-стабом для совместимости со старым обновлением и ярлыками — Windows Task Manager показывает актуальное имя процесса вместо закэшированного «Fawusk Beta 6». Остальное из Beta 8 сохранено: «Что нового» на языке приложения, просмотр EXE как папки, ускоренная инициализация, движок 4.3.0. Подробности: [docs/WHAT_IS_NEW_BETA8_1.md](docs/WHAT_IS_NEW_BETA8_1.md), [Map.md](Map.md).
 

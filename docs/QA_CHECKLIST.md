@@ -54,7 +54,7 @@ cd .. && go test -race -count=1 -timeout=600s -run 'TestWebWorkProgressSnapshot|
 ### 1.3. Синтаксис вспомогательных файлов
 
 ```sh
-node --check linuxui/app.js
+node --check cmd/fawusk/linuxui/app.js
 python -m py_compile installer/build_linux.py installer/update_sums.py
 bash -n scripts/linux_selftest.sh
 sh -n build.sh

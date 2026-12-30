@@ -5,9 +5,9 @@ Usage (from the repository root, works on Windows and Linux):
     python installer/build_linux.py [--binary dist/fawusk-linux-amd64] [--skip-build] [--out dist]
 
 Outputs:
-    dist/Fawusk-beta8.1-linux-x64.tar.gz            portable (extract and run ./fawusk)
-    dist/Fawusk-beta8.1-linux-x64-installer.run     self-extracting installer (sh)
-    dist/Fawusk-cli-beta8.1-linux-x64               lightweight console CLI (FAW 5 and ZIP, fast)
+    dist/Fawusk-beta9-linux-x64.tar.gz            portable (extract and run ./fawusk)
+    dist/Fawusk-beta9-linux-x64-installer.run     self-extracting installer (sh)
+    dist/Fawusk-cli-beta9-linux-x64               lightweight console CLI (FAW 5 and ZIP, fast)
 """
 import argparse
 import hashlib
@@ -21,8 +21,8 @@ import tarfile
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-VERSION = 'beta8.1'
-VERSION_FULL = 'beta 8.1'
+VERSION = 'beta9'
+VERSION_FULL = 'beta 9'
 BASE = 'Fawusk-%s-linux-x64' % VERSION
 
 README = """Fawusk %(vf)s for Linux x64 (portable)
@@ -332,7 +332,7 @@ def desktop_file():
 def build_linux_binary(out_path):
     env = dict(os.environ)
     env.update({'GOOS': 'linux', 'GOARCH': 'amd64', 'CGO_ENABLED': '0'})
-    subprocess.run(['go', 'build', '-trimpath', '-ldflags=-s -w', '-o', out_path, '.'], cwd=ROOT, env=env, check=True)
+    subprocess.run(['go', 'build', '-trimpath', '-ldflags=-s -w', '-o', out_path, './cmd/fawusk'], cwd=ROOT, env=env, check=True)
 
 
 def build_linux_cli(out_path):
@@ -432,6 +432,16 @@ def main():
             build_linux_cli(cli_out)
             os.chmod(cli_out, 0o755)
             print('cli:', cli_out, os.path.getsize(cli_out), 'bytes')
+        rpm_out = os.path.join(out_dir, 'Fawusk-%s-linux-x64.rpm' % VERSION)
+        subprocess.run([
+            sys.executable, os.path.join(ROOT, 'installer', 'build_rpm.py'),
+            rpm_out, VERSION, VERSION_FULL,
+            os.path.join(stage, 'fawusk'), cli_out,
+            os.path.join(stage, 'fawusk.png'),
+            os.path.join(stage, 'README.txt'),
+            os.path.join(ROOT, 'LICENSE'),
+        ], cwd=ROOT, check=True)
+        print('RPM: %s (%d bytes)' % (rpm_out, os.path.getsize(rpm_out)))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return out_dir
@@ -446,7 +456,7 @@ if __name__ == '__main__':
             sys.executable,
             os.path.join(ROOT, 'installer', 'update_sums.py'),
             built_out_dir,
-            'Fawusk-beta8.1',
+            'Fawusk-beta9',
         ],
         cwd=ROOT,
         check=True,

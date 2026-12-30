@@ -29,3 +29,5 @@ python -X utf8 scripts/make_release_cover.py --only beta11 --out-dir %TEMP%\cove
 - `RELEASE_COVER_BETA7_1.png` — Fawusk Beta 7.1 / Engine 4.2.1: bugfix release — CLI safety, stable 4.2.1 engine, update prompt focus (canonical Beta 1.1 template, 1600x900, English only).
 - `RELEASE_COVER_BETA8.png` — Fawusk Beta 8 / Engine 4.3.0: faster startup, What's new, PE as folder, fixes (canonical Beta 1.1 template, 1600x900, English only).
 - `RELEASE_COVER_BETA8_1.png` — Fawusk Beta 8.1 / Engine 4.3.0: update dialog fix and clean process name (canonical Beta 1.1 template, 1600x900, English only).
+
+- `RELEASE_COVER_BETA9.png` — Beta 9 / Engine 4.4.0, MegaPatch I (канонический шаблон Beta 1.1, только английский, 1600×900).

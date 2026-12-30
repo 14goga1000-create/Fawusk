@@ -26,7 +26,7 @@ def artifact_names(out, prefix=None):
         full = os.path.join(out, name)
         if not os.path.isfile(full):
             continue
-        if not (name.endswith('.exe') or name.endswith('.tar.gz') or name.endswith('.run') or name.endswith('-linux-x64')):
+        if not (name.endswith('.exe') or name.endswith('.tar.gz') or name.endswith('.run') or name.endswith('-linux-x64') or name.endswith('.rpm')):
             continue
         if version_group(name) is None:
             continue

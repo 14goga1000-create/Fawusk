@@ -21,6 +21,7 @@ import (
 )
 
 const fawBlockSize = 1 << 20
+
 func faw2Header(total uint64, count int) []byte {
 	h := make([]byte, 32)
 	copy(h, fawMagic[:])

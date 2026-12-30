@@ -14,7 +14,7 @@ CLI, local web UI and archive orchestration.
 | `internal/l10n/` | Translation table and exact string translator `l10n.T` / `l10n.Table` with a language-provider hook. Root `l10n_bridge.go` installs the settings provider and keeps root `tr`/`englishText`. Do not translate user paths/names/archive bytes. |
 | `engine/` | Separate Go module (`module engine`, Engine 1.4.0) with `internal/` codecs and format/compat code, `av/` antivirus scanners, `archive/` readers/writers, `facade/` unified facade and `cmd/fawarc`. Format codecs/scanners belong here, not in root. |
 | `security/` | `fawsecurity` shared reader/metadata types and `customav_signatures.json`. |
-| `linuxui/` | Static assets for the Linux web UI (`index.html`, `app.js`, `style.css`). |
+| `cmd/fawusk/linuxui/` | Static assets for the Linux web UI (`index.html`, `app.js`, `style.css`). |
 | `installer/` | Windows NSIS scripts/assets under `installer/windows/` and Linux packaging/sum scripts. |
 | `docs/` | Format, testing, performance, platform and CustomAV docs, plus `docs/covers/`, `docs/licenses/`, `docs/releases/`, `docs/cooperation/`. |
 | `.github/` | CI workflow (`workflows/build.yml`). |
@@ -34,7 +34,7 @@ CLI, local web UI and archive orchestration.
 - **Root archive orchestration, GUI, CLI, web API, CustomAV integration,
   settings** -> root `package main`, keeping platform suffixes (`_windows.go`,
   `_linux.go`, `_other.go`) and build tags correct.
-- **Web UI markup/JS/CSS** -> `linuxui/`; **installers/packaging** ->
+- **Web UI markup/JS/CSS** -> `cmd/fawusk/linuxui/`; **installers/packaging** ->
   `installer/`; **documentation** -> `docs/` (or `ARCHITECTURE.md` for the
   layout); **CI** -> `.github/workflows/`.
 - **Tests** live next to the code they cover. Root tests cover root
