@@ -2,6 +2,7 @@ package archive
 
 import (
 	"engine/v2/internal/errcore"
+	"engine/v2/internal/safepath"
 	"engine/v2/internal/sys"
 	"engine/v2/internal/timex"
 
@@ -24,7 +25,7 @@ const (
 
 var (
 	ErrCorrupt       = errcore.New("fawarc: corrupt archive")
-	ErrUnsafePath    = errcore.New("fawarc: unsafe path")
+	ErrUnsafePath    = safepath.ErrUnsafePath
 	ErrUnsupported   = errcore.New("fawarc: unsupported entry type")
 	ErrLimit         = errcore.New("fawarc: limit exceeded")
 	ErrExists        = errcore.New("fawarc: destination exists")

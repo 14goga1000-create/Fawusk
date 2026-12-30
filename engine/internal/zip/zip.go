@@ -34,8 +34,8 @@ package zip
 
 import (
 	"bytes"
+	"engine/v2/internal/errfmt"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -240,10 +240,10 @@ func NewReader(r io.ReaderAt, size int64) (*Reader, error) {
 // NewReaderOptions is like NewReader with explicit resource limits.
 func NewReaderOptions(r io.ReaderAt, size int64, opts Options) (*Reader, error) {
 	if r == nil {
-		return nil, fmt.Errorf("%w: nil reader", ErrFormat)
+		return nil, errfmt.Errorf("%w: nil reader", ErrFormat)
 	}
 	if size < 0 {
-		return nil, fmt.Errorf("%w: negative size", ErrFormat)
+		return nil, errfmt.Errorf("%w: negative size", ErrFormat)
 	}
 	resolved := opts.withDefaults()
 	de, err := readDirectoryEnd(r, size)
@@ -286,7 +286,7 @@ func OpenReaderOptions(path string, opts Options) (*ReadCloser, error) {
 	}
 	if info.IsDir() {
 		f.Close()
-		return nil, fmt.Errorf("%w: %q is a directory", ErrFormat, path)
+		return nil, errfmt.Errorf("%w: %q is a directory", ErrFormat, path)
 	}
 	zr, err := NewReaderOptions(f, info.Size(), opts)
 	if err != nil {
@@ -316,17 +316,17 @@ func OpenBytesOptions(data []byte, opts Options) (*Reader, error) {
 // any ".." path element. "." and repeated slashes are dropped.
 func SafePath(name string) (string, error) {
 	if name == "" {
-		return "", fmt.Errorf("%w: empty name", ErrUnsafePath)
+		return "", errfmt.Errorf("%w: empty name", ErrUnsafePath)
 	}
 	if strings.IndexByte(name, 0) >= 0 {
-		return "", fmt.Errorf("%w: %q contains NUL", ErrUnsafePath, name)
+		return "", errfmt.Errorf("%w: %q contains NUL", ErrUnsafePath, name)
 	}
 	norm := strings.ReplaceAll(name, `\`, `/`)
 	if strings.HasPrefix(norm, "/") {
-		return "", fmt.Errorf("%w: %q is absolute", ErrUnsafePath, name)
+		return "", errfmt.Errorf("%w: %q is absolute", ErrUnsafePath, name)
 	}
 	if strings.IndexByte(norm, ':') >= 0 {
-		return "", fmt.Errorf("%w: %q contains a drive or stream separator", ErrUnsafePath, name)
+		return "", errfmt.Errorf("%w: %q contains a drive or stream separator", ErrUnsafePath, name)
 	}
 	isDir := strings.HasSuffix(norm, "/")
 	parts := make([]string, 0, 8)
@@ -335,12 +335,12 @@ func SafePath(name string) (string, error) {
 		case "", ".":
 			continue
 		case "..":
-			return "", fmt.Errorf("%w: %q contains parent directory element", ErrUnsafePath, name)
+			return "", errfmt.Errorf("%w: %q contains parent directory element", ErrUnsafePath, name)
 		}
 		parts = append(parts, part)
 	}
 	if len(parts) == 0 {
-		return "", fmt.Errorf("%w: %q has no path elements", ErrUnsafePath, name)
+		return "", errfmt.Errorf("%w: %q has no path elements", ErrUnsafePath, name)
 	}
 	clean := strings.Join(parts, "/")
 	if isDir {

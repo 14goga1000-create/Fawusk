@@ -12,9 +12,9 @@
       "0409": {
         "identity": {
           "name": "Fawusk.Archiver",
-          "version": "4.1.0.0"
+          "version": "4.2.0.0"
         },
-        "description": "Fawusk Beta 6",
+        "description": "Fawusk Beta 7",
         "minimum-os": "win10",
         "execution-level": "as invoker",
         "ui-access": false,
@@ -36,18 +36,18 @@
     "#1": {
       "0000": {
         "fixed": {
-          "file_version": "4.1.0.0",
-          "product_version": "4.1.0.0"
+          "file_version": "4.2.0.0",
+          "product_version": "4.2.0.0"
         },
         "info": {
           "0409": {
-            "FileDescription": "Fawusk Beta 6 - portable archiver",
-            "FileVersion": "4.1.0.0 (beta 6)",
+            "FileDescription": "Fawusk Beta 7 - portable archiver",
+            "FileVersion": "4.2.0.0 (beta 7)",
             "ProductName": "Fawusk",
-            "ProductVersion": "beta 6",
-            "OriginalFilename": "Fawusk-beta6.exe",
+            "ProductVersion": "beta 7",
+            "OriginalFilename": "Fawusk-beta7.exe",
             "InternalName": "Fawusk",
-            "Comments": "Engine 4.1.0: lightweight console CLI (FAW 5 and ZIP fast mode), in-app update download and installer launch, FAW 5 recovery records and multi-volume .faw.001 archives, browser FAW 5 editor, FAW 5/4/ZIP/7z/RAR readers and CustomAV v7."
+            "Comments": "Engine 4.2.0: lightweight console CLI (FAW 5 and ZIP fast mode), in-app update download and installer launch, FAW 5 recovery records and multi-volume .faw.001 archives, browser FAW 5 editor, FAW 5/4/ZIP/7z/RAR readers and CustomAV v7."
           }
         }
       }

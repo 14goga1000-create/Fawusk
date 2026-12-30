@@ -3,8 +3,8 @@ package zstd
 import (
 	"bufio"
 	"encoding/binary"
+	"engine/v2/internal/errfmt"
 	"errors"
-	"fmt"
 	"io"
 )
 
@@ -166,7 +166,7 @@ func readFrameHeader(src *byteSource, maxWindow uint64) (frameHeader, error) {
 		dictID |= uint64(b) << (8 * uint(i))
 	}
 	if dictID != 0 {
-		return fh, fmt.Errorf("zstd: dictionary ID %d is not supported", dictID)
+		return fh, errfmt.Errorf("zstd: dictionary ID %d is not supported", dictID)
 	}
 	fcsSize := 0
 	switch fcsFlag {
@@ -205,7 +205,7 @@ func readFrameHeader(src *byteSource, maxWindow uint64) (frameHeader, error) {
 		fh.windowSize = base + (base>>3)*mant
 	}
 	if fh.windowSize > maxWindow {
-		return fh, fmt.Errorf("%w: frame window %d exceeds limit %d", ErrWindowTooLarge, fh.windowSize, maxWindow)
+		return fh, errfmt.Errorf("%w: frame window %d exceeds limit %d", ErrWindowTooLarge, fh.windowSize, maxWindow)
 	}
 	return fh, nil
 }
@@ -434,7 +434,7 @@ func (fs *frameState) copyMatch(out []byte, op int, offset uint64, ml int) error
 		}
 		if absSrc < fs.total-retained {
 			if fs.memCap < fs.windowSize {
-				return fmt.Errorf("%w: required history is not retained under MaxMemory", ErrWindowTooLarge)
+				return errfmt.Errorf("%w: required history is not retained under MaxMemory", ErrWindowTooLarge)
 			}
 			return corruptf("match offset references unavailable history")
 		}

@@ -1,7 +1,7 @@
 package faweng
 
 import (
-	"crypto/sha256"
+	"engine/v2/internal/checksum"
 	"errors"
 	"hash"
 	"hash/crc32"
@@ -76,7 +76,7 @@ func NewWriter(w io.Writer, opts Options) (*Writer, error) {
 		level:     o.Level,
 		jobs:      make(chan encodeJob),
 		freeBuf:   make(chan []byte, o.Workers+2),
-		rawHash:   sha256.New(),
+		rawHash:   checksum.NewSHA256(),
 	}
 	hdr := encodeHeader(wr.blockSize, wr.level)
 	if err := writeAll(w, hdr[:]); err != nil {

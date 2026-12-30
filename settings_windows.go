@@ -227,6 +227,10 @@ func cfgProc(h uintptr, m uint32, w, l uintptr) uintptr {
 			setText.Call(status, ptr(u(fmt.Sprintf(tr("Доступна новая версия: %s"), info.Label))))
 		}
 		return 0
+	case 0x138:
+		proc(gdi, "SetBkMode").Call(w, 1)
+		proc(gdi, "SetTextColor").Call(w, 0x00392C20)
+		return bg
 	case 0x10:
 		proc(user, "DestroyWindow").Call(h)
 		return 0

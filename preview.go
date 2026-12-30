@@ -206,6 +206,24 @@ func extractSelected(ctx context.Context, archive, name, tempRoot string, progre
 	if e := previewAllowed(name); e != nil {
 		return "", e
 	}
+	return extractSelectedEntry(ctx, archive, name, tempRoot, progress, true)
+}
+
+func extractSelectedRaw(ctx context.Context, archive, name, tempRoot string, progress report) (string, error) {
+	if e := safeNameCheck(name); e != nil {
+		return "", e
+	}
+	return extractSelectedEntry(ctx, archive, name, tempRoot, progress, false)
+}
+
+func safeNameCheck(name string) error {
+	if _, e := safeName(name); e != nil {
+		return e
+	}
+	return nil
+}
+
+func extractSelectedEntry(ctx context.Context, archive, name, tempRoot string, progress report, verifyPreview bool) (string, error) {
 	var e error
 	if indexed(archive) {
 		cat, e := readCatalogue(ctx, archive)
@@ -231,8 +249,10 @@ func extractSelected(ctx context.Context, archive, name, tempRoot string, progre
 		return "", e
 	}
 	p := filepath.Join(dest, filepath.FromSlash(name))
-	if e = validatePreviewContext(ctx, p); e != nil {
-		return "", e
+	if verifyPreview {
+		if e = validatePreviewContext(ctx, p); e != nil {
+			return "", e
+		}
 	}
 	return p, nil
 }

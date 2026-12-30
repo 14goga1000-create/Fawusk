@@ -1,4 +1,4 @@
-﻿; Fawusk Beta 6 - Windows installer (NSIS 3 / Modern UI 2)
+﻿; Fawusk Beta 7 - Windows installer (NSIS 3 / Modern UI 2)
 ; Per-user installation (no administrator rights), Russian + English UI.
 ; The file is stored as UTF-8 with BOM: NSIS needs the BOM for Unicode strings.
 ; Build from the repository root (or installer/windows):
@@ -12,16 +12,16 @@ ManifestDPIAware true
 !include "FileFunc.nsh"
 
 !ifndef VERSION
-  !define VERSION "4.1.0"
+  !define VERSION "4.2.0"
 !endif
 !ifndef VERSION_FULL
-  !define VERSION_FULL "beta 6"
+  !define VERSION_FULL "beta 7"
 !endif
 !ifndef EXE_PATH
-  !define EXE_PATH "..\..\dist\Fawusk-beta6.exe"
+  !define EXE_PATH "..\..\dist\Fawusk-beta7.exe"
 !endif
 !ifndef OUT_PATH
-  !define OUT_PATH "..\..\dist\Fawusk-beta6-setup.exe"
+  !define OUT_PATH "..\..\dist\Fawusk-beta7-setup.exe"
 !endif
 !ifndef LICENSE_FILE
   !define LICENSE_FILE "..\..\LICENSE"
@@ -109,7 +109,7 @@ ShowUnInstDetails nevershow
 ; ---------- Russian ----------
 LangString CaptionText ${LANG_RUSSIAN} "Установка Fawusk ${VERSION_FULL}"
 LangString WelTitle ${LANG_RUSSIAN} "Установка Fawusk ${VERSION_FULL}"
-LangString WelText ${LANG_RUSSIAN} "Fawusk — лёгкий архиватор для Windows и Linux: собственные FAW и ZIP, чтение RAR, 7z, ISO, TAR, GZ, BZ2, XZ и ZST, избирательная распаковка и статическое сканирование CustomAV.$\r$\n$\r$\nНовое в Beta 6: Engine 4.1.0 с расширенными классами и ускорением, встроенное обновление — Fawusk сам скачивает установщик, проверяет SHA-256, закрывается и устанавливает новую версию; отдельный лёгкий консольный CLI только для FAW 5 и ZIP в быстром режиме.$\r$\n$\r$\nFAW 5: восстановление, многотомные архивы .faw.001…, редактор в браузере, обновление, конвертация и лимиты. FAW 4 и предыдущие версии остаются совместимыми; внешние архиваторы и облачные сервисы не требуются.$\r$\n$\r$\nCustomAV выполняет ограниченный статический анализ и не заменяет полноценный антивирус. Beta-версия: храните резервные копии важных данных."
+LangString WelText ${LANG_RUSSIAN} "Fawusk Beta 7 — архиватор для Windows и Linux на Engine 4.2.0.$\r$\n$\r$\nFAW 5 (восстановление, многотомные архивы), FAW 4, ZIP, чтение RAR/7z/ISO/TAR и компактный быстрый CLI (FAW 5 + ZIP)."
 LangString LicTop ${LANG_RUSSIAN} "Лицензионное соглашение (MIT)"
 LangString LicBottom ${LANG_RUSSIAN} "Fawusk распространяется по лицензии MIT: гарантии и ответственность ограничены, исходный код открыт."
 LangString LicNext ${LANG_RUSSIAN} "Принимаю"
@@ -128,7 +128,7 @@ LangString DoneSub ${LANG_RUSSIAN} "Fawusk ${VERSION_FULL} установлен.
 LangString FinRun ${LANG_RUSSIAN} "Запустить Fawusk"
 LangString FinLink ${LANG_RUSSIAN} "Исходный код и релизы на GitHub"
 LangString FinTitle ${LANG_RUSSIAN} "Fawusk установлен"
-LangString FinText ${LANG_RUSSIAN} "Fawusk ${VERSION_FULL} готов к работе.$\r$\n$\r$\nУстановлены: программа Fawusk, ярлык в меню «Пуск» и средство удаления. Дополнительно можно было добавить ярлык на рабочем столе и пункт «Открыть с помощью» для .faw.$\r$\n$\r$\nBeta-версия: храните резервные копии важных файлов. EXE не подписан — сверяйте SHA-256 с SHA256SUMS.txt из релиза."
+LangString FinText ${LANG_RUSSIAN} "Установка Fawusk Beta 7 завершена.$\r$\n$\r$\nЗапустите Fawusk, чтобы начать работу."
 LangString UninstallShortcut ${LANG_RUSSIAN} "Удалить Fawusk.lnk"
 LangString UnTitle ${LANG_RUSSIAN} "Удаление Fawusk"
 LangString UnText ${LANG_RUSSIAN} "Удалить Fawusk ${VERSION_FULL} из папки:"
@@ -138,7 +138,7 @@ LangString AlreadyInst ${LANG_RUSSIAN} "Найдена установленна�
 ; ---------- English ----------
 LangString CaptionText ${LANG_ENGLISH} "Install Fawusk ${VERSION_FULL}"
 LangString WelTitle ${LANG_ENGLISH} "Install Fawusk ${VERSION_FULL}"
-LangString WelText ${LANG_ENGLISH} "Fawusk is a lightweight archiver for Windows and Linux with native FAW and ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ and ZST readers, selective extraction and static CustomAV scanning.$\r$\n$\r$\nNew in Beta 6: Engine 4.1.0 with expanded APIs and faster hot paths, and in-app updates — Fawusk downloads the installer, verifies SHA-256, closes itself and installs the new version; a separate lightweight console CLI supports only FAW 5 and ZIP in fast mode.$\r$\n$\r$\nFAW 5 adds recovery, multi-volume .faw.001… archives, a browser editor, update, convert and limits. FAW 4 and older versions stay compatible; no external archivers or cloud services are required.$\r$\n$\r$\nCustomAV performs limited static analysis and does not replace a full antivirus. Beta: keep backups of important data."
+LangString WelText ${LANG_ENGLISH} "Fawusk Beta 7 is an archiver for Windows and Linux powered by Engine 4.2.0.$\r$\n$\r$\nFAW 5 (recovery, multi-volume archives), FAW 4, ZIP, RAR/7z/ISO/TAR readers and a compact fast CLI (FAW 5 + ZIP)."
 LangString LicTop ${LANG_ENGLISH} "License agreement (MIT)"
 LangString LicBottom ${LANG_ENGLISH} "Fawusk is distributed under the MIT License: warranties and liability are limited, the source code is open."
 LangString LicNext ${LANG_ENGLISH} "I Agree"
@@ -157,7 +157,7 @@ LangString DoneSub ${LANG_ENGLISH} "Fawusk ${VERSION_FULL} is installed."
 LangString FinRun ${LANG_ENGLISH} "Run Fawusk"
 LangString FinLink ${LANG_ENGLISH} "Source code and releases on GitHub"
 LangString FinTitle ${LANG_ENGLISH} "Fawusk has been installed"
-LangString FinText ${LANG_ENGLISH} "Fawusk ${VERSION_FULL} is ready.$\r$\n$\r$\nInstalled: Fawusk, a Start menu shortcut and the uninstaller. You could also add a desktop shortcut and the “Open with” entry for .faw.$\r$\n$\r$\nBeta build: keep backups of important files. The EXE is unsigned — compare SHA-256 with SHA256SUMS.txt from the release."
+LangString FinText ${LANG_ENGLISH} "Fawusk Beta 7 has been installed.$\r$\n$\r$\nStart Fawusk to get started."
 LangString UninstallShortcut ${LANG_ENGLISH} "Uninstall Fawusk.lnk"
 LangString UnTitle ${LANG_ENGLISH} "Remove Fawusk"
 LangString UnText ${LANG_ENGLISH} "Remove Fawusk ${VERSION_FULL} from:"

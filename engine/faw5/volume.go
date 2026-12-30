@@ -1,8 +1,8 @@
 package faw5
 
 import (
+	"engine/v2/internal/errfmt"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -90,7 +90,7 @@ func (v *volumeSetReader) Close() error {
 }
 
 func volumePartName(base string, index int) string {
-	return fmt.Sprintf("%s.%03d", base, index)
+	return errfmt.Sprintf("%s.%03d", base, index)
 }
 
 func parseVolumeFirst(path string) (string, bool) {

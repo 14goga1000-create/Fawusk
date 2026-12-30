@@ -1,7 +1,7 @@
 package faw5
 
 import (
-	"fmt"
+	"engine/v2/internal/errfmt"
 	"io/fs"
 	"os"
 	"path"
@@ -21,10 +21,10 @@ func (b *updBuilder) applyChanges(changes []Change) error {
 		case ChangeRename:
 			err = b.applyRename(ch)
 		default:
-			err = fmt.Errorf("faw5: unknown change kind %d", ch.Kind)
+			err = errfmt.Errorf("faw5: unknown change kind %d", ch.Kind)
 		}
 		if err != nil {
-			return fmt.Errorf("faw5: change %d: %w", i, err)
+			return errfmt.Errorf("faw5: change %d: %w", i, err)
 		}
 	}
 	return b.validateTree()
@@ -32,7 +32,7 @@ func (b *updBuilder) applyChanges(changes []Change) error {
 
 func (b *updBuilder) applyAdd(ch Change) error {
 	if ch.Source == "" {
-		return fmt.Errorf("faw5: add source is empty")
+		return errfmt.Errorf("faw5: add source is empty")
 	}
 	target := ch.Path
 	if target == "" {
@@ -52,7 +52,7 @@ func (b *updBuilder) applyAdd(ch Change) error {
 			return err
 		}
 		if _, ok := b.entries[name]; ok {
-			return fmt.Errorf("%w: %s", fs.ErrExist, name)
+			return errfmt.Errorf("%w: %s", fs.ErrExist, name)
 		}
 	}
 	for _, it := range items {
@@ -80,20 +80,20 @@ func (b *updBuilder) applyReplace(ch Change) error {
 	}
 	old, ok := b.entries[ch.Path]
 	if !ok {
-		return fmt.Errorf("%w: %s", ErrNotFound, ch.Path)
+		return errfmt.Errorf("%w: %s", ErrNotFound, ch.Path)
 	}
 	if old.rec.isDir {
-		return fmt.Errorf("faw5: cannot replace directory %s", ch.Path)
+		return errfmt.Errorf("faw5: cannot replace directory %s", ch.Path)
 	}
 	if ch.Source == "" {
-		return fmt.Errorf("faw5: replace source is empty")
+		return errfmt.Errorf("faw5: replace source is empty")
 	}
 	info, err := os.Lstat(ch.Source)
 	if err != nil {
 		return err
 	}
 	if !info.Mode().IsRegular() {
-		return fmt.Errorf("faw5: replace source is not a regular file")
+		return errfmt.Errorf("faw5: replace source is not a regular file")
 	}
 	refs, total, err := b.stageFile(ch.Source)
 	if err != nil {
@@ -110,7 +110,7 @@ func (b *updBuilder) applyReplace(ch Change) error {
 
 func (b *updBuilder) applyDelete(ch Change) error {
 	if _, ok := b.entries[ch.Path]; !ok {
-		return fmt.Errorf("%w: %s", ErrNotFound, ch.Path)
+		return errfmt.Errorf("%w: %s", ErrNotFound, ch.Path)
 	}
 	del := make([]string, 0, 4)
 	prefix := ch.Path + "/"
@@ -128,13 +128,13 @@ func (b *updBuilder) applyDelete(ch Change) error {
 func (b *updBuilder) applyRename(ch Change) error {
 	old, ok := b.entries[ch.Path]
 	if !ok {
-		return fmt.Errorf("%w: %s", ErrNotFound, ch.Path)
+		return errfmt.Errorf("%w: %s", ErrNotFound, ch.Path)
 	}
 	if err := validName(ch.NewName); err != nil {
 		return err
 	}
 	if old.rec.isDir && strings.HasPrefix(ch.NewName, ch.Path+"/") {
-		return fmt.Errorf("faw5: cannot rename directory into itself")
+		return errfmt.Errorf("faw5: cannot rename directory into itself")
 	}
 	oldPrefix := ch.Path + "/"
 	move := make(map[string]string)
@@ -149,7 +149,7 @@ func (b *updBuilder) applyRename(ch Change) error {
 		if dst != src {
 			if _, exists := b.entries[dst]; exists {
 				if _, also := move[dst]; !also {
-					return fmt.Errorf("%w: %s", fs.ErrExist, dst)
+					return errfmt.Errorf("%w: %s", fs.ErrExist, dst)
 				}
 			}
 		}
@@ -157,7 +157,7 @@ func (b *updBuilder) applyRename(ch Change) error {
 	seen := make(map[string]bool, len(move))
 	for _, dst := range move {
 		if seen[dst] {
-			return fmt.Errorf("%w: %s", fs.ErrExist, dst)
+			return errfmt.Errorf("%w: %s", fs.ErrExist, dst)
 		}
 		seen[dst] = true
 	}
@@ -179,14 +179,14 @@ func (b *updBuilder) validateTree() error {
 		for i := 1; i < len(parts); i++ {
 			anc := strings.Join(parts[:i], "/")
 			if ae, ok := b.entries[anc]; ok && !ae.rec.isDir {
-				return fmt.Errorf("%w: path %s is below file %s", fs.ErrExist, name, anc)
+				return errfmt.Errorf("%w: path %s is below file %s", fs.ErrExist, name, anc)
 			}
 		}
 		if !e.rec.isDir {
 			prefix := name + "/"
 			for other := range b.entries {
 				if strings.HasPrefix(other, prefix) {
-					return fmt.Errorf("%w: file %s has descendants", fs.ErrExist, name)
+					return errfmt.Errorf("%w: file %s has descendants", fs.ErrExist, name)
 				}
 			}
 		}

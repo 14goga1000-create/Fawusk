@@ -120,3 +120,6 @@ func secureUnpackWithConsent(ctx context.Context, p, dest string, c avConsent, p
 func securePreviewWithConsent(ctx context.Context, p, name, root string, r avResult, c avConsent, progress report) (string, error) {
 	return securePreview(context.WithValue(ctx, avConsentKey{}, c), p, name, root, r, progress)
 }
+func securePreviewRawWithConsent(ctx context.Context, p, name, root string, r avResult, c avConsent, progress report) (string, error) {
+	return securePreviewRaw(context.WithValue(ctx, avConsentKey{}, c), p, name, root, r, progress)
+}

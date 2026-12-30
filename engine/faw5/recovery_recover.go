@@ -1,8 +1,7 @@
 package faw5
 
 import (
-	"crypto/sha256"
-	"crypto/subtle"
+	"engine/v2/internal/checksum"
 	"errors"
 	"io"
 	"io/fs"
@@ -57,7 +56,7 @@ func validateRecoveredChunk(a *Archive, index int, stored []byte) ([]byte, bool)
 		return nil, false
 	}
 	h := a.crypto.hashChunk(raw)
-	return raw, subtle.ConstantTimeCompare(h[:], c.hash[:]) == 1
+	return raw, ctEqual(h[:], c.hash[:])
 }
 
 func readStoredChunk(a *Archive, index int) ([]byte, error) {
@@ -198,7 +197,7 @@ func (a *Archive) Recover(dst io.Writer) (RecoveryStats, error) {
 	if err := emit(a.rawMeta); err != nil {
 		return st, err
 	}
-	hasher := sha256.New()
+	hasher := checksum.NewSHA256()
 	hasher.Write(a.hdrBytes)
 	if a.h.flags&flagEncrypted != 0 {
 		hasher.Write(a.cryptoBytes)
@@ -317,7 +316,7 @@ func openArchiveRecovered(ra io.ReaderAt, size int64, opts OpenOptions) (*Archiv
 	for i, e := range entries {
 		a.byName[e.Name] = i
 	}
-	hasher := sha256.New()
+	hasher := checksum.NewSHA256()
 	hasher.Write(hdrBytes)
 	if h.flags&flagEncrypted != 0 {
 		hasher.Write(cryptoBytes)

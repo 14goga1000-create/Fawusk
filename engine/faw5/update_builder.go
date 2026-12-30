@@ -1,7 +1,7 @@
 package faw5
 
 import (
-	"fmt"
+	"engine/v2/internal/errfmt"
 	"io/fs"
 	"os"
 )
@@ -37,21 +37,21 @@ func (b *updBuilder) addChunk(raw []byte) (int, error) {
 		return id, nil
 	}
 	if len(b.inters) >= maxCount-1 {
-		return 0, fmt.Errorf("faw5: too many chunks")
+		return 0, errfmt.Errorf("faw5: too many chunks")
 	}
 	enc, ccodec, err := encodeChunk(raw, b.codec, b.level)
 	if err != nil {
 		return 0, err
 	}
 	if len(enc) == 0 || len(enc) > maxChunkMax+2048 {
-		return 0, fmt.Errorf("faw5: encoded chunk size out of range")
+		return 0, errfmt.Errorf("faw5: encoded chunk size out of range")
 	}
 	stored := len(enc)
 	if b.out.encrypted {
 		stored += 16
 	}
 	if stored < 1 {
-		return 0, fmt.Errorf("faw5: empty chunk")
+		return 0, errfmt.Errorf("faw5: empty chunk")
 	}
 	off := b.spoolN
 	if err := writeAll(b.spool, enc); err != nil {
@@ -72,7 +72,7 @@ func (b *updBuilder) stageFile(src string) ([]int, uint64, error) {
 		return nil, 0, err
 	}
 	if info.Mode()&fs.ModeSymlink != 0 || !info.Mode().IsRegular() {
-		return nil, 0, fmt.Errorf("faw5: not a regular file: %s", src)
+		return nil, 0, errfmt.Errorf("faw5: not a regular file: %s", src)
 	}
 	f, err := os.Open(src)
 	if err != nil {
@@ -94,7 +94,7 @@ func (b *updBuilder) stageFile(src string) ([]int, uint64, error) {
 		return nil, 0, err
 	}
 	if total != uint64(info.Size()) {
-		return nil, 0, fmt.Errorf("faw5: source changed while reading: %s", src)
+		return nil, 0, errfmt.Errorf("faw5: source changed while reading: %s", src)
 	}
 	return refs, total, nil
 }

@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
-	"os"
 )
 
 func recoveryGroupSize(percent int) int {
@@ -13,6 +12,36 @@ func recoveryGroupSize(percent int) int {
 		gs = 2
 	}
 	return gs
+}
+
+func readPayloadAt(src io.ReaderAt, p []byte, off int64) error {
+	for len(p) > 0 {
+		n, err := src.ReadAt(p, off)
+		if n > 0 {
+			p = p[n:]
+			off += int64(n)
+		}
+		if err != nil {
+			if err == io.EOF && len(p) == 0 {
+				return nil
+			}
+			return err
+		}
+		if n == 0 {
+			return io.ErrUnexpectedEOF
+		}
+	}
+	return nil
+}
+
+func xorInto(dst, src []byte) {
+	i := 0
+	for ; i+8 <= len(src); i += 8 {
+		binary.LittleEndian.PutUint64(dst[i:i+8], binary.LittleEndian.Uint64(dst[i:i+8])^binary.LittleEndian.Uint64(src[i:i+8]))
+	}
+	for ; i < len(src); i++ {
+		dst[i] ^= src[i]
+	}
 }
 
 func appendRecovery(dst io.Writer, percent int, mainSize uint64, hdrBytes, cryptoBytes, outMeta []byte, chunks []chunkMeta, payload io.ReaderAt) error {
@@ -28,18 +57,6 @@ func appendRecovery(dst io.Writer, percent int, mainSize uint64, hdrBytes, crypt
 	tableOff := uint64(hdrLen + len(outMeta))
 	tableLen := uint64(blockCount) * parityEntrySize
 	dataOff := tableOff + tableLen
-	if dataOff > uint64(^uint64(0))-tableOff {
-		return errors.New("faw5: recovery size overflow")
-	}
-	parity, err := os.CreateTemp("", "faw5-parity-*")
-	if err != nil {
-		return err
-	}
-	parityName := parity.Name()
-	defer func() {
-		parity.Close()
-		os.Remove(parityName)
-	}()
 	table := make([]byte, 0, blockCount*parityEntrySize)
 	dataRel := dataOff
 	for first := 0; first < len(chunks); first += groupSize {
@@ -56,26 +73,12 @@ func appendRecovery(dst io.Writer, percent int, mainSize uint64, hdrBytes, crypt
 		if maxLen == 0 {
 			return ErrCorrupt
 		}
-		xor := make([]byte, maxLen)
-		for i := first; i < last; i++ {
-			c := chunks[i]
-			buf := make([]byte, c.storedLen)
-			if _, err := io.ReadFull(io.NewSectionReader(payload, int64(c.offset), int64(c.storedLen)), buf); err != nil {
-				return err
-			}
-			for j, b := range buf {
-				xor[j] ^= b
-			}
-		}
 		var ent [parityEntrySize]byte
 		binary.LittleEndian.PutUint32(ent[0:4], uint32(first))
 		binary.LittleEndian.PutUint32(ent[4:8], uint32(last-first))
 		binary.LittleEndian.PutUint64(ent[8:16], dataRel)
 		binary.LittleEndian.PutUint64(ent[16:24], uint64(maxLen))
 		table = append(table, ent[:]...)
-		if err := writeAll(parity, xor); err != nil {
-			return err
-		}
 		dataRel += uint64(maxLen)
 	}
 	f := recoveryFooter{
@@ -101,15 +104,40 @@ func appendRecovery(dst io.Writer, percent int, mainSize uint64, hdrBytes, crypt
 	if err := writeAll(dst, table); err != nil {
 		return err
 	}
-	if _, err := parity.Seek(0, io.SeekStart); err != nil {
-		return err
-	}
-	copied, err := io.Copy(dst, io.LimitReader(parity, int64(dataRel-dataOff)))
-	if err != nil {
-		return err
-	}
-	if uint64(copied) != dataRel-dataOff {
-		return io.ErrShortWrite
+	buf := make([]byte, 0)
+	readBuf := make([]byte, 0)
+	for first := 0; first < len(chunks); first += groupSize {
+		last := first + groupSize
+		if last > len(chunks) {
+			last = len(chunks)
+		}
+		maxLen := uint32(0)
+		for i := first; i < last; i++ {
+			if chunks[i].storedLen > maxLen {
+				maxLen = chunks[i].storedLen
+			}
+		}
+		if cap(buf) < int(maxLen) {
+			buf = make([]byte, maxLen)
+		} else {
+			buf = buf[:maxLen]
+		}
+		clear(buf)
+		for i := first; i < last; i++ {
+			c := chunks[i]
+			if cap(readBuf) < int(c.storedLen) {
+				readBuf = make([]byte, c.storedLen)
+			} else {
+				readBuf = readBuf[:c.storedLen]
+			}
+			if err := readPayloadAt(payload, readBuf, int64(c.offset)); err != nil {
+				return err
+			}
+			xorInto(buf, readBuf)
+		}
+		if err := writeAll(dst, buf); err != nil {
+			return err
+		}
 	}
 	footer := make([]byte, recoveryFooterSize)
 	putRecoveryFooter(footer, f)

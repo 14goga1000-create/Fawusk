@@ -25,3 +25,4 @@ python -X utf8 scripts/make_release_cover.py --only beta11 --out-dir %TEMP%\cove
 ```
 
 Для нового релиза добавьте запись в `RELEASES` и имя файла в `names` внутри скрипта.
+- `RELEASE_COVER_BETA7.png` — Fawusk Beta 7 / Engine 4.2.0: compact CLI, faster engine and EXE viewer (canonical Beta 1.1 template, 1600x900, English only).

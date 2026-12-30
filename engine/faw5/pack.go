@@ -2,7 +2,7 @@ package faw5
 
 import (
 	"bytes"
-	"crypto/sha256"
+	"engine/v2/internal/checksum"
 	"errors"
 	"io"
 	"io/fs"
@@ -347,7 +347,7 @@ func Pack(dst io.Writer, roots []string, opts Options) (Stats, error) {
 		cryptoBytes = make([]byte, CryptoHeaderSize)
 		putCryptoHeader(cryptoBytes, cctx)
 	}
-	hasher := sha256.New()
+	hasher := checksum.NewSHA256()
 	hasher.Write(hdrBytes)
 	if cctx.encrypted {
 		hasher.Write(cryptoBytes)

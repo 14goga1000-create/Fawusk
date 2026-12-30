@@ -1,7 +1,7 @@
 package faw5
 
 import (
-	"fmt"
+	"engine/v2/internal/errfmt"
 	"io"
 )
 
@@ -27,7 +27,7 @@ func (b *updBuilder) writePayloads(dst io.Writer, finalIDs []int, chunks []chunk
 				buf = sealed
 			}
 			if len(buf) != expected {
-				return fmt.Errorf("faw5: reused chunk size changed")
+				return errfmt.Errorf("faw5: reused chunk size changed")
 			}
 			if err := writeAll(dst, buf); err != nil {
 				return err
@@ -40,7 +40,7 @@ func (b *updBuilder) writePayloads(dst io.Writer, finalIDs []int, chunks []chunk
 			return err
 		}
 		if n != len(buf) {
-			return fmt.Errorf("faw5: short spool read")
+			return errfmt.Errorf("faw5: short spool read")
 		}
 		if b.out.encrypted {
 			buf, err = b.out.sealChunk(uint32(fi), buf)
@@ -49,7 +49,7 @@ func (b *updBuilder) writePayloads(dst io.Writer, finalIDs []int, chunks []chunk
 			}
 		}
 		if len(buf) != expected {
-			return fmt.Errorf("faw5: new chunk size mismatch")
+			return errfmt.Errorf("faw5: new chunk size mismatch")
 		}
 		if err := writeAll(dst, buf); err != nil {
 			return err

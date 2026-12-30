@@ -56,6 +56,8 @@ type uiUpdate struct {
 	scan         bool
 	folder       bool
 	preview      bool
+	peView       bool
+	runExe       bool
 	entries      []archiveEntry
 	av           *avResult
 	packPrepared *packReview
@@ -486,6 +488,8 @@ func activateRow() {
 			}
 			refresh()
 			status(tr("Двойной клик — просмотр медиа и документов"))
+		} else if isPEFileName(a.Name) {
+			peArchiveAction(a.Name)
 		} else {
 			doPreview(a.Name)
 		}
@@ -507,6 +511,8 @@ func activateRow() {
 	version, e := archiveVersion(a.Name)
 	if e != nil || version != 0 {
 		openPath(a.Name)
+	} else if isPEFileName(a.Name) {
+		pePlainAction(a.Name)
 	} else {
 		openExternal(a.Name)
 	}
@@ -777,7 +783,7 @@ func popup(id int, opening bool) {
 	case 1014:
 		showSettings()
 	case 1009:
-		message("Fawusk "+appVersion, "Fawusk "+appVersion+tr("\n\nАрхиватор для Windows и Linux на собственном Engine 4.1.0.\nFAW 5: контентные блоки с дедупликацией, FE1/Zstd/Store и AES-256-GCM.\nFAW 5: восстановление записей, многотомные архивы .faw.001… и редактор в браузере.\nBeta 6: встроенное обновление с загрузкой установщика и лёгкий консольный CLI (FAW 5 и ZIP, быстрый режим).\nFAW 4 v1: Zstd/LZMA2/автовыбор, AES-256-GCM, восстановление 1–5% и многотомные архивы.\nСоздание: FAW 1–5 и ZIP.\nЧтение: FAW 1–5, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ и ZST.\n\nМенеджер архивов: названия, пароли в памяти и действия в меню «⋮».\nЛимиты распаковки защищают от бомб и слишком глубоких архивов.\nCustomAV показывает правило, доказательства и фрагмент находки.\nФормат FAW 4 совместим с Beta 1/1.1. Внешние архиваторы и облачные сервисы не требуются.\nCustomAV выполняет ограниченный статический анализ и не заменяет полноценный антивирус.\nBeta-версия: храните резервные копии важных данных."), 0x40)
+		message("Fawusk "+appVersion, "Fawusk "+appVersion+tr("\n\nАрхиватор для Windows и Linux на собственном Engine 4.2.0.\nFAW 5: контентные блоки с дедупликацией, FE1/Zstd/Store и AES-256-GCM.\nFAW 5: восстановление записей, многотомные архивы .faw.001… и редактор в браузере.\nBeta 6: встроенное обновление с загрузкой установщика и лёгкий консольный CLI (FAW 5 и ZIP, быстрый режим).\nBeta 7: лёгкий консольный CLI стал компактнее, движок ускорен, исправлены установщик и окно настроек.\nFAW 4 v1: Zstd/LZMA2/автовыбор, AES-256-GCM, восстановление 1–5% и многотомные архивы.\nСоздание: FAW 1–5 и ZIP.\nЧтение: FAW 1–5, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ и ZST.\n\nМенеджер архивов: названия, пароли в памяти и действия в меню «⋮».\nЛимиты распаковки защищают от бомб и слишком глубоких архивов.\nCustomAV показывает правило, доказательства и фрагмент находки.\nФормат FAW 4 совместим с Beta 1/1.1. Внешние архиваторы и облачные сервисы не требуются.\nCustomAV выполняет ограниченный статический анализ и не заменяет полноценный антивирус.\nBeta-версия: храните резервные копии важных данных."), 0x40)
 	}
 }
 func pathProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
@@ -789,7 +795,7 @@ func pathProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 	return r
 }
 func modalWindowOpen() bool {
-	for _, h := range []uintptr{f4Hwnd, cfgWindow, managerHwnd, updWindow, packReviewWindow, updInstHwnd} {
+	for _, h := range []uintptr{f4Hwnd, cfgWindow, managerHwnd, updWindow, packReviewWindow, updInstHwnd, peViewHwnd, peChoiceHwnd} {
 		if h == 0 {
 			continue
 		}
@@ -1046,6 +1052,12 @@ func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 				} else {
 					status(tr("Данные архива: ") + formatBytes(totals(entries).Bytes) + tr(" · Двойной клик — просмотр"))
 				}
+			} else if v.peView {
+				showPEViewerFile(v.path)
+				status(tr("Просмотр PE завершён"))
+			} else if v.runExe {
+				openExternal(v.path)
+				status(tr("Запуск EXE из распакованного архива"))
 			} else if v.preview {
 				openExternal(v.path)
 				status(tr("Открыт только выбранный файл · приложение Windows"))

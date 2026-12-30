@@ -2,7 +2,7 @@ package deflate
 
 import (
 	"encoding/binary"
-	"fmt"
+	"engine/v2/internal/errfmt"
 	"io"
 )
 
@@ -43,16 +43,16 @@ func parseZlibHeader(br *bitReader) error {
 		return eofToUnexpected(err)
 	}
 	if cmf&0x0f != 8 {
-		return fmt.Errorf("%w: zlib compression method %d", ErrHeader, cmf&0x0f)
+		return errfmt.Errorf("%w: zlib compression method %d", ErrHeader, cmf&0x0f)
 	}
 	if cmf>>4 > 7 {
-		return fmt.Errorf("%w: zlib window size", ErrHeader)
+		return errfmt.Errorf("%w: zlib window size", ErrHeader)
 	}
 	if flg&0x20 != 0 {
 		return ErrDictionary
 	}
 	if (uint16(cmf)<<8|uint16(flg))%31 != 0 {
-		return fmt.Errorf("%w: zlib header check", ErrHeader)
+		return errfmt.Errorf("%w: zlib header check", ErrHeader)
 	}
 	return nil
 }
@@ -101,7 +101,7 @@ func NewZlibReaderOptions(r io.Reader, opts ReaderOptions) (io.ReadCloser, error
 			return err
 		}
 		if want := binary.BigEndian.Uint32(tr[:]); want != zr.adler {
-			return fmt.Errorf("%w: zlib adler32 mismatch", ErrChecksum)
+			return errfmt.Errorf("%w: zlib adler32 mismatch", ErrChecksum)
 		}
 		return io.EOF
 	}
@@ -188,7 +188,7 @@ func parseGzipHeader(br *bitReader, first byte, haveFirst bool) error {
 		id1 = b
 	}
 	if id1 != 0x1f {
-		return fmt.Errorf("%w: gzip magic", ErrHeader)
+		return errfmt.Errorf("%w: gzip magic", ErrHeader)
 	}
 	crc = crcTable[byte(crc)^id1] ^ (crc >> 8)
 	read := func() (byte, error) {
@@ -204,21 +204,21 @@ func parseGzipHeader(br *bitReader, first byte, haveFirst bool) error {
 		return err
 	}
 	if id2 != 0x8b {
-		return fmt.Errorf("%w: gzip magic", ErrHeader)
+		return errfmt.Errorf("%w: gzip magic", ErrHeader)
 	}
 	cm, err := read()
 	if err != nil {
 		return err
 	}
 	if cm != 8 {
-		return fmt.Errorf("%w: gzip compression method %d", ErrHeader, cm)
+		return errfmt.Errorf("%w: gzip compression method %d", ErrHeader, cm)
 	}
 	flg, err := read()
 	if err != nil {
 		return err
 	}
 	if flg&0xe0 != 0 {
-		return fmt.Errorf("%w: gzip reserved flags", ErrHeader)
+		return errfmt.Errorf("%w: gzip reserved flags", ErrHeader)
 	}
 	// MTIME (4), XFL (1), OS (1).
 	for i := 0; i < 6; i++ {
@@ -275,7 +275,7 @@ func parseGzipHeader(br *bitReader, first byte, haveFirst bool) error {
 		}
 		want := uint16(lo) | uint16(hi)<<8
 		if want != uint16(^crc) {
-			return fmt.Errorf("%w: gzip header crc16 mismatch", ErrHeader)
+			return errfmt.Errorf("%w: gzip header crc16 mismatch", ErrHeader)
 		}
 	}
 	return nil
@@ -315,10 +315,10 @@ func NewGzipReaderOptions(r io.Reader, opts ReaderOptions) (io.ReadCloser, error
 		wantCRC := binary.LittleEndian.Uint32(tr[0:4])
 		wantSize := binary.LittleEndian.Uint32(tr[4:8])
 		if wantCRC != gz.crc {
-			return fmt.Errorf("%w: gzip crc32 mismatch", ErrChecksum)
+			return errfmt.Errorf("%w: gzip crc32 mismatch", ErrChecksum)
 		}
 		if wantSize != gz.size {
-			return fmt.Errorf("%w: gzip isize mismatch", ErrChecksum)
+			return errfmt.Errorf("%w: gzip isize mismatch", ErrChecksum)
 		}
 		gz.crc, gz.size = 0, 0
 		// Multi-member gzip: after the trailer, another member may follow.

@@ -2,8 +2,7 @@ package faw5
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"crypto/subtle"
+	"engine/v2/internal/checksum"
 	"io"
 	"io/fs"
 )
@@ -43,13 +42,13 @@ func (a *Archive) Verify() error {
 	if err := readAtExact(a.ra, trailerEnd-TrailerSize, trailer); err != nil {
 		return err
 	}
-	hasher := sha256.New()
+	hasher := checksum.NewSHA256()
 	hasher.Write(hdr)
 	if a.h.flags&flagEncrypted != 0 {
 		hasher.Write(cryptoBytes)
 	}
 	hasher.Write(rawMeta)
-	if subtle.ConstantTimeCompare(hasher.Sum(nil), trailer) != 1 {
+	if !ctEqual(hasher.Sum(nil), trailer) {
 		return ErrCorrupt
 	}
 	if a.h.flags&flagEncrypted != 0 {
@@ -63,10 +62,13 @@ func (a *Archive) Verify() error {
 	} else if !bytes.Equal(rawMeta, a.metaPlain) {
 		return ErrCorrupt
 	}
+	var scratch []byte
 	for i := range a.chunks {
-		if _, err := a.loadChunk(i); err != nil {
+		raw, err := a.loadChunkInto(i, scratch)
+		if err != nil {
 			return err
 		}
+		scratch = raw[:0]
 	}
 	return nil
 }

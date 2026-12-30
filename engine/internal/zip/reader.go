@@ -1,8 +1,8 @@
 package zip
 
 import (
+	"engine/v2/internal/errfmt"
 	"errors"
-	"fmt"
 	"io"
 
 	"engine/v2/internal/checksum"
@@ -28,17 +28,17 @@ const maxZeroReads = 100
 // underlying archive.
 func (f *File) Open() (io.ReadCloser, error) {
 	if f == nil || f.zr == nil {
-		return nil, fmt.Errorf("%w: nil file", ErrFormat)
+		return nil, errfmt.Errorf("%w: nil file", ErrFormat)
 	}
 	zr := f.zr
 	if zr.closed {
 		return nil, ErrClosed
 	}
 	if f.Encrypted {
-		return nil, fmt.Errorf("%w: %q", ErrEncrypted, f.Name)
+		return nil, errfmt.Errorf("%w: %q", ErrEncrypted, f.Name)
 	}
 	if f.Method != Store && f.Method != Deflate {
-		return nil, fmt.Errorf("%w: method %d for %q", ErrUnsupported, f.Method, f.Name)
+		return nil, errfmt.Errorf("%w: method %d for %q", ErrUnsupported, f.Method, f.Name)
 	}
 	dataStart, err := f.dataOffset()
 	if err != nil {
@@ -63,36 +63,36 @@ func (f *File) Open() (io.ReadCloser, error) {
 func (f *File) dataOffset() (int64, error) {
 	zr := f.zr
 	if f.localHeaderOffset > uint64(zr.size) {
-		return 0, fmt.Errorf("%w: %q: local header offset out of range", ErrFormat, f.Name)
+		return 0, errfmt.Errorf("%w: %q: local header offset out of range", ErrFormat, f.Name)
 	}
 	off := zr.baseOffset + int64(f.localHeaderOffset)
 	if off < 0 || off > zr.size || zr.size-off < localHeaderLen {
-		return 0, fmt.Errorf("%w: %q: truncated local file header", ErrFormat, f.Name)
+		return 0, errfmt.Errorf("%w: %q: truncated local file header", ErrFormat, f.Name)
 	}
 	var hdr [localHeaderLen]byte
 	if err := readAtFull(zr.r, hdr[:], off); err != nil {
-		return 0, wrapFormat(fmt.Errorf("%q: local header: %w", f.Name, err))
+		return 0, wrapFormat(errfmt.Errorf("%q: local header: %w", f.Name, err))
 	}
 	if encode.Uint32LE(hdr[0:]) != sigLocalHeader {
-		return 0, fmt.Errorf("%w: %q: bad local file header signature", ErrFormat, f.Name)
+		return 0, errfmt.Errorf("%w: %q: bad local file header signature", ErrFormat, f.Name)
 	}
 	localFlags := encode.Uint16LE(hdr[6:])
 	localMethod := encode.Uint16LE(hdr[8:])
 	if localMethod != f.Method {
-		return 0, fmt.Errorf("%w: %q: local header method %d does not match central directory method %d",
+		return 0, errfmt.Errorf("%w: %q: local header method %d does not match central directory method %d",
 			ErrFormat, f.Name, localMethod, f.Method)
 	}
 	if localFlags&(flagsEncrypted|flagsStrongEncryption|flagsCentralEncrypted) != 0 && !f.Encrypted {
-		return 0, fmt.Errorf("%w: %q: local header is marked encrypted", ErrEncrypted, f.Name)
+		return 0, errfmt.Errorf("%w: %q: local header is marked encrypted", ErrEncrypted, f.Name)
 	}
 	nameLen := int64(encode.Uint16LE(hdr[26:]))
 	extraLen := int64(encode.Uint16LE(hdr[28:]))
 	dataStart := off + localHeaderLen + nameLen + extraLen
 	if dataStart < off || dataStart > zr.size {
-		return 0, fmt.Errorf("%w: %q: local header extends past end of archive", ErrFormat, f.Name)
+		return 0, errfmt.Errorf("%w: %q: local header extends past end of archive", ErrFormat, f.Name)
 	}
 	if f.CompressedSize > uint64(zr.size-dataStart) {
-		return 0, fmt.Errorf("%w: %q: compressed data extends past end of archive", ErrFormat, f.Name)
+		return 0, errfmt.Errorf("%w: %q: compressed data extends past end of archive", ErrFormat, f.Name)
 	}
 	return dataStart, nil
 }
@@ -159,7 +159,7 @@ func (r *fileReader) Read(p []byte) (int, error) {
 		var one [1]byte
 		m, err := r.src.Read(one[:])
 		if m > 0 {
-			return 0, r.fail(fmt.Errorf("%w: %q: data exceeds declared size of %d bytes",
+			return 0, r.fail(errfmt.Errorf("%w: %q: data exceeds declared size of %d bytes",
 				ErrSizeMismatch, r.f.Name, r.f.UncompressedSize))
 		}
 		if err == nil {
@@ -181,7 +181,7 @@ func (r *fileReader) Read(p []byte) (int, error) {
 func (r *fileReader) handleSourceEnd(err error) error {
 	if err == io.EOF {
 		if r.produced != r.f.UncompressedSize {
-			return r.fail(fmt.Errorf("%w: %q: got %d bytes, want %d",
+			return r.fail(errfmt.Errorf("%w: %q: got %d bytes, want %d",
 				ErrSizeMismatch, r.f.Name, r.produced, r.f.UncompressedSize))
 		}
 		return r.finish()
@@ -192,7 +192,7 @@ func (r *fileReader) handleSourceEnd(err error) error {
 func (r *fileReader) finish() error {
 	r.done = true
 	if r.crc != r.f.CRC32 {
-		r.err = fmt.Errorf("%w: %q: got %08x, want %08x", ErrChecksum, r.f.Name, r.crc, r.f.CRC32)
+		r.err = errfmt.Errorf("%w: %q: got %08x, want %08x", ErrChecksum, r.f.Name, r.crc, r.f.CRC32)
 		return r.err
 	}
 	r.err = nil
@@ -221,11 +221,11 @@ func (r *fileReader) Close() error {
 func mapSourceErr(name string, err error) error {
 	switch {
 	case errors.Is(err, deflate.ErrOutputTooLarge):
-		return fmt.Errorf("%w: %q: decompressed data exceeds declared size", ErrSizeMismatch, name)
+		return errfmt.Errorf("%w: %q: decompressed data exceeds declared size", ErrSizeMismatch, name)
 	case errors.Is(err, deflate.ErrCorrupt),
 		errors.Is(err, deflate.ErrUnexpectedEOF),
 		errors.Is(err, deflate.ErrHeader):
-		return fmt.Errorf("%w: %q: %w", ErrFormat, name, err)
+		return errfmt.Errorf("%w: %q: %w", ErrFormat, name, err)
 	default:
 		return err
 	}

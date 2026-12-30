@@ -3,8 +3,8 @@ package faweng
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/binary"
+	"engine/v2/internal/checksum"
 	"errors"
 	"hash/crc32"
 	"io"
@@ -232,7 +232,7 @@ func (x *Indexed) VerifyContext(ctx context.Context) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	h := sha256.New()
+	h := checksum.NewSHA256()
 	var total uint64
 	for i := range x.index {
 		if err := ctx.Err(); err != nil {
@@ -320,7 +320,7 @@ func (x *Indexed) ReadAllParallel(w io.Writer, workers int) (uint64, error) {
 		return 0, errors.New("lawo: nil writer")
 	}
 	workers = normalizeDecodeWorkers(workers, len(x.index))
-	h := sha256.New()
+	h := checksum.NewSHA256()
 	var total uint64
 	for start := 0; start < len(x.index); start += workers {
 		end := start + workers
@@ -370,7 +370,7 @@ func (x *Indexed) ReadAllParallel(w io.Writer, workers int) (uint64, error) {
 // VerifyParallel is the parallel counterpart of Verify.
 func (x *Indexed) VerifyParallel(workers int) error {
 	workers = normalizeDecodeWorkers(workers, len(x.index))
-	h := sha256.New()
+	h := checksum.NewSHA256()
 	var total uint64
 	for start := 0; start < len(x.index); start += workers {
 		end := start + workers
@@ -424,7 +424,7 @@ func (x *Indexed) ReadAllParallelContext(ctx context.Context, w io.Writer, worke
 		return err
 	}
 	workers = normalizeDecodeWorkers(workers, len(x.index))
-	h := sha256.New()
+	h := checksum.NewSHA256()
 	var total uint64
 	for start := 0; start < len(x.index); start += workers {
 		if err := ctx.Err(); err != nil {
@@ -489,7 +489,7 @@ func (x *Indexed) VerifyParallelContext(ctx context.Context, workers int) error 
 		return err
 	}
 	workers = normalizeDecodeWorkers(workers, len(x.index))
-	h := sha256.New()
+	h := checksum.NewSHA256()
 	var total uint64
 	for start := 0; start < len(x.index); start += workers {
 		if err := ctx.Err(); err != nil {

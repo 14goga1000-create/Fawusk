@@ -3,12 +3,8 @@ package faw5
 import (
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/hmac"
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/binary"
+	"engine/v2/internal/sysrand"
 )
 
 const metadataNonceIndex = ^uint32(0)
@@ -28,15 +24,15 @@ func newCryptoContext(password []byte) (*cryptoContext, error) {
 		return &cryptoContext{}, nil
 	}
 	c := &cryptoContext{encrypted: true, iterations: pbkdf2Iterations}
-	if _, err := rand.Read(c.salt[:]); err != nil {
+	if _, err := sysrand.Read(c.salt[:]); err != nil {
 		return nil, err
 	}
-	if _, err := rand.Read(c.nonceBase[:]); err != nil {
+	if _, err := sysrand.Read(c.nonceBase[:]); err != nil {
 		return nil, err
 	}
-	key, err := pbkdf2.Key(sha256.New, string(password), c.salt[:], int(c.iterations), 32)
-	if err != nil {
-		return nil, err
+	key := pbkdf2SHA256(password, c.salt[:], int(c.iterations), 32)
+	if len(key) != 32 {
+		return nil, ErrCorrupt
 	}
 	c.key = key
 	c.keyed = true
@@ -45,27 +41,19 @@ func newCryptoContext(password []byte) (*cryptoContext, error) {
 }
 
 func deriveDedupKey(key []byte) [32]byte {
-	mac := hmac.New(sha256.New, key)
-	mac.Write([]byte("faw5-dedup-key"))
-	var out [32]byte
-	copy(out[:], mac.Sum(nil))
-	return out
+	return hmacSHA256(key, []byte("faw5-dedup-key"))
 }
 
 func (c *cryptoContext) hashChunk(raw []byte) [32]byte {
 	if c != nil && c.encrypted && c.keyed {
-		mac := hmac.New(sha256.New, c.dedupKey[:])
-		mac.Write(raw)
-		var out [32]byte
-		copy(out[:], mac.Sum(nil))
-		return out
+		return hmacSHA256(c.dedupKey[:], raw)
 	}
-	return sha256.Sum256(raw)
+	return sha256Sum(raw)
 }
 
 func (c *cryptoContext) freshNonce() (*cryptoContext, error) {
 	out := *c
-	if _, err := rand.Read(out.nonceBase[:]); err != nil {
+	if _, err := sysrand.Read(out.nonceBase[:]); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -74,9 +62,8 @@ func (c *cryptoContext) freshNonce() (*cryptoContext, error) {
 func putCryptoHeader(dst []byte, c *cryptoContext) {
 	copy(dst[0:16], c.salt[:])
 	copy(dst[16:28], c.nonceBase[:])
-	mac := hmac.New(sha256.New, c.key)
-	mac.Write([]byte("faw5-verifier"))
-	copy(dst[28:60], mac.Sum(nil))
+	ver2 := hmacSHA256(c.key, []byte("faw5-verifier"))
+	copy(dst[28:60], ver2[:])
 	binary.LittleEndian.PutUint32(dst[60:64], c.iterations)
 }
 
@@ -96,16 +83,14 @@ func readCryptoHeader(b []byte, password []byte) (*cryptoContext, error) {
 	if len(password) == 0 {
 		return nil, ErrPasswordRequired
 	}
-	key, err := pbkdf2.Key(sha256.New, string(password), c.salt[:], int(iter), 32)
-	if err != nil {
-		return nil, err
+	key := pbkdf2SHA256(password, c.salt[:], int(iter), 32)
+	if len(key) != 32 {
+		return nil, ErrCorrupt
 	}
 	c.key = key
 	c.dedupKey = deriveDedupKey(key)
-	mac := hmac.New(sha256.New, key)
-	mac.Write([]byte("faw5-verifier"))
-	ver := mac.Sum(nil)
-	if subtle.ConstantTimeCompare(ver, b[28:60]) != 1 {
+	ver2 := hmacSHA256(key, []byte("faw5-verifier"))
+	if !ctEqual(ver2[:], b[28:60]) {
 		return nil, ErrPasswordWrong
 	}
 	return c, nil

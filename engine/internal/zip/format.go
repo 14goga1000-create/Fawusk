@@ -1,8 +1,8 @@
 package zip
 
 import (
+	"engine/v2/internal/errfmt"
 	"errors"
-	"fmt"
 	"io"
 	"strings"
 	"time"
@@ -73,7 +73,7 @@ func wrapFormat(err error) error {
 	if err == io.EOF {
 		err = io.ErrUnexpectedEOF
 	}
-	return fmt.Errorf("%w: %w", ErrFormat, err)
+	return errfmt.Errorf("%w: %w", ErrFormat, err)
 }
 
 // readAtFull fills p from r at off, converting a short read into
@@ -207,7 +207,7 @@ func decodeName(raw []byte, flags uint16) string {
 // bytes; among candidates with no exact match the last plausible one wins.
 func findEOCD(r io.ReaderAt, size int64) (int64, *dirEnd, error) {
 	if size < eocdLen {
-		return 0, nil, fmt.Errorf("%w: file too small", ErrFormat)
+		return 0, nil, errfmt.Errorf("%w: file too small", ErrFormat)
 	}
 	tailLen := int64(eocdLen + maxCommentLen)
 	if tailLen > size {
@@ -242,7 +242,7 @@ func findEOCD(r io.ReaderAt, size int64) (int64, *dirEnd, error) {
 		best = fallback
 	}
 	if best < 0 {
-		return 0, nil, fmt.Errorf("%w: end of central directory not found", ErrFormat)
+		return 0, nil, errfmt.Errorf("%w: end of central directory not found", ErrFormat)
 	}
 	pos := tailStart + int64(best)
 	b := tail[best:]
@@ -257,7 +257,7 @@ func findEOCD(r io.ReaderAt, size int64) (int64, *dirEnd, error) {
 	}
 	commentLen := int(encode.Uint16LE(b[20:]))
 	if int64(commentLen) > size-(pos+eocdLen) {
-		return 0, nil, fmt.Errorf("%w: truncated archive comment", ErrFormat)
+		return 0, nil, errfmt.Errorf("%w: truncated archive comment", ErrFormat)
 	}
 	d.comment = string(b[eocdLen : eocdLen+commentLen])
 	return pos, d, nil
@@ -309,19 +309,19 @@ func readDirectoryEnd(r io.ReaderAt, size int64) (*dirEnd, error) {
 				de.dirDiskNbr = rec.dirDiskNbr
 				de.cdEndPos = recPos
 			} else if de.cdSize == 0xffffffff || de.cdOffset == 0xffffffff {
-				return nil, fmt.Errorf("%w: zip64 end of central directory locator missing", ErrFormat)
+				return nil, errfmt.Errorf("%w: zip64 end of central directory locator missing", ErrFormat)
 			}
 		} else if de.cdSize == 0xffffffff || de.cdOffset == 0xffffffff {
-			return nil, fmt.Errorf("%w: zip64 end of central directory locator missing", ErrFormat)
+			return nil, errfmt.Errorf("%w: zip64 end of central directory locator missing", ErrFormat)
 		}
 	}
 	if de.diskNbr != 0 || de.dirDiskNbr != 0 || de.entriesThisDisk != de.totalEntries {
-		return nil, fmt.Errorf("%w: disk %d, central directory disk %d, entries on this disk %d of %d",
+		return nil, errfmt.Errorf("%w: disk %d, central directory disk %d, entries on this disk %d of %d",
 			ErrMultiDisk, de.diskNbr, de.dirDiskNbr, de.entriesThisDisk, de.totalEntries)
 	}
 	z := uint64(de.cdEndPos)
 	if de.cdSize > z || de.cdOffset > z-de.cdSize {
-		return nil, fmt.Errorf("%w: central directory does not fit before its end record", ErrFormat)
+		return nil, errfmt.Errorf("%w: central directory does not fit before its end record", ErrFormat)
 	}
 	de.baseOffset = int64(z - de.cdSize - de.cdOffset)
 	return de, nil
@@ -341,7 +341,7 @@ func readZip64End(r io.ReaderAt, locPos int64) (ok bool, recPos int64, rec zip64
 	diskWithEOCD := encode.Uint32LE(loc[4:])
 	totalDisks := encode.Uint32LE(loc[16:])
 	if diskWithEOCD != 0 || totalDisks != 1 {
-		return false, 0, rec, fmt.Errorf("%w: zip64 locator refers to disk %d of %d",
+		return false, 0, rec, errfmt.Errorf("%w: zip64 locator refers to disk %d of %d",
 			ErrMultiDisk, diskWithEOCD, totalDisks)
 	}
 	// The Zip64 EOCD record precedes the locator. The common case is the
@@ -384,7 +384,7 @@ func readZip64End(r io.ReaderAt, locPos int64) (ok bool, recPos int64, rec zip64
 		}
 		return true, winStart + int64(i), parseZip64Record(buf[i:]), nil
 	}
-	return false, 0, rec, fmt.Errorf("%w: zip64 end of central directory record not found", ErrFormat)
+	return false, 0, rec, errfmt.Errorf("%w: zip64 end of central directory record not found", ErrFormat)
 }
 
 // parseZip64Record decodes the fixed fields of a Zip64 EOCD record whose
@@ -570,17 +570,17 @@ func applyZip64Extra(extra []byte, comp, uncomp, off *uint64, disk *uint32, need
 // enforcing opts limits on entry count, names, sizes and compression ratio.
 func readCentralDirectory(r io.ReaderAt, size int64, de *dirEnd, opts Options) ([]*File, error) {
 	if de.totalEntries > uint64(opts.MaxEntries) {
-		return nil, fmt.Errorf("%w: %d entries (limit %d)", ErrTooManyEntries, de.totalEntries, opts.MaxEntries)
+		return nil, errfmt.Errorf("%w: %d entries (limit %d)", ErrTooManyEntries, de.totalEntries, opts.MaxEntries)
 	}
 	if de.cdSize > uint64(size) || de.cdOffset > uint64(size) {
-		return nil, fmt.Errorf("%w: central directory out of bounds", ErrFormat)
+		return nil, errfmt.Errorf("%w: central directory out of bounds", ErrFormat)
 	}
 	cdStart := de.baseOffset + int64(de.cdOffset)
 	if cdStart < 0 || cdStart > size || de.cdSize > uint64(size-cdStart) {
-		return nil, fmt.Errorf("%w: central directory out of bounds", ErrFormat)
+		return nil, errfmt.Errorf("%w: central directory out of bounds", ErrFormat)
 	}
 	if de.totalEntries > de.cdSize/centralHeaderLen {
-		return nil, fmt.Errorf("%w: central directory too small for %d entries", ErrFormat, de.totalEntries)
+		return nil, errfmt.Errorf("%w: central directory too small for %d entries", ErrFormat, de.totalEntries)
 	}
 	br := newBufReader(r, cdStart, int64(de.cdSize))
 	total := de.totalEntries
@@ -593,13 +593,13 @@ func readCentralDirectory(r io.ReaderAt, size int64, de *dirEnd, opts Options) (
 	var hdr [centralHeaderLen]byte
 	for i := uint64(0); i < total; i++ {
 		if br.remaining() < centralHeaderLen {
-			return nil, fmt.Errorf("%w: truncated central directory header", ErrFormat)
+			return nil, errfmt.Errorf("%w: truncated central directory header", ErrFormat)
 		}
 		if err := br.readFull(hdr[:]); err != nil {
 			return nil, wrapFormat(err)
 		}
 		if encode.Uint32LE(hdr[0:]) != sigCentralHeader {
-			return nil, fmt.Errorf("%w: bad central directory header signature for entry %d", ErrFormat, i)
+			return nil, errfmt.Errorf("%w: bad central directory header signature for entry %d", ErrFormat, i)
 		}
 		flags := encode.Uint16LE(hdr[8:])
 		method := encode.Uint16LE(hdr[10:])
@@ -616,10 +616,10 @@ func readCentralDirectory(r io.ReaderAt, size int64, de *dirEnd, opts Options) (
 		off32 := encode.Uint32LE(hdr[42:])
 
 		if nameLen > opts.MaxNameLen {
-			return nil, fmt.Errorf("%w: %d bytes (limit %d)", ErrNameTooLong, nameLen, opts.MaxNameLen)
+			return nil, errfmt.Errorf("%w: %d bytes (limit %d)", ErrNameTooLong, nameLen, opts.MaxNameLen)
 		}
 		if int64(nameLen)+int64(extraLen)+int64(commentLen) > br.remaining() {
-			return nil, fmt.Errorf("%w: truncated central directory entry %d", ErrFormat, i)
+			return nil, errfmt.Errorf("%w: truncated central directory entry %d", ErrFormat, i)
 		}
 		var nameBuf []byte
 		if nameLen > 0 {
@@ -652,27 +652,27 @@ func readCentralDirectory(r io.ReaderAt, size int64, de *dirEnd, opts Options) (
 			err := applyZip64Extra(extra, &comp, &uncomp, &off, &disk,
 				comp32 == 0xffffffff, uncomp32 == 0xffffffff, off32 == 0xffffffff, disk16 == 0xffff)
 			if err != nil {
-				return nil, fmt.Errorf("%w: entry %q: %v", ErrFormat, name, err)
+				return nil, errfmt.Errorf("%w: entry %q: %v", ErrFormat, name, err)
 			}
 		}
 		if disk != 0 {
-			return nil, fmt.Errorf("%w: entry %q starts on disk %d", ErrMultiDisk, name, disk)
+			return nil, errfmt.Errorf("%w: entry %q starts on disk %d", ErrMultiDisk, name, disk)
 		}
 		if off > uint64(size) {
-			return nil, fmt.Errorf("%w: entry %q local header offset %d out of bounds", ErrFormat, name, off)
+			return nil, errfmt.Errorf("%w: entry %q local header offset %d out of bounds", ErrFormat, name, off)
 		}
 		if uncomp > opts.MaxEntrySize {
-			return nil, fmt.Errorf("%w: entry %q declares %d bytes (limit %d)", ErrEntryTooLarge, name, uncomp, opts.MaxEntrySize)
+			return nil, errfmt.Errorf("%w: entry %q declares %d bytes (limit %d)", ErrEntryTooLarge, name, uncomp, opts.MaxEntrySize)
 		}
 		if uncomp > uint64(1<<63-2) {
-			return nil, fmt.Errorf("%w: entry %q declares %d bytes, exceeding the supported maximum", ErrEntryTooLarge, name, uncomp)
+			return nil, errfmt.Errorf("%w: entry %q declares %d bytes, exceeding the supported maximum", ErrEntryTooLarge, name, uncomp)
 		}
 		if uncomp > opts.MaxTotalSize-totalSize {
-			return nil, fmt.Errorf("%w: entries exceed %d bytes at %q", ErrTotalTooLarge, opts.MaxTotalSize, name)
+			return nil, errfmt.Errorf("%w: entries exceed %d bytes at %q", ErrTotalTooLarge, opts.MaxTotalSize, name)
 		}
 		totalSize += uncomp
 		if ratioExceeded(uncomp, comp, opts.MaxCompressionRatio) {
-			return nil, fmt.Errorf("%w: entry %q has %d compressed bytes for %d uncompressed bytes (limit %d:1)",
+			return nil, errfmt.Errorf("%w: entry %q has %d compressed bytes for %d uncompressed bytes (limit %d:1)",
 				ErrCompressionRatio, name, comp, uncomp, opts.MaxCompressionRatio)
 		}
 
@@ -695,7 +695,7 @@ func readCentralDirectory(r io.ReaderAt, size int64, de *dirEnd, opts Options) (
 		})
 	}
 	if br.remaining() != 0 {
-		return nil, fmt.Errorf("%w: %d trailing bytes after central directory", ErrFormat, br.remaining())
+		return nil, errfmt.Errorf("%w: %d trailing bytes after central directory", ErrFormat, br.remaining())
 	}
 	return files, nil
 }

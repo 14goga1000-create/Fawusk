@@ -58,6 +58,40 @@ func BenchmarkFaw5StreamRead(b *testing.B) {
 	}
 }
 
+func BenchmarkFaw5PackRecovery(b *testing.B) {
+	benchFaw5Pack(b, 5)
+}
+
+func BenchmarkFaw5PackNoRecovery(b *testing.B) {
+	benchFaw5Pack(b, 0)
+}
+
+func benchFaw5Pack(b *testing.B, recovery int) {
+	dir := b.TempDir()
+	root := filepath.Join(dir, "root")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		b.Fatal(err)
+	}
+	data := make([]byte, 4<<20)
+	x := uint32(1)
+	for i := range data {
+		x = x*1664525 + 1013904223
+		data[i] = byte(x >> 24)
+	}
+	if err := os.WriteFile(filepath.Join(root, "data.bin"), data, 0o644); err != nil {
+		b.Fatal(err)
+	}
+	opts := Options{Codec: CodecStore, RecoveryPercent: recovery}
+	b.SetBytes(int64(len(data)))
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := Pack(io.Discard, []string{root}, opts); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 func BenchmarkFaw5Verify(b *testing.B) {
 	arch, _ := benchArchive(b)
 	b.ReportAllocs()

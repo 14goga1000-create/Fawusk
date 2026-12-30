@@ -1,7 +1,7 @@
 package faw5
 
 import (
-	"fmt"
+	"engine/v2/internal/errfmt"
 	"io"
 	"io/fs"
 	"os"
@@ -10,7 +10,7 @@ import (
 func (a *Archive) update(dst io.Writer, changes []Change, opts UpdateOptions) (UpdateStats, error) {
 	var zero UpdateStats
 	if dst == nil {
-		return zero, fmt.Errorf("faw5: nil writer")
+		return zero, errfmt.Errorf("faw5: nil writer")
 	}
 	if a == nil || a.ra == nil {
 		return zero, ErrCorrupt
@@ -47,7 +47,7 @@ func (a *Archive) update(dst io.Writer, changes []Change, opts UpdateOptions) (U
 		recPct = opts.RecoveryPercent
 	}
 	if recPct < 0 || recPct > 5 {
-		return zero, fmt.Errorf("faw5: RecoveryPercent must be 0..5")
+		return zero, errfmt.Errorf("faw5: RecoveryPercent must be 0..5")
 	}
 	norm.RecoveryPercent = recPct
 	if err := norm.normalize(); err != nil {

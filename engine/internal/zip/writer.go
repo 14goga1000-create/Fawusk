@@ -1,7 +1,7 @@
 package zip
 
 import (
-	"fmt"
+	"engine/v2/internal/errfmt"
 	"io"
 	"strings"
 	"time"
@@ -28,6 +28,8 @@ type Entry struct {
 // WriterOptions configures a Writer. The zero value produces standard
 // archives with automatic Zip64 records when a limit is reached.
 type WriterOptions struct {
+	// Level selects the DEFLATE effort: 0/2 default, 1 fastest, 3..9 best.
+	Level int
 	// ForceZip64 writes Zip64 extra fields for every entry and a Zip64 end
 	// of central directory record even when all values fit in 32 bits. It is
 	// useful for exercising Zip64 readers and for pipelines that require
@@ -65,6 +67,7 @@ type dirEntry struct {
 	uncompSize uint64
 	offset     uint64
 	zip64      bool
+	extAttrs   uint32
 }
 
 // NewWriter returns a Writer that appends a ZIP archive to w using default
@@ -111,6 +114,7 @@ type FileWriter struct {
 	compressed   uint64
 	dw           *deflate.Writer
 	closed       bool
+	extAttrs     uint32
 }
 
 // compCounter forwards compressed bytes from the deflate encoder to the
@@ -136,6 +140,17 @@ func (c compCounter) Write(p []byte) (int, error) {
 // Writer. Calling Create while another entry is still open returns
 // ErrEntryOpen.
 func (w *Writer) Create(name string, method uint16, modified time.Time) (*FileWriter, error) {
+	return w.createAttrs(name, method, modified, 0)
+}
+
+// CreateAttrs is like Create with explicit central-directory external
+// attributes (for example Unix mode << 16). Zero keeps the default DOS
+// directory attribute behavior.
+func (w *Writer) CreateAttrs(name string, method uint16, modified time.Time, extAttrs uint32) (*FileWriter, error) {
+	return w.createAttrs(name, method, modified, extAttrs)
+}
+
+func (w *Writer) createAttrs(name string, method uint16, modified time.Time, extAttrs uint32) (*FileWriter, error) {
 	if w.closed {
 		return nil, ErrClosed
 	}
@@ -143,14 +158,14 @@ func (w *Writer) Create(name string, method uint16, modified time.Time) (*FileWr
 		return nil, w.err
 	}
 	if w.open > 0 {
-		return nil, fmt.Errorf("%w: close the previous entry first", ErrEntryOpen)
+		return nil, errfmt.Errorf("%w: close the previous entry first", ErrEntryOpen)
 	}
 	if method != Store && method != Deflate {
-		return nil, fmt.Errorf("%w: %d", ErrUnsupported, method)
+		return nil, errfmt.Errorf("%w: %d", ErrUnsupported, method)
 	}
 	norm := strings.ReplaceAll(name, `\`, `/`)
 	if norm == "" || strings.IndexByte(norm, 0) >= 0 || len(norm) > 0xffff {
-		return nil, fmt.Errorf("%w: %q", ErrInvalidName, name)
+		return nil, errfmt.Errorf("%w: %q", ErrInvalidName, name)
 	}
 	nameBytes := []byte(norm)
 	modDate, modTime := timeToDosTime(modified)
@@ -178,16 +193,24 @@ func (w *Writer) Create(name string, method uint16, modified time.Time) (*FileWr
 		return nil, err
 	}
 	fw := &FileWriter{
-		w:       w,
-		method:  method,
-		name:    nameBytes,
-		offset:  entryOff,
-		flags:   flags,
-		modTime: modTime,
-		modDate: modDate,
+		w:        w,
+		method:   method,
+		name:     nameBytes,
+		offset:   entryOff,
+		flags:    flags,
+		modTime:  modTime,
+		modDate:  modDate,
+		extAttrs: extAttrs,
 	}
 	if method == Deflate {
-		dw, err := deflate.NewWriter(compCounter{fw: fw}, deflate.Default)
+		lvl := deflate.Default
+		switch {
+		case w.opts.Level == 1:
+			lvl = deflate.Fastest
+		case w.opts.Level >= 3 && w.opts.Level <= 9:
+			lvl = deflate.Level(w.opts.Level)
+		}
+		dw, err := deflate.NewWriter(compCounter{fw: fw}, lvl)
 		if err != nil {
 			w.err = err
 			return nil, err
@@ -269,6 +292,7 @@ func (f *FileWriter) Close() error {
 		uncompSize: f.uncompressed,
 		offset:     f.offset,
 		zip64:      zip64,
+		extAttrs:   f.extAttrs,
 	})
 	if zip64 {
 		f.w.usedZip64 = true
@@ -310,7 +334,7 @@ func (w *Writer) Close() error {
 		return w.err
 	}
 	if w.open > 0 {
-		return fmt.Errorf("%w: %d open entries", ErrEntryOpen, w.open)
+		return errfmt.Errorf("%w: %d open entries", ErrEntryOpen, w.open)
 	}
 	w.closed = true
 	cdStart := w.offset
@@ -401,8 +425,8 @@ func (w *Writer) writeCentralRecord(e *dirEntry) error {
 	encode.PutUint16LE(hdr[32:], 0) // file comment length
 	encode.PutUint16LE(hdr[34:], 0) // disk number start
 	encode.PutUint16LE(hdr[36:], 0) // internal file attributes
-	var extAttrs uint32
-	if len(e.name) > 0 && e.name[len(e.name)-1] == '/' {
+	extAttrs := e.extAttrs
+	if extAttrs == 0 && len(e.name) > 0 && e.name[len(e.name)-1] == '/' {
 		extAttrs = 0x10 // MS-DOS directory attribute
 	}
 	encode.PutUint32LE(hdr[38:], extAttrs)

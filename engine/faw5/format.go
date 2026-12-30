@@ -5,7 +5,7 @@ import (
 	"os"
 	"time"
 
-	"engine/v2/archive"
+	"engine/v2/internal/safepath"
 )
 
 const (
@@ -185,7 +185,7 @@ func encodeChunks(chunks []chunkMeta) []byte {
 }
 
 func validName(name string) error {
-	if name == "" || archive.ValidatePath(name) != nil {
+	if name == "" || safepath.ValidatePath(name) != nil {
 		return ErrCorrupt
 	}
 	return nil

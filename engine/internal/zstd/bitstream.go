@@ -2,20 +2,20 @@ package zstd
 
 import (
 	"encoding/binary"
+	"engine/v2/internal/errfmt"
 	"errors"
-	"fmt"
 	"io"
 )
 
 var (
 	errCorrupt     = errors.New("zstd: corrupt input")
-	errTruncated   = fmt.Errorf("zstd: truncated input: %w", io.ErrUnexpectedEOF)
+	errTruncated   = errfmt.Errorf("zstd: truncated input: %w", io.ErrUnexpectedEOF)
 	errClosed      = errors.New("zstd: decoder is closed")
 	errWriterClose = errors.New("zstd: encoder is closed")
 )
 
 func corruptf(format string, args ...any) error {
-	return fmt.Errorf("%w: %s", errCorrupt, fmt.Sprintf(format, args...))
+	return errfmt.Errorf("%w: %s", errCorrupt, errfmt.Sprintf(format, args...))
 }
 
 // revBitReader reads a zstd backward bitstream (Huffman streams, FSE streams).

@@ -1,8 +1,8 @@
 package faw5
 
 import (
+	"engine/v2/internal/errfmt"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -10,7 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"engine/v2/archive"
+	"engine/v2/internal/fslimit"
+	"engine/v2/internal/safepath"
 )
 
 // ExtractOptions controls ExtractTo.
@@ -20,7 +21,7 @@ type ExtractOptions struct {
 }
 
 // ExtractLimits bounds resource use during ExtractTo.
-type ExtractLimits = archive.ExtractLimits
+type ExtractLimits = fslimit.ExtractLimits
 
 var errUnsafePath = errors.New("faw5: unsafe extraction path")
 
@@ -31,7 +32,7 @@ type dirSnap struct {
 }
 
 func safeFaw5Target(root, name string) (string, error) {
-	if name == "" || archive.ValidatePath(name) != nil {
+	if name == "" || safepath.ValidatePath(name) != nil {
 		return "", errUnsafePath
 	}
 	target := filepath.Join(root, filepath.FromSlash(name))
@@ -128,12 +129,12 @@ func (a *Archive) ExtractTo(dst string, opts ExtractOptions) error {
 	var total uint64
 	for i := range a.entries {
 		e := &a.entries[i]
-		if e.Name == "" || archive.ValidatePath(e.Name) != nil {
+		if e.Name == "" || safepath.ValidatePath(e.Name) != nil {
 			return errUnsafePath
 		}
 		entries++
 		if limits.MaxFiles > 0 && entries > limits.MaxFiles {
-			return fmt.Errorf("%w: too many entries", ErrLimit)
+			return errfmt.Errorf("%w: too many entries", ErrLimit)
 		}
 		depth := 1
 		for j := 0; j < len(e.Name); j++ {
@@ -142,15 +143,15 @@ func (a *Archive) ExtractTo(dst string, opts ExtractOptions) error {
 			}
 		}
 		if limits.MaxDepth > 0 && depth > limits.MaxDepth {
-			return fmt.Errorf("%w: path too deep", ErrLimit)
+			return errfmt.Errorf("%w: path too deep", ErrLimit)
 		}
 		if !e.IsDir {
 			if limits.MaxEntryBytes > 0 && e.Size > limits.MaxEntryBytes {
-				return fmt.Errorf("%w: entry too large", ErrLimit)
+				return errfmt.Errorf("%w: entry too large", ErrLimit)
 			}
 			if limits.MaxTotalBytes > 0 {
 				if e.Size > limits.MaxTotalBytes-total {
-					return fmt.Errorf("%w: total extracted size exceeded", ErrLimit)
+					return errfmt.Errorf("%w: total extracted size exceeded", ErrLimit)
 				}
 				total += e.Size
 			}

@@ -1,6 +1,14 @@
 # Fawusk — руководство пользователя
 
-**Статус:** **Beta 1** (Engine 2.0.0, ветка `main`). Это первый бета-релиз: проверяйте его на копиях важных данных и храните резервные копии отдельно. Фактическую версию бинарника показывает `fawusk --version` (в Windows — `Fawusk-beta1.exe --version`): `Fawusk beta 1 (engine 2.0.0; windows/amd64)` или `linux/amd64`. История изменений — в `docs/WHAT_IS_NEW_BETA1.md` и `CHANGELOG.md`, переход с alpha — в `docs/UPGRADING.md`.
+**Версия:** **Beta 7** (Engine 4.2.0, ветка `main`). Проверить версию: `fawusk --version` / `Fawusk-beta7.exe version` — `Fawusk beta 7 (engine 4.2.0; windows/amd64)` или `linux/amd64`. Лёгкий CLI: `Fawusk-cli-beta7.exe version` — `Fawusk CLI beta 7 (Engine 4.2.0)`. Актуальные изменения — в `docs/WHAT_IS_NEW_BETA7.md`, история — в `CHANGELOG.md` и `docs/WHAT_IS_NEW_BETA*.md`.
+
+## 0. Кратко о Beta 7
+
+- **Форматы:** создание и чтение FAW 5, FAW 4, FAW 3/2/1, ZIP; чтение RAR/7z/ISO/TAR/GZ/BZ2/XZ/ZST. FAW 5: FastCDC-блоки, дедупликация, FE1/Zstd/Store, AES-256-GCM, recovery и многотомные `.faw.001…`.
+- **Windows GUI:** менеджер архивов (название, пароль в памяти, меню «⋯»), параметры FAW 5 (пароль, recovery, объём тома), просмотр и редактирование метаданных, встроенный просмотр содержимого `.exe` (PE) по двойному клику.
+- **Встроенное обновление:** загрузка установщика в фоне, проверка SHA-256, тихая установка и перезапуск.
+- **CLI:** полный режим в основном exe; лёгкий отдельный CLI только для FAW 5 и ZIP в быстром режиме (2,48 МБ Windows / 2,38 МБ Linux).
+- **Ограничения:** установщики не подписаны; внешний криптоаудит, реальный Linux-дистрибутив, CI `-race`, длительные fuzz/soak и Fawusk Backup-снимки ещё не входят.
 
 ## 1. Что такое Fawusk
 

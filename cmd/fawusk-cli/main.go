@@ -1,11 +1,8 @@
 package main
 
 import (
-	"archive/zip"
 	"bytes"
-	"compress/flate"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -15,9 +12,11 @@ import (
 	"time"
 
 	"engine/v2/faw5"
+	"engine/v2/zipfast"
+	fmt "fawusk/cmd/fawusk-cli/litefmt"
 )
 
-const versionText = "Fawusk CLI beta 6 (Engine 4.1.0)"
+const versionText = "Fawusk CLI beta 7 (Engine 4.2.0)"
 
 const (
 	maxEntries    = 1_000_000
@@ -231,6 +230,11 @@ func finishTempOutput(f *os.File, tmp, out string) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
+	return finishTempPath(tmp, out)
+}
+
+func finishTempPath(tmp, out string) error {
+	_ = os.Chmod(tmp, 0o644)
 	if _, err := os.Lstat(out); err == nil {
 		return fmt.Errorf("файл %s уже существует", out)
 	} else if !errors.Is(err, fs.ErrNotExist) {
@@ -420,10 +424,6 @@ func collectZIPEntries(inputs []string) ([]zipEntry, error) {
 	return entries, nil
 }
 
-func newBestSpeedDeflate(w io.Writer) (io.WriteCloser, error) {
-	return flate.NewWriter(w, flate.BestSpeed)
-}
-
 func packZIP(out string, inputs []string) error {
 	entries, err := collectZIPEntries(inputs)
 	if err != nil {
@@ -433,51 +433,60 @@ func packZIP(out string, inputs []string) error {
 	if err != nil {
 		return err
 	}
+	_ = f.Close()
 	done := false
 	defer func() {
 		if !done {
-			_ = f.Close()
 			_ = os.Remove(tmp)
 		}
 	}()
-	zw := zip.NewWriter(f)
-	zw.RegisterCompressor(zip.Deflate, newBestSpeedDeflate)
+	zw, err := zipfast.CreateFast(tmp)
+	if err != nil {
+		return fmt.Errorf("ZIP: %w", err)
+	}
 	for _, e := range entries {
 		name := e.name
 		if e.isDir {
 			name += "/"
 		}
-		hdr := &zip.FileHeader{Name: name, Method: zip.Deflate}
-		hdr.SetMode(e.info.Mode())
-		hdr.SetModTime(e.info.ModTime())
 		if e.isDir {
-			hdr.Method = zip.Store
-			if _, err := zw.CreateHeader(hdr); err != nil {
+			if err := zw.AddMode(name, nil, zipfast.MethodStore, e.info.ModTime().UTC(), e.info.Mode()); err != nil {
+				_ = zw.Close()
 				return fmt.Errorf("ZIP: %w", err)
 			}
 			continue
 		}
-		w, err := zw.CreateHeader(hdr)
+		w, err := zw.CreateMode(name, zipfast.MethodDeflate, e.info.ModTime().UTC(), e.info.Mode())
 		if err != nil {
+			_ = zw.Close()
 			return fmt.Errorf("ZIP: %w", err)
 		}
 		src, err := os.Open(e.disk)
 		if err != nil {
+			_ = w.Close()
+			_ = zw.Close()
 			return err
 		}
 		_, cerr := io.Copy(w, src)
 		ferr := src.Close()
+		wcerr := w.Close()
 		if cerr != nil {
+			_ = zw.Close()
 			return fmt.Errorf("ZIP: %s: %w", e.name, cerr)
 		}
 		if ferr != nil {
+			_ = zw.Close()
 			return ferr
+		}
+		if wcerr != nil {
+			_ = zw.Close()
+			return fmt.Errorf("ZIP: %s: %w", e.name, wcerr)
 		}
 	}
 	if err := zw.Close(); err != nil {
 		return fmt.Errorf("ZIP: %w", err)
 	}
-	if err := finishTempOutput(f, tmp, out); err != nil {
+	if err := finishTempPath(tmp, out); err != nil {
 		return err
 	}
 	done = true
@@ -604,28 +613,30 @@ func unpackFAW5(path, dest string, passwordSet bool, password string) error {
 }
 
 func unpackZIP(path, dest string) error {
-	zr, err := zip.OpenReader(path)
+	zr, err := zipfast.Open(path)
 	if err != nil {
 		return fmt.Errorf("открытие ZIP: %w", err)
 	}
 	defer zr.Close()
-	if maxEntries > 0 && len(zr.File) > maxEntries {
-		return fmt.Errorf("ZIP: слишком много записей (%d, лимит %d)", len(zr.File), maxEntries)
+	entries := zr.Entries()
+	if maxEntries > 0 && len(entries) > maxEntries {
+		return fmt.Errorf("ZIP: слишком много записей (%d, лимит %d)", len(entries), maxEntries)
 	}
 	type zipItem struct {
-		f     *zip.File
+		f     zipfast.Entry
+		raw   string
 		name  string
 		isDir bool
 	}
-	items := make([]zipItem, 0, len(zr.File))
-	seen := make(map[string]bool, len(zr.File))
+	items := make([]zipItem, 0, len(entries))
+	seen := make(map[string]bool, len(entries))
 	var totalDeclared uint64
-	for _, f := range zr.File {
-		mode := f.Mode()
+	for _, f := range entries {
+		mode := f.Mode
 		if mode&os.ModeSymlink != 0 {
 			return fmt.Errorf("ZIP: символические ссылки запрещены: %s", f.Name)
 		}
-		isDir := mode.IsDir() || strings.HasSuffix(f.Name, "/")
+		isDir := mode.IsDir() || f.IsDir || strings.HasSuffix(f.Name, "/")
 		if isDir {
 			if mode&^(os.ModeDir|os.ModePerm|os.ModeSetuid|os.ModeSetgid|os.ModeSticky) != 0 {
 				return fmt.Errorf("ZIP: особый тип файла запрещён: %s", f.Name)
@@ -640,7 +651,7 @@ func unpackZIP(path, dest string) error {
 		if len(strings.Split(name, "/")) > maxDepth {
 			return fmt.Errorf("ZIP: слишком глубокая вложенность: %s", name)
 		}
-		if isDir && f.UncompressedSize64 != 0 {
+		if isDir && f.Size != 0 {
 			return fmt.Errorf("ZIP: некорректный размер папки: %s", f.Name)
 		}
 		if _, dup := seen[name]; dup {
@@ -648,15 +659,15 @@ func unpackZIP(path, dest string) error {
 		}
 		seen[name] = isDir
 		if !isDir {
-			if f.UncompressedSize64 > maxEntryBytes {
+			if f.Size > maxEntryBytes {
 				return fmt.Errorf("ZIP: файл больше лимита (%d байт): %s", maxEntryBytes, name)
 			}
-			if f.UncompressedSize64 > maxTotalBytes-totalDeclared {
+			if f.Size > maxTotalBytes-totalDeclared {
 				return fmt.Errorf("ZIP: превышен общий лимит распаковки (%d байт)", maxTotalBytes)
 			}
-			totalDeclared += f.UncompressedSize64
+			totalDeclared += f.Size
 		}
-		items = append(items, zipItem{f: f, name: name, isDir: isDir})
+		items = append(items, zipItem{f: f, raw: f.Name, name: name, isDir: isDir})
 	}
 	for _, it := range items {
 		parts := strings.Split(it.name, "/")
@@ -708,7 +719,7 @@ func unpackZIP(path, dest string) error {
 			if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
 				return fmt.Errorf("ZIP: небезопасный путь: %s", it.name)
 			}
-			perm := it.f.Mode().Perm()
+			perm := it.f.Mode.Perm()
 			if perm == 0 {
 				perm = 0o755
 			}
@@ -732,13 +743,13 @@ func unpackZIP(path, dest string) error {
 		if err != nil {
 			return err
 		}
-		rc, err := it.f.Open()
+		rc, err := zr.Open(it.raw)
 		if err != nil {
 			_ = out.Close()
 			_ = os.Remove(target)
 			return fmt.Errorf("ZIP: %s: %w", it.name, err)
 		}
-		declared := it.f.UncompressedSize64
+		declared := it.f.Size
 		limit := declared
 		if maxEntryBytes-limit < 0 {
 			limit = maxEntryBytes
@@ -768,7 +779,7 @@ func unpackZIP(path, dest string) error {
 			return fmt.Errorf("ZIP: размер записи не совпал с заголовком: %s", it.name)
 		}
 		totalActual += uint64(n)
-		perm := it.f.Mode().Perm()
+		perm := it.f.Mode.Perm()
 		if perm == 0 {
 			perm = 0o644
 		}
@@ -870,15 +881,14 @@ func cmdList(args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	}
-	zr, err := zip.OpenReader(pos[0])
+	zr, err := zipfast.Open(pos[0])
 	if err != nil {
 		return fail(stderr, fmt.Errorf("открытие ZIP: %w", err))
 	}
 	defer zr.Close()
-	for _, f := range zr.File {
-		mode := f.Mode()
-		isDir := mode.IsDir() || strings.HasSuffix(f.Name, "/")
-		printListEntry(stdout, f.Name, isDir, f.UncompressedSize64)
+	for _, f := range zr.Entries() {
+		isDir := f.IsDir || f.Mode.IsDir() || strings.HasSuffix(f.Name, "/")
+		printListEntry(stdout, f.Name, isDir, f.Size)
 	}
 	return 0
 }
@@ -924,17 +934,16 @@ func cmdVerify(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "OK FAW 5: файлов %d, папок %d, байт %d\n", st.Files, st.Dirs, st.RawBytes)
 		return 0
 	}
-	zr, err := zip.OpenReader(pos[0])
+	zr, err := zipfast.Open(pos[0])
 	if err != nil {
 		return fail(stderr, fmt.Errorf("открытие ZIP: %w", err))
 	}
 	defer zr.Close()
 	var files, dirs int
 	var total uint64
-	for _, f := range zr.File {
-		mode := f.Mode()
-		isDir := mode.IsDir() || strings.HasSuffix(f.Name, "/")
-		rc, err := f.Open()
+	for _, f := range zr.Entries() {
+		isDir := f.IsDir || f.Mode.IsDir() || strings.HasSuffix(f.Name, "/")
+		rc, err := zr.Open(f.Name)
 		if err != nil {
 			return fail(stderr, fmt.Errorf("проверка ZIP: %s: %w", f.Name, err))
 		}
@@ -950,7 +959,7 @@ func cmdVerify(args []string, stdout, stderr io.Writer) int {
 			dirs++
 			continue
 		}
-		if uint64(n) != f.UncompressedSize64 {
+		if uint64(n) != f.Size {
 			return fail(stderr, fmt.Errorf("проверка ZIP: размер записи не совпал с заголовком: %s", f.Name))
 		}
 		total += uint64(n)

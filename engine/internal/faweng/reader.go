@@ -2,8 +2,8 @@ package faweng
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/binary"
+	"engine/v2/internal/checksum"
 	"errors"
 	"hash"
 	"hash/crc32"
@@ -50,7 +50,7 @@ func NewReader(r io.Reader) (*Reader, error) {
 		r:         r,
 		blockSize: bs,
 		level:     lv,
-		rawHash:   sha256.New(),
+		rawHash:   checksum.NewSHA256(),
 		streamPos: HeaderSize,
 	}, nil
 }

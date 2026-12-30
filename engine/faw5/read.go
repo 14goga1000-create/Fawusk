@@ -1,8 +1,7 @@
 package faw5
 
 import (
-	"crypto/sha256"
-	"crypto/subtle"
+	"engine/v2/internal/checksum"
 	"errors"
 	"io"
 	"io/fs"
@@ -142,14 +141,14 @@ func openArchive(ra io.ReaderAt, size int64, opts OpenOptions) (*Archive, error)
 	if err := readAtExact(ra, mainSize-TrailerSize, trailer); err != nil {
 		return nil, err
 	}
-	hasher := sha256.New()
+	hasher := checksum.NewSHA256()
 	hasher.Write(hdrBytes)
 	if h.flags&flagEncrypted != 0 {
 		hasher.Write(cryptoBytes)
 	}
 	hasher.Write(rawMeta)
 	sum := hasher.Sum(nil)
-	if subtle.ConstantTimeCompare(sum, trailer) != 1 {
+	if !ctEqual(sum, trailer) {
 		return nil, ErrCorrupt
 	}
 	var plainMeta []byte
@@ -324,6 +323,10 @@ func decodeChunkData(codec uint8, rawLen int, data []byte) (out []byte, err erro
 }
 
 func (a *Archive) loadChunk(index int) ([]byte, error) {
+	return a.loadChunkInto(index, nil)
+}
+
+func (a *Archive) loadChunkInto(index int, scratch []byte) ([]byte, error) {
 	if index < 0 || index >= len(a.chunks) {
 		return nil, ErrCorrupt
 	}
@@ -335,12 +338,17 @@ func (a *Archive) loadChunk(index int) ([]byte, error) {
 		if c.storedLen != c.rawLen {
 			return nil, ErrCorrupt
 		}
-		raw := make([]byte, c.rawLen)
+		var raw []byte
+		if cap(scratch) >= int(c.rawLen) {
+			raw = scratch[:c.rawLen]
+		} else {
+			raw = make([]byte, c.rawLen)
+		}
 		if err := readAtExact(a.ra, a.payloadBase+int64(c.offset), raw); err != nil {
 			return nil, err
 		}
 		h := a.crypto.hashChunk(raw)
-		if subtle.ConstantTimeCompare(h[:], c.hash[:]) != 1 {
+		if !ctEqual(h[:], c.hash[:]) {
 			return nil, ErrCorrupt
 		}
 		return raw, nil
@@ -365,7 +373,7 @@ func (a *Archive) loadChunk(index int) ([]byte, error) {
 		return nil, ErrCorrupt
 	}
 	h := a.crypto.hashChunk(raw)
-	if subtle.ConstantTimeCompare(h[:], c.hash[:]) != 1 {
+	if !ctEqual(h[:], c.hash[:]) {
 		return nil, ErrCorrupt
 	}
 	return raw, nil
@@ -376,6 +384,7 @@ type entryReader struct {
 	refs    []uint32
 	total   uint64
 	buf     []byte
+	scratch []byte
 	off     int
 	closed  bool
 	started bool
@@ -397,7 +406,7 @@ func (r *entryReader) Read(p []byte) (int, error) {
 		}
 		idx := r.refs[0]
 		r.refs = r.refs[1:]
-		raw, err := r.a.loadChunk(int(idx))
+		raw, err := r.a.loadChunkInto(int(idx), r.scratch)
 		if err != nil {
 			return 0, err
 		}
@@ -405,6 +414,7 @@ func (r *entryReader) Read(p []byte) (int, error) {
 			return 0, ErrCorrupt
 		}
 		r.buf = raw
+		r.scratch = raw[:0]
 		r.off = 0
 		r.started = true
 	}

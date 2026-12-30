@@ -1,8 +1,8 @@
 package faw5
 
 import (
-	"crypto/sha256"
-	"fmt"
+	"engine/v2/internal/checksum"
+	"engine/v2/internal/errfmt"
 	"io"
 	"os"
 	"sort"
@@ -13,13 +13,13 @@ func (b *updBuilder) finish(dst io.Writer, opts Options) (UpdateStats, error) {
 	names := make([]string, 0, len(b.entries))
 	for name := range b.entries {
 		if validName(name) != nil {
-			return stats, fmt.Errorf("faw5: invalid name %q", name)
+			return stats, errfmt.Errorf("faw5: invalid name %q", name)
 		}
 		names = append(names, name)
 	}
 	sort.Strings(names)
 	if len(names) > maxCount {
-		return stats, fmt.Errorf("faw5: too many entries")
+		return stats, errfmt.Errorf("faw5: too many entries")
 	}
 	recs := make([]manifestRec, 0, len(names))
 	finalRefs := make([]uint32, 0, len(b.a.refs))
@@ -38,7 +38,7 @@ func (b *updBuilder) finish(dst io.Writer, opts Options) (UpdateStats, error) {
 			stats.Dirs++
 		} else {
 			if len(finalRefs)+len(e.refs) > maxRefs {
-				return stats, fmt.Errorf("faw5: too many chunk references")
+				return stats, errfmt.Errorf("faw5: too many chunk references")
 			}
 			rec.firstChunk = uint32(len(finalRefs))
 			rec.chunkCount = uint32(len(e.refs))
@@ -57,7 +57,7 @@ func (b *updBuilder) finish(dst io.Writer, opts Options) (UpdateStats, error) {
 				fsz += uint64(b.inters[interID].meta.rawLen)
 			}
 			if fsz != rec.size {
-				return stats, fmt.Errorf("faw5: entry size mismatch for %s", name)
+				return stats, errfmt.Errorf("faw5: entry size mismatch for %s", name)
 			}
 			rawBytes += rec.size
 			stats.Files++
@@ -65,7 +65,7 @@ func (b *updBuilder) finish(dst io.Writer, opts Options) (UpdateStats, error) {
 		recs = append(recs, rec)
 	}
 	if len(finalIDs) > maxCount {
-		return stats, fmt.Errorf("faw5: too many chunks")
+		return stats, errfmt.Errorf("faw5: too many chunks")
 	}
 	payloadStart := int64(HeaderSize)
 	if b.out.encrypted {
@@ -130,7 +130,7 @@ func (b *updBuilder) finish(dst io.Writer, opts Options) (UpdateStats, error) {
 	h.storedBytes = storedBytes
 	h.indexOffset = uint64(payloadStart) + storedBytes
 	if len(chunks) >= int(metadataNonceIndex) && b.out.encrypted {
-		return stats, fmt.Errorf("faw5: too many chunks")
+		return stats, errfmt.Errorf("faw5: too many chunks")
 	}
 	hdr := make([]byte, HeaderSize)
 	putHeader(hdr, h)
@@ -151,7 +151,7 @@ func (b *updBuilder) finish(dst io.Writer, opts Options) (UpdateStats, error) {
 			return stats, err
 		}
 	}
-	hasher := sha256.New()
+	hasher := checksum.NewSHA256()
 	hasher.Write(hdr)
 	hasher.Write(cryptoBytes)
 	hasher.Write(outMeta)
