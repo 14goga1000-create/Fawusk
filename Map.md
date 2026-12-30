@@ -6,7 +6,11 @@
 
 _Последнее обновление: 30.12.2026._
 
-## Текущее состояние (Beta 9 / Engine 4.4.0 — MegaPatch I, релиз опубликован 30.12.2026)
+## Текущее состояние (Beta 10 / Engine 4.4.0 — финальная бета, заморозка)
+
+- **В v1.0 запланировано (запрос пользователя):** поддержка чужих запароленных архивов — чтение/распаковка ZIP (ZipCrypto/AES), 7z, RAR с паролем; пароль через флаг/env, без сохранения в истории.
+
+- **Финальная бета 10:** только багфиксы; Engine 4.4.0 и FAW 5 v5 заморожены; далее 1–2 RC → стабильный v1.0 и GitHub Wiki. План: [`docs/RELEASE_PLAN.md`](docs/RELEASE_PLAN.md), черновик Wiki: [`docs/wiki/Home.md`](docs/wiki/Home.md).
 - **Релиз Beta 9 (30.12.2026):** GitHub prerelease id `503967098`, https://github.com/14goga1000-create/Fawusk/releases/tag/beta9; коммит `ac257f01451a465a8e2c0c927cfc8a753bcba211`, annotated tag `beta9` object `9ff13e8cca7ffdc335a01d723d9ffc60b6ee7e40`; 8 ассетов (incl. `Fawusk-beta9-linux-x64.rpm` 5 496 039 Б `543e3cb1…`), exe 10 578 432 Б `633f7414…`, setup 4 027 703 Б `c0166bd6…`, tar.gz 4 452 018 Б `dd3ad4a1…`, installer.run 4 464 398 Б `c71ce5e9…`, CLI win 2 484 736 Б `876e68da…`, CLI Linux 2 384 032 Б `4a25620f…`, `SHA256SUMS.txt` 644 Б `76e864bd…` (7 строк); обложка 146 704 Б `01c355dc…`. Исходники перенесены в `cmd/fawusk/`. Независимая read-only проверка agent-1: PASS (`a2a-mya68x1z-0nvbuy`) — релиз 503967098, тег beta9, 8 ассетов и SHA256SUMS (644 Б, 7 строк), RPM-структура, raw-обложка 146704 Б, ветки/старые теги/чистое дерево и версии бинарников подтверждены.
 
 - **Версия:** Fawusk Beta 9, Engine 4.4.0, lawo-av/4.4.0. Формат FAW 5 — версия 5 (не менялся).

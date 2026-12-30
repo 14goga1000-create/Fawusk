@@ -1,8 +1,16 @@
-# Fawusk - Beta 9 (Engine 4.4.0)
+# Fawusk - Beta 10 (Engine 4.4.0, final beta)
+
+> **Финальная бета 10:** только багфиксы и стабилизация. Engine 4.4.0 и формат FAW 5 v5 заморожены. Дальше — 1–2 RC с финальными правками, затем стабильный v1.0 и GitHub Wiki. См. [WHAT_IS_NEW_BETA10](docs/WHAT_IS_NEW_BETA10.md), [RELEASE_PLAN](docs/RELEASE_PLAN.md), [Wiki draft](docs/wiki/Home.md), [Map](Map.md).
 
 > **MegaPatch I:** стабилизация после Beta 8.1 по независимому разбору. Исправлены каталоги FAW 5 на Linux, RAR-даты UTC, закреплены golden-фикстуры FAW 5, CI стал обязательным (core, race, Windows GUI smoke), исходники перенесены в `cmd/fawusk`, добавлен RPM-пакет для Red OS / Альт / Астра. Предыдущий релиз: [Beta 8.1](docs/WHAT_IS_NEW_BETA8_1.md), [Beta 8](docs/WHAT_IS_NEW_BETA8.md), карта проекта: [Map.md](Map.md).
 
-### New in Beta 9 — MegaPatch I
+### New in Beta 10 — final beta
+
+- **Только стабилизация:** без новых фич и без изменения формата; Engine 4.4.0 и FAW 5 v5 заморожены.
+- **Зафиксированные исправления:** папки FAW 5 на Linux, RAR UTC, golden-фикстуры, обязательный CI, RPM для Red OS / Альт / Астра и чистый `cmd/fawusk`.
+- **Сценарий Release:** Beta 10 → 1–2 RC → стабильный v1.0 + GitHub Wiki; см. `docs/RELEASE_PLAN.md` и `docs/wiki/`.
+
+### Retained from Beta 9 — MegaPatch I
 
 - **FAW 5 directory round-trip fixed:** directory records always store size 0, so archives created on Linux (where `st_size` for directories is often 4096) no longer fail `parseMetadata`; tests cover nested/empty dirs, encrypted, volumes, recovery, update and convert.
 - **RAR timestamps:** DOS/Unix time normalization now uses UTC; timezone regression test added.

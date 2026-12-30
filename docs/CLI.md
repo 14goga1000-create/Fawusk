@@ -1,4 +1,4 @@
-# Fawusk CLI (Beta 9 / Engine 4.4.0)
+# Fawusk CLI (Beta 10 / Engine 4.4.0)
 
 CLI встроен в тот же бинарник, что GUI (Windows) и локальный веб-сервер (Linux). Команды:
 

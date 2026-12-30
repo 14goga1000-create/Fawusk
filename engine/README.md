@@ -214,3 +214,16 @@ See `ROADMAP.md`. Current milestone: **Engine 2.1.0 / lawo-av/2.1.0 / Fawusk Bet
 - Added pinned FAW 5 v5 golden fixtures faw5/testdata/golden_plain.faw5 (602 B, sha256 965baa6f557b92286c793f864821349b3fe346434129d4d0297141a41b82af44) and golden_encrypted.faw5 (1455 B, sha256 d7d6b8c8e82e7f6222bbfeb9ee3e88d3f4d1c31fd17a80cc271d2ef39e5fbe2d, encrypted + recovery). Test faw5/golden_test.go opens/verifies/reads/extracts both, checks dirs size=0, wrong/missing password errors, recovery flags.
 - Versions Engine 4.4.0 / lawo-av/4.4.0 / faweng 4.4.0; FAW 5 format version stays 5.
 
+
+## Freeze: Engine 4.4.0 / FAW 5 v5 (Beta 10)
+- **Status: FROZEN.** Engine version remains 4.4.0 / lawo-av/4.4.0 / faweng 4.4.0; FAW 5 header version remains 5. No format or public API changes in Beta 10.
+- **FAW 5 v5 read matrix (frozen generation):**
+  - Beta 3 (Engine 3.0.0): v5 plain + AES-256-GCM metadata/chunks, SHA-256 dedup hash - readable (no new header flag required).
+  - Beta 4 (Engine 3.1.0): adds flagKeyedDedup=1<<1 for encrypted archives - readable (keyed HMAC dedup when flag set, plain SHA-256 otherwise).
+  - Beta 5 (Engine 4.0.0): adds flagRecovery=1<<2 and multi-volume suffix .faw.001... - readable (recovery/volumes; single-file v5 still readable).
+  - Beta 6, Beta 7, Beta 7.1 (Engine 4.1.0-4.2.1): same v5 - readable.
+  - Beta 8, Beta 8.1 (Engine 4.3.0): same v5 - readable; directory entries force size=0 on pack (filesystem st_size independent).
+  - Beta 9 (Engine 4.4.0): same v5 - readable; RAR3 DOS times parsed UTC, zipfast Unix creator version fix (ZIP only).
+- **Pinned golden fixtures:** faw5/testdata/golden_plain.faw5 (602 B, sha256 965baa6f557b92286c793f864821349b3fe346434129d4d0297141a41b82af44) and faw5/testdata/golden_encrypted.faw5 (1455 B, sha256 d7d6b8c8e82e7f6222bbfeb9ee3e88d3f4d1c31fd17a80cc271d2ef39e5fbe2d, encrypted + recovery). faw5/golden_test.go opens/verifies/reads/extracts both and pins wrong/missing-password errors and recovery flags.
+- Any future FAW 5 change requires a new format version and new golden fixtures; v5 is closed for 1.0/RC.
+
