@@ -154,8 +154,11 @@ func TestRC1CorruptTruncatedAndFailingWriter(t *testing.T) {
 		bad[off] ^= 0xff
 		a, err := faw5.OpenReaderAt(bytes.NewReader(bad), int64(len(bad)), faw5.OpenOptions{})
 		if err == nil {
-			if _, err := a.Open("root/a.bin"); err == nil {
-				if _, err := io.ReadAll(mustRead(a, "root/a.bin")); err == nil {
+			rc, oerr := a.Open("root/a.bin")
+			if oerr == nil {
+				_, rerr := io.ReadAll(rc)
+				rc.Close()
+				if rerr == nil {
 					t.Fatalf("corrupt archive accepted at offset %d", off)
 				}
 			}
@@ -167,7 +170,7 @@ func TestRC1CorruptTruncatedAndFailingWriter(t *testing.T) {
 	}
 	for _, limit := range []int{0, 1, 63, 100, len(data) - 1} {
 		w := &rcFailWriter{limit: limit}
-		if _, err := faw5.Pack(w, []string{root}, faw5.Options{Codec: faw5.CodecStore}); err == nil {
+		if _, err := faw5.Pack(w, []string{root}, faw5.Options{Codec: faw5.CodecStore, RecoveryPercent: 5}); err == nil {
 			t.Fatalf("Pack succeeded with failing writer limit %d", limit)
 		}
 	}
@@ -186,18 +189,6 @@ func (w *rcFailWriter) Write(p []byte) (int, error) {
 	}
 	w.n += len(p)
 	return len(p), nil
-}
-
-type rcReadCloser struct{ io.Reader }
-
-func (rcReadCloser) Close() error { return nil }
-
-func mustRead(a *faw5.Archive, name string) io.ReadCloser {
-	rc, err := a.Open(name)
-	if err != nil {
-		return io.NopCloser(bytes.NewReader(nil))
-	}
-	return rc
 }
 
 func TestRC1UpdateFileFailureCleanup(t *testing.T) {

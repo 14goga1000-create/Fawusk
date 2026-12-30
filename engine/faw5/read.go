@@ -1,6 +1,7 @@
 package faw5
 
 import (
+	"bytes"
 	"engine/v2/internal/checksum"
 	"errors"
 	"io"
@@ -150,6 +151,27 @@ func openArchive(ra io.ReaderAt, size int64, opts OpenOptions) (*Archive, error)
 	sum := hasher.Sum(nil)
 	if !ctEqual(sum, trailer) {
 		return nil, ErrCorrupt
+	}
+	if recInfo != nil {
+		recoveryStart := int64(recInfo.footer.mainSize)
+		dupHdr := make([]byte, int(recInfo.footer.hdrLen))
+		if err := readAtExact(ra, recoveryStart, dupHdr); err != nil {
+			return nil, err
+		}
+		wantHdr := hdrBytes
+		if h.flags&flagEncrypted != 0 {
+			wantHdr = append(append([]byte(nil), hdrBytes...), cryptoBytes...)
+		}
+		if len(wantHdr) != len(dupHdr) || !bytes.Equal(wantHdr, dupHdr) {
+			return nil, ErrCorrupt
+		}
+		dupMeta := make([]byte, len(rawMeta))
+		if err := readAtExact(ra, recoveryStart+int64(recInfo.footer.dupMetaOff), dupMeta); err != nil {
+			return nil, err
+		}
+		if !bytes.Equal(dupMeta, rawMeta) {
+			return nil, ErrCorrupt
+		}
 	}
 	var plainMeta []byte
 	if h.flags&flagEncrypted != 0 {

@@ -34,7 +34,12 @@ jobs:
           go test -count=1 -timeout=300s ./...
       - name: Build native binary
         shell: bash
-        run: go build -trimpath -o fawusk-ci ./cmd/fawusk
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            go build -trimpath -o fawusk-ci.exe ./cmd/fawusk
+          else
+            go build -trimpath -o fawusk-ci ./cmd/fawusk
+          fi
       - name: Linux CLI self-test (real Ubuntu binary)
         if: runner.os == 'Linux'
         run: bash scripts/linux_selftest.sh ./fawusk-ci
