@@ -201,3 +201,9 @@ See `ROADMAP.md`. Current milestone: **Engine 2.1.0 / lawo-av/2.1.0 / Fawusk Bet
 
 ## Engine 4.2.1 / Beta 7.1 - bugfix notes
 - Fixed ZIP central-directory creator version: entries written with explicit Unix external attributes (zipfast CreateMode/AddMode, internal/zip CreateAttrs) now set version-made-by host Unix, so stdlib archive/zip and other tools read mode/symlink instead of MS-DOS defaults. zipfast Entry.Mode now follows stdlib creator rules (Unix/macOS attrs, FAT/NTFS DOS attrs, trailing-slash dirs). Regression: zipfast/interop_test.go.
+
+## Engine 4.3.0 / Beta 8 - notes
+- FAW 5 Pack/Update chunk buffer reuse: Pack and UpdateFile now reuse one chunking buffer per archive instead of allocating ChunkMax (1 MiB default) per file. BenchmarkFaw5PackManyFiles (200x4 KiB files, Store): 62,785,443 -> 15,775,614 ns/op (~3.98x faster), 210,085,923 -> 1,343,287 B/op (~156x less), 2571 -> 2266 allocs/op. Chunk buffer reuse test/bench saved in faw5/bench_test.go; existing faw5 tests PASS.
+- No new confirmed engine bugs found in this pass; Beta 7.1 ZIP creator-version fix remains.
+- Versions Engine 4.3.0 / lawo-av/4.3.0 / faweng 4.3.0; FAW 5 format version stays 5.
+

@@ -227,7 +227,7 @@ func runWindowsUpdateInstall(info updateInfo) bool {
 		}
 		updInstRegistered = true
 	}
-	w, h := scaled(500), scaled(162)
+	w, h := scaled(500), scaled(204)
 	x, y := centeredOnWorkArea(w, h)
 	mainIconic, _, _ := proc(user, "IsIconic").Call(mainWindow)
 	hwnd, _, _ := createWindow.Call(0x1, ptr(u("FawuskUpdateDialog")), ptr(u(tr("Обновление Fawusk"))), 0x00C80000,

@@ -43,7 +43,11 @@ function Wait-Main($proc, [int]$ms) {
   return [IntPtr]::Zero
 }
 $tmpDir = Join-Path ([IO.Path]::GetTempPath()) ('fawusk-gui-smoke-' + [Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Force $tmpDir | Out-Null
+$cfgDir = Join-Path $tmpDir 'cfg'
+New-Item -ItemType Directory -Force $cfgDir | Out-Null
+Set-Content -LiteralPath (Join-Path $cfgDir 'whats-new.json') -Value '{"version":"beta 8"}' -Encoding UTF8
+$oldCfg = $env:FAWUSK_CONFIG_DIR
+$env:FAWUSK_CONFIG_DIR = $cfgDir
 $p = Start-Process -FilePath $Exe -ArgumentList @($tmpDir) -PassThru
 try {
   $main = Wait-Main $p 15000
@@ -74,5 +78,6 @@ try {
   Write-Host 'PASS windows GUI smoke: main window, settings open/Esc/WM_CLOSE, graceful exit'
 } finally {
   if (-not $p.HasExited) { try { $p.Kill() } catch {} }
+  $env:FAWUSK_CONFIG_DIR = $oldCfg
   Remove-Item -Recurse -Force $tmpDir -ErrorAction SilentlyContinue
 }

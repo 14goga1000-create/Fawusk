@@ -129,11 +129,11 @@ func TestDownloadUpdateInstallerRejectsChecksumMismatch(t *testing.T) {
 func TestCheckLatestUpdateSelectsInstallerAndChecksum(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`[{"tag_name":"beta8","name":"Fawusk Beta 8","html_url":"https://example.invalid/release","draft":false,"prerelease":true,"assets":[` +
-			`{"name":"Fawusk-beta8.exe","browser_download_url":"https://example.invalid/Fawusk-beta8.exe","size":100},` +
-			`{"name":"Fawusk-beta8-setup.exe","browser_download_url":"https://example.invalid/Fawusk-beta8-setup.exe","size":321},` +
-			`{"name":"Fawusk-beta8-linux-x64-installer.run","browser_download_url":"https://example.invalid/Fawusk-beta8-linux-x64-installer.run","size":654},` +
-			`{"name":"Fawusk-cli-beta8.exe","browser_download_url":"https://example.invalid/Fawusk-cli-beta8.exe","size":111},` +
+		_, _ = w.Write([]byte(`[{"tag_name":"beta9","name":"Fawusk Beta 9","html_url":"https://example.invalid/release","draft":false,"prerelease":true,"assets":[` +
+			`{"name":"Fawusk-beta9.exe","browser_download_url":"https://example.invalid/Fawusk-beta9.exe","size":100},` +
+			`{"name":"Fawusk-beta9-setup.exe","browser_download_url":"https://example.invalid/Fawusk-beta9-setup.exe","size":321},` +
+			`{"name":"Fawusk-beta9-linux-x64-installer.run","browser_download_url":"https://example.invalid/Fawusk-beta9-linux-x64-installer.run","size":654},` +
+			`{"name":"Fawusk-cli-beta9.exe","browser_download_url":"https://example.invalid/Fawusk-cli-beta9.exe","size":111},` +
 			`{"name":"SHA256SUMS.txt","browser_download_url":"https://example.invalid/SHA256SUMS.txt","size":371}` +
 			`]}]`))
 	}))
@@ -145,15 +145,15 @@ func TestCheckLatestUpdateSelectsInstallerAndChecksum(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("checkLatestUpdate ok=%v err=%v", ok, err)
 	}
-	if info.Tag != "beta8" || info.Label != "Beta 8" {
+	if info.Tag != "beta9" || info.Label != "Beta 9" {
 		t.Fatalf("unexpected info %+v", info)
 	}
 	if runtime.GOOS == "windows" {
-		if info.AssetName != "Fawusk-beta8-setup.exe" || info.AssetSize != 321 {
+		if info.AssetName != "Fawusk-beta9-setup.exe" || info.AssetSize != 321 {
 			t.Fatalf("windows asset %+v", info)
 		}
 	} else {
-		if info.AssetName != "Fawusk-beta8-linux-x64-installer.run" || info.AssetSize != 654 {
+		if info.AssetName != "Fawusk-beta9-linux-x64-installer.run" || info.AssetSize != 654 {
 			t.Fatalf("linux asset %+v", info)
 		}
 	}

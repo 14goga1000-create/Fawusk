@@ -57,7 +57,16 @@ func (c chunkCutter) cut(buf []byte) int {
 
 // forEachChunk splits r into content-defined chunks and calls fn for each.
 func forEachChunk(r io.Reader, c chunkCutter, fn func(chunk []byte) error) error {
-	buf := make([]byte, c.max)
+	return forEachChunkBuf(r, c, make([]byte, c.max), fn)
+}
+
+// forEachChunkBuf is forEachChunk with a caller-supplied reusable buffer.
+func forEachChunkBuf(r io.Reader, c chunkCutter, buf []byte, fn func(chunk []byte) error) error {
+	if len(buf) < c.max {
+		buf = make([]byte, c.max)
+	} else {
+		buf = buf[:c.max]
+	}
 	filled := 0
 	eof := false
 	for {

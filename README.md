@@ -1,15 +1,26 @@
-# Fawusk - Beta 7.1 (Engine 4.2.1)
+# Fawusk - Beta 8 (Engine 4.3.0)
 
-> **Beta 7.1 — исправления багов лёгкого CLI, движка и всплывающих окон.** Лёгкий CLI стал безопаснее: запрещён вывод архива внутрь папки-источника, проверка ZIP ограничена по времени/размеру и проверяет пути и дубликаты без учёта регистра, распаковка создаёт конечную папку эксклюзивно и не перезаписывает файлы. Исправлено уведомление об обновлении: оно теперь показывается поверх других окон (включая Chrome) даже при свёрнутом Fawusk. В движке — исправления багов и усиленная проверка входных данных (Engine 4.2.1); формат FAW 5 не менялся. Подробности: [docs/WHAT_IS_NEW_BETA7_1.md](docs/WHAT_IS_NEW_BETA7_1.md), [docs/CLI.md](docs/CLI.md), [docs/FAW5.md](docs/FAW5.md), [Map.md](Map.md).
+> **Beta 8 — ускорение запуска, окно «Что нового», просмотр EXE как папки и исправления.** Таблица файлов и подписка кнопок на hover создаются после первого показа окна — это уменьшает работу при создании окна. При этом замер времени до появления главного окна на тестовой машине не показал надёжного ускорения (медиана Beta 7.1 ~186 мс против Beta 8 ~191–204 мс в пределах шума). После обновления один раз показывается окно «Что нового» на языке приложения (RU/EN). Двойной клик по `.exe` больше не открывает встроенный текстовый просмотр кода: PE-структура раскладывается в папку (`Info`, `Sections`, `Imports`, `Exports`, `Metadata`, `Strings`) и открывается как обычная папка. Исправлены обрезанные кнопки окна обновления и перерисовка баннера CustomAV при развороте на весь экран. Engine 4.3.0 ускорил упаковку и обновление FAW 5 за счёт переиспользования одного чанк-буфера. Подробности: [docs/WHAT_IS_NEW_BETA8.md](docs/WHAT_IS_NEW_BETA8.md), [docs/CLI.md](docs/CLI.md), [docs/FAW5.md](docs/FAW5.md), [Map.md](Map.md).
 
 **Бета-версия:** храните резервные копии важных данных. Установщики не подписаны; внешний криптоаудит, реальный Linux-дистрибутив и длительные fuzz/soak-прогоны остаются на будущее.
 
-### New in Beta 7.1 - bugfix release (Engine 4.2.1)
+### New in Beta 8 - startup speed, What's New, PE folder view and fixes (Engine 4.3.0)
 
-- **Lightweight CLI security and error handling:** output archive inside an input folder is rejected before packing; ZIP verify is bounded and validates paths, case-insensitive duplicates/prefix conflicts and declared sizes; unpack creates the destination exclusively and never deletes a pre-existing folder; publish does not overwrite an existing file; directory creation re-checks symlink races.
-- **Update prompt above other windows:** update notification and installer download dialogs are no longer owned by the main window. They open centered on the work area, are brought to the foreground above apps like Chrome, and restore Fawusk only if it was not minimized.
-- **Engine 4.2.1:** fixed the ZIP writer central-directory host for Unix attributes, so entries created through `zipfast.CreateMode`/`AddMode` keep Unix mode, setuid/sticky and symlink flags when read by stdlib `archive/zip` or external tools; `zipfast.Entry.Mode` now mirrors stdlib rules (Unix/macOS attrs, FAT/NTFS DOS attrs, directory trailing slash). The audit of FAW 5, update, recovery, volumes, zipfast and archive found no other real bugs; a zipfast/stdlib interop regression test was added.
-- **Honest limits:** installers remain unsigned; no external crypto audit, clean Windows VM, real Linux distro, CI `-race` or long fuzz/soak; Fawusk Backup snapshots are not part of Beta 7.1; FAW 5 format version stays 5.
+- **Startup work deferred (Windows GUI):** the file table and button hover subclassing are created after the first window paint, reducing work done while creating the window. End-to-end time to the main window handle on the test machine showed no reliable improvement (median ~186 ms in Beta 7.1 vs ~191–204 ms in Beta 8, polling noise); cold starts still depend on Windows/antivirus loading.
+- **What's New after an update:** on the first launch of a new version, Fawusk shows a localized «Что нового» / "What's new" window with the current app language (RU/EN), then remembers the seen version in `whats-new.json` in the config directory (metadata only).
+- **PE viewer as a folder:** double-clicking an `.exe` (in a folder or inside an archive) now offers «Открыть как папку»: the PE structure is extracted to an owned temporary folder (`Info/Summary.txt`, `Sections/`, `Imports/`, `Exports/`, `Metadata/`, `Strings/`) and opened in the normal folder table. The old built-in text/code report viewer was removed; running the EXE directly is still available. Static inspector, not a full decompiler.
+- **UI fixes:** the update download/install dialog is taller so its bottom buttons are no longer clipped; maximizing the window fully repaints the CustomAV banner and buttons; installer welcome/finish text stays short.
+- **Engine 4.3.0:** FAW 5 Pack and Update reuse one chunk buffer per archive instead of allocating one per file — benchmark on 200 small files (Store): ~3.98x faster, ~156x less memory per op. FAW 5 format version stays 5 and remains compatible with Beta 3–7.1 archives.
+- **Lightweight CLI:** remains compact and fast (FAW 5 + ZIP only, fast mode) with Beta 7.1 safety fixes retained.
+- **Planned next:** build the project GitHub Wiki (https://github.com/14goga1000-create/Fawusk/wiki).
+- **Honest limits:** installers are unsigned; no external crypto audit, clean Windows VM, real Linux distro, CI `-race` or long fuzz/soak; Fawusk Backup snapshots are not in Beta 8; PE folder view is an inspector/structure dump, not a real decompiler.
+
+### Retained from Beta 7.1 - bugfix release (Engine 4.2.1)
+
+- **Lightweight CLI safety fixes:** rejects output archives inside input folders, bounds and validates ZIP verification, handles case-insensitive ZIP collisions, creates destination folders exclusively, publishes results without overwriting, and rechecks symlinks while creating folders.
+- **Update prompt above other windows:** update notification and download/install dialogs are unowned, centered on the work area and brought to the foreground even when Fawusk is minimized.
+- **Engine 4.2.1:** ZIP writer sets the Unix creator version for entries with Unix attributes, restoring mode/symlink visibility for stdlib and external tools.
+- **Build fix:** `installer/update_sums.py` no longer backtracks `Fawusk-beta7.1` to `beta7`.
 
 ### Retained from Beta 7 - compact CLI, faster Engine 4.2.0 and built-in EXE viewer
 

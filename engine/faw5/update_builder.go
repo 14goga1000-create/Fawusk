@@ -19,16 +19,17 @@ type updInter struct {
 }
 
 type updBuilder struct {
-	a       *Archive
-	out     *cryptoContext
-	cutter  chunkCutter
-	codec   Codec
-	level   Level
-	spool   *os.File
-	spoolN  int64
-	inters  []updInter
-	dedup   map[[32]byte]int
-	entries map[string]*updEntry
+	a        *Archive
+	out      *cryptoContext
+	cutter   chunkCutter
+	codec    Codec
+	level    Level
+	spool    *os.File
+	spoolN   int64
+	inters   []updInter
+	dedup    map[[32]byte]int
+	entries  map[string]*updEntry
+	chunkBuf []byte
 }
 
 func (b *updBuilder) addChunk(raw []byte) (int, error) {
@@ -81,7 +82,10 @@ func (b *updBuilder) stageFile(src string) ([]int, uint64, error) {
 	defer f.Close()
 	refs := make([]int, 0, 4)
 	var total uint64
-	err = forEachChunk(f, b.cutter, func(chunk []byte) error {
+	if len(b.chunkBuf) < b.cutter.max {
+		b.chunkBuf = make([]byte, b.cutter.max)
+	}
+	err = forEachChunkBuf(f, b.cutter, b.chunkBuf, func(chunk []byte) error {
 		id, aerr := b.addChunk(chunk)
 		if aerr != nil {
 			return aerr

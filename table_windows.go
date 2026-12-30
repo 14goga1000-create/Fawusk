@@ -71,6 +71,9 @@ func tableCell(a archiveEntry, col int) string {
 	return tableName(a)
 }
 func initTable() {
+	if controls[idFiles] != 0 {
+		return
+	}
 	control(idFiles, "SysListView32", "", 0x00800000|0x10000|0x1|0x8|0x400|0x1000)
 	send.Call(controls[idFiles], 0x1036, 0, 0x10020)
 	for i, title := range []string{tr("Имя"), tr("Размер"), tr("Дата изменения")} {
@@ -102,11 +105,17 @@ func updateSortHeader() {
 	}
 }
 func resizeTable(width int) {
+	if controls[idFiles] == 0 {
+		return
+	}
 	send.Call(controls[idFiles], 0x101e, 0, uintptr(scaled(max(150, width-290))))
 	send.Call(controls[idFiles], 0x101e, 1, uintptr(scaled(110)))
 	send.Call(controls[idFiles], 0x101e, 2, uintptr(scaled(174)))
 }
 func refreshTable() {
+	if controls[idFiles] == 0 {
+		return
+	}
 	updateSortHeader()
 	send.Call(controls[idFiles], 0xb, 0, 0)
 	same := len(tablePreviousNames) == len(rows)

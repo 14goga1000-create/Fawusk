@@ -107,30 +107,32 @@ type browseInfo struct {
 }
 
 const (
-	idFiles       = 101
-	idAdd         = 102
-	idFolder      = 103
-	idRemove      = 104
-	idClear       = 105
-	idFormat      = 106
-	idLevel       = 107
-	idOutput      = 108
-	idBrowse      = 109
-	idPack        = 110
-	idUnpack      = 111
-	idCancel      = 112
-	idProgress    = 113
-	idStatus      = 114
-	idOpen        = 115
-	idTitle       = 116
-	idSubtitle    = 117
-	idFileLabel   = 118
-	idFormatLabel = 119
-	idLevelLabel  = 120
-	idOutputLabel = 121
-	idNote        = 122
-	wmUpdate      = 0x8001
-	wmLanguage    = 0x8003
+	idFiles        = 101
+	idAdd          = 102
+	idFolder       = 103
+	idRemove       = 104
+	idClear        = 105
+	idFormat       = 106
+	idLevel        = 107
+	idOutput       = 108
+	idBrowse       = 109
+	idPack         = 110
+	idUnpack       = 111
+	idCancel       = 112
+	idProgress     = 113
+	idStatus       = 114
+	idOpen         = 115
+	idTitle        = 116
+	idSubtitle     = 117
+	idFileLabel    = 118
+	idFormatLabel  = 119
+	idLevelLabel   = 120
+	idOutputLabel  = 121
+	idNote         = 122
+	wmUpdate       = 0x8001
+	wmLanguage     = 0x8003
+	wmDeferredInit = 0x8007
+	wmWhatsNew     = 0x8008
 )
 
 func u(s string) *uint16    { p, _ := syscall.UTF16PtrFromString(s); return p }
@@ -199,9 +201,15 @@ func newWindow(p string) {
 	}
 }
 func move(id, x, y, w, h int) {
+	if controls[id] == 0 {
+		return
+	}
 	proc(user, "MoveWindow").Call(controls[id], uintptr(scaled(x)), uintptr(scaled(y)), uintptr(scaled(w)), uintptr(scaled(h)), 1)
 }
 func show(id int, b bool) {
+	if controls[id] == 0 {
+		return
+	}
 	n := uintptr(0)
 	if b {
 		n = 5
@@ -783,7 +791,7 @@ func popup(id int, opening bool) {
 	case 1014:
 		showSettings()
 	case 1009:
-		message("Fawusk "+appVersion, "Fawusk "+appVersion+tr("\n\nАрхиватор для Windows и Linux на собственном Engine 4.2.1.\nFAW 5: контентные блоки с дедупликацией, FE1/Zstd/Store и AES-256-GCM.\nFAW 5: восстановление записей, многотомные архивы .faw.001… и редактор в браузере.\nBeta 6: встроенное обновление с загрузкой установщика и лёгкий консольный CLI (FAW 5 и ZIP, быстрый режим).\nBeta 7: лёгкий консольный CLI стал компактнее, движок ускорен, исправлены установщик и окно настроек.\nBeta 7.1: исправлены уведомление об обновлении поверх других окон, безопасность и обработка ошибок в лёгком CLI, баги движка.\nFAW 4 v1: Zstd/LZMA2/автовыбор, AES-256-GCM, восстановление 1–5% и многотомные архивы.\nСоздание: FAW 1–5 и ZIP.\nЧтение: FAW 1–5, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ и ZST.\n\nМенеджер архивов: названия, пароли в памяти и действия в меню «⋮».\nЛимиты распаковки защищают от бомб и слишком глубоких архивов.\nCustomAV показывает правило, доказательства и фрагмент находки.\nФормат FAW 4 совместим с Beta 1/1.1. Внешние архиваторы и облачные сервисы не требуются.\nCustomAV выполняет ограниченный статический анализ и не заменяет полноценный антивирус.\nBeta-версия: храните резервные копии важных данных."), 0x40)
+		message("Fawusk "+appVersion, "Fawusk "+appVersion+tr("\n\nАрхиватор для Windows и Linux на собственном Engine 4.3.0.\nFAW 5: контентные блоки с дедупликацией, FE1/Zstd/Store и AES-256-GCM.\nFAW 5: восстановление записей, многотомные архивы .faw.001… и редактор в браузере.\nBeta 6: встроенное обновление с загрузкой установщика и лёгкий консольный CLI (FAW 5 и ZIP, быстрый режим).\nBeta 7: лёгкий консольный CLI стал компактнее, движок ускорен, исправлены установщик и окно настроек.\nBeta 7.1: исправлены уведомление об обновлении поверх других окон, безопасность и обработка ошибок в лёгком CLI, баги движка.\nBeta 8: ускорен запуск, добавлено окно «Что нового», просмотр EXE как папки, исправлены окно обновления и разворот на весь экран.\nFAW 4 v1: Zstd/LZMA2/автовыбор, AES-256-GCM, восстановление 1–5% и многотомные архивы.\nСоздание: FAW 1–5 и ZIP.\nЧтение: FAW 1–5, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ и ZST.\n\nМенеджер архивов: названия, пароли в памяти и действия в меню «⋮».\nЛимиты распаковки защищают от бомб и слишком глубоких архивов.\nCustomAV показывает правило, доказательства и фрагмент находки.\nФормат FAW 4 совместим с Beta 1/1.1. Внешние архиваторы и облачные сервисы не требуются.\nCustomAV выполняет ограниченный статический анализ и не заменяет полноценный антивирус.\nBeta-версия: храните резервные копии важных данных."), 0x40)
 	}
 }
 func pathProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
@@ -795,7 +803,7 @@ func pathProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 	return r
 }
 func modalWindowOpen() bool {
-	for _, h := range []uintptr{f4Hwnd, cfgWindow, managerHwnd, updWindow, packReviewWindow, updInstHwnd, peViewHwnd, peChoiceHwnd} {
+	for _, h := range []uintptr{f4Hwnd, cfgWindow, managerHwnd, updWindow, packReviewWindow, updInstHwnd, peChoiceHwnd, wsnHwnd} {
 		if h == 0 {
 			continue
 		}
@@ -816,6 +824,11 @@ func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 	case wmStartUpdateInstall:
 		if !modalWindowOpen() {
 			runQueuedWindowsUpdateInstall()
+		}
+		return 0
+	case wmWhatsNew:
+		if !modalWindowOpen() {
+			showWhatsNewIfNeeded()
 		}
 		return 0
 	case 0x4e:
@@ -865,7 +878,6 @@ func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 		send.Call(controls[idSecurity], 0x30, smallFont, 1)
 		button(idSecurityReport, tr("Отчёт…"))
 		button(idRisk, tr("Всё равно"))
-		initTable()
 		control(idEmpty, "STATIC", tr("Откройте файл или папку"), 1)
 		control(idEmptyHint, "STATIC", tr("или перетащите один путь в окно"), 1)
 		label(idFormatLabel, tr("Формат архива"))
@@ -892,15 +904,21 @@ func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 		label(idStatus, tr("Откройте один путь · дополнительные окна доступны в меню «…»"))
 		send.Call(controls[idStatus], 0x30, smallFont, 1)
 		proc(shell, "DragAcceptFiles").Call(hwnd, 1)
-		for _, id := range []int{idAdd, idMore, idUp, idSecurityReport, idRisk, idPack, idUnpack, idCancel} {
-			installButtonHover(controls[id])
-		}
+		post.Call(hwnd, wmDeferredInit, 0, 0)
 		setBusy(false)
-		layout()
+		return 0
+	case wmDeferredInit:
+		initTable()
+		for _, id := range []int{idAdd, idMore, idUp, idSecurityReport, idRisk, idPack, idUnpack, idCancel} {
+			if controls[id] != 0 {
+				installButtonHover(controls[id])
+			}
+		}
+		refresh()
 		return 0
 	case 5:
 		layout()
-		proc(user, "InvalidateRect").Call(hwnd, 0, 0)
+		proc(user, "RedrawWindow").Call(hwnd, 0, 0, 0x0185)
 		return 0
 	case 0x24:
 		minimum := point{scaled(700), scaled(670)}
@@ -1053,8 +1071,10 @@ func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 					status(tr("Данные архива: ") + formatBytes(totals(entries).Bytes) + tr(" · Двойной клик — просмотр"))
 				}
 			} else if v.peView {
-				showPEViewerFile(v.path)
-				status(tr("Просмотр PE завершён"))
+				if v.path != "" {
+					openPath(v.path)
+					status(tr("Структура EXE открыта как папка"))
+				}
 			} else if v.runExe {
 				openExternal(v.path)
 				status(tr("Запуск EXE из распакованного архива"))
@@ -1172,6 +1192,7 @@ func main() {
 	if settingsError != nil {
 		message(tr("Настройки"), tr("Настройки повреждены или недоступны. Использованы значения по умолчанию.\n\n")+settingsError.Error(), 0x30)
 	}
+	post.Call(mainWindow, wmWhatsNew, 0, 0)
 	if len(os.Args) > 1 {
 		openPath(os.Args[1])
 		for _, p := range os.Args[2:] {

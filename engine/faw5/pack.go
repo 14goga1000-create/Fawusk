@@ -209,6 +209,7 @@ func Pack(dst io.Writer, roots []string, opts Options) (Stats, error) {
 	}()
 
 	cutter := newChunkCutter(opts.ChunkMin, opts.ChunkAvg, opts.ChunkMax)
+	chunkBuf := make([]byte, cutter.max)
 	chunks := make([]chunkMeta, 0, 16)
 	dedup := make(map[[32]byte]uint32)
 	refs := make([]uint32, 0, 32)
@@ -232,7 +233,7 @@ func Pack(dst io.Writer, roots []string, opts Options) (Stats, error) {
 			return st, err
 		}
 		var fileRaw uint64
-		err = forEachChunk(f, cutter, func(chunk []byte) error {
+		err = forEachChunkBuf(f, cutter, chunkBuf, func(chunk []byte) error {
 			fileRaw += uint64(len(chunk))
 			h := cctx.hashChunk(chunk)
 			if idx, ok := dedup[h]; ok {

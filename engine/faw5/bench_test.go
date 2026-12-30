@@ -92,6 +92,34 @@ func benchFaw5Pack(b *testing.B, recovery int) {
 	}
 }
 
+func BenchmarkFaw5PackManyFiles(b *testing.B) {
+	dir := b.TempDir()
+	root := filepath.Join(dir, "root")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		b.Fatal(err)
+	}
+	data := make([]byte, 4096)
+	x := uint32(1)
+	for i := range data {
+		x = x*1664525 + 1013904223
+		data[i] = byte(x >> 24)
+	}
+	for i := 0; i < 200; i++ {
+		name := filepath.Join(root, "f"+string(rune('a'+i%26))+string(rune('a'+i/26))+".bin")
+		if err := os.WriteFile(name, data, 0o644); err != nil {
+			b.Fatal(err)
+		}
+	}
+	opts := Options{Codec: CodecStore}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := Pack(io.Discard, []string{root}, opts); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 func BenchmarkFaw5Verify(b *testing.B) {
 	arch, _ := benchArchive(b)
 	b.ReportAllocs()
