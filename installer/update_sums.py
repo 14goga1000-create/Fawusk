@@ -10,7 +10,7 @@ import os
 import re
 import sys
 
-_VERSION_GROUP_RE = re.compile(r'^Fawusk-((?:alpha-\d+(?:\.\d+)?)|(?:beta\d+(?:\.\d+)?))(?=[-.])')
+_VERSION_GROUP_RE = re.compile(r'^Fawusk-(?:cli-)?((?:alpha-\d+(?:\.\d+)?)|(?:beta\d+(?:\.\d+)?))(?=[-.])')
 
 
 def version_group(name):
@@ -26,12 +26,19 @@ def artifact_names(out, prefix=None):
         full = os.path.join(out, name)
         if not os.path.isfile(full):
             continue
-        if not (name.endswith('.exe') or name.endswith('.tar.gz') or name.endswith('.run')):
+        if not (name.endswith('.exe') or name.endswith('.tar.gz') or name.endswith('.run') or name.endswith('-linux-x64')):
             continue
         if version_group(name) is None:
             continue
-        if prefix and not name.startswith(prefix):
-            continue
+        if prefix:
+            pg = version_group(prefix)
+            if pg is None:
+                pg = version_group(prefix + '-')
+            if pg is not None:
+                if version_group(name) != pg:
+                    continue
+            elif not name.startswith(prefix):
+                continue
         candidates.append(name)
 
     if prefix:

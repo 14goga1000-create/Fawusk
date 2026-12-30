@@ -57,7 +57,7 @@ func handleStartupUpdatePrompt() {
 	}
 	switch showUpdatePrompt(info) {
 	case 1:
-		openUpdateURL(info.URL)
+		runWindowsUpdateInstall(info)
 	case 2:
 		_ = snoozeUpdate(time.Now(), info)
 	}

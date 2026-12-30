@@ -331,6 +331,20 @@ func (a *Archive) loadChunk(index int) ([]byte, error) {
 	if a.payloadBase+int64(c.offset) < a.payloadBase || a.payloadBase+int64(c.offset)+int64(c.storedLen) > a.metaStart {
 		return nil, ErrCorrupt
 	}
+	if a.h.flags&flagEncrypted == 0 && c.codec == chunkStore {
+		if c.storedLen != c.rawLen {
+			return nil, ErrCorrupt
+		}
+		raw := make([]byte, c.rawLen)
+		if err := readAtExact(a.ra, a.payloadBase+int64(c.offset), raw); err != nil {
+			return nil, err
+		}
+		h := a.crypto.hashChunk(raw)
+		if subtle.ConstantTimeCompare(h[:], c.hash[:]) != 1 {
+			return nil, ErrCorrupt
+		}
+		return raw, nil
+	}
 	stored := make([]byte, c.storedLen)
 	if err := readAtExact(a.ra, a.payloadBase+int64(c.offset), stored); err != nil {
 		return nil, err

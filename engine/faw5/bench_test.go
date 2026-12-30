@@ -1,0 +1,75 @@
+package faw5
+
+import (
+	"io"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func benchArchive(b *testing.B) (string, int64) {
+	dir := b.TempDir()
+	root := filepath.Join(dir, "root")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		b.Fatal(err)
+	}
+	data := make([]byte, 4<<20)
+	x := uint32(1)
+	for i := range data {
+		x = x*1664525 + 1013904223
+		data[i] = byte(x >> 24)
+	}
+	if err := os.WriteFile(filepath.Join(root, "data.bin"), data, 0o644); err != nil {
+		b.Fatal(err)
+	}
+	arch := filepath.Join(dir, "a.faw5")
+	f, err := os.Create(arch)
+	if err != nil {
+		b.Fatal(err)
+	}
+	if _, err := Pack(f, []string{root}, Options{Codec: CodecStore}); err != nil {
+		b.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		b.Fatal(err)
+	}
+	return arch, int64(len(data))
+}
+
+func BenchmarkFaw5StreamRead(b *testing.B) {
+	arch, size := benchArchive(b)
+	b.SetBytes(size)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		a, err := Open(arch, OpenOptions{})
+		if err != nil {
+			b.Fatal(err)
+		}
+		rc, err := a.Open("root/data.bin")
+		if err != nil {
+			b.Fatal(err)
+		}
+		if _, err := io.Copy(io.Discard, rc); err != nil {
+			b.Fatal(err)
+		}
+		rc.Close()
+		a.Close()
+	}
+}
+
+func BenchmarkFaw5Verify(b *testing.B) {
+	arch, _ := benchArchive(b)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		a, err := Open(arch, OpenOptions{})
+		if err != nil {
+			b.Fatal(err)
+		}
+		if err := a.Verify(); err != nil {
+			b.Fatal(err)
+		}
+		a.Close()
+	}
+}

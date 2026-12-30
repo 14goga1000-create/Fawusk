@@ -1,15 +1,17 @@
-# Fawusk — Beta 5 (Engine 4.0.0)
+# Fawusk — Beta 6 (Engine 4.1.0)
 
-> **Beta 5 is the FAW 5 reliability and browser-editing release.** Engine 4.0.0 adds multi-volume FAW 5 archives (`.faw.001…`), recovery records up to 5% with atomic repair, and keeps FAW 4/5/FAWARC conversion, extraction limits, keyed deduplication and CustomAV v7. The Linux web UI can now edit FAW 5 archives (add, replace, delete, rename) without repacking the whole archive from scratch. See [docs/WHAT_IS_NEW_BETA5.md](docs/WHAT_IS_NEW_BETA5.md), [docs/FAW5.md](docs/FAW5.md), [docs/CLI.md](docs/CLI.md), [docs/WHAT_IS_NEW_BETA4.md](docs/WHAT_IS_NEW_BETA4.md), and [Map.md](Map.md).
+> **Beta 6 — встроенное обновление, лёгкий консольный CLI и Engine 4.1.0.** Fawusk теперь сам скачивает установщик обновления в фоне, проверяет SHA-256, предлагает закрыться, устанавливает новую версию и открывается снова. Появился отдельный лёгкий консольный CLI (~2,8 МБ) только для FAW 5 и ZIP в быстром режиме. Движок Engine 4.1.0 получил больше публичных типов/API и ускорение горячих путей (Base64 decode ~1,37×, FAW 5 stream read ~1,18× с вдвое меньшим буфером). Подробности: [docs/WHAT_IS_NEW_BETA6.md](docs/WHAT_IS_NEW_BETA6.md), [docs/CLI.md](docs/CLI.md), [docs/FAW5.md](docs/FAW5.md), [Map.md](Map.md).
 
-**A local Windows/Linux archiver being developed as a competitor to WinRAR and 7-Zip.** Beta 5; no demonstrated overall compression or security superiority. Test on copies of important files.
+**Beta-версия:** храните резервные копии важных данных. Установщики не подписаны кодом; встроенное обновление проверяет SHA-256 по `SHA256SUMS.txt` из того же релиза.
 
-## Структура репозитория / Repository layout
-Краткая карта каталогов и правила размещения нового кода: [ARCHITECTURE.md](ARCHITECTURE.md).
+### New in Beta 6 — in-app installer updates, lightweight CLI and Engine 4.1.0
 
-## English
+- **In-app updates:** pressing «Обновить» downloads the platform installer in the background into the user cache, verifies its SHA-256 against the release `SHA256SUMS.txt`, then offers «Установить и закрыть». Fawusk closes, runs the installer silently (`/S` on Windows, `--yes` on Linux) and reopens the updated app. If a release has no installer/checksums, the release page still opens.
+- **Lightweight console CLI:** a separate `cmd/fawusk-cli` binary (`Fawusk-cli-beta6.exe` 2,773,504 bytes / `Fawusk-cli-beta6-linux-x64` 2,666,656 bytes, stripped, versus ~10 MB GUI). Commands `pack`, `unpack`, `list`, `verify`, `help`, `version` for **FAW 5 and ZIP only**, **fast mode only** (FAW 5 `LevelFast` + automatic codec; ZIP Deflate `BestSpeed`), optional FAW 5 password, magic-based format detection and safe ZIP extraction. The full GUI exe keeps its complete CLI mode.
+- **Engine 4.1.0:** more public Go types/API without breaking existing signatures (`FormatSpec`/`FormatSpecs`, `CodecInfo`, `Faw5*` and `FawArchive*` wrappers/types, `DetectFormat` recognizes FAW 5) and faster hot paths: base64 decode ~1.37× (580 → 797 MB/s), FAW 5 unencrypted store stream read ~1.18× (577 → 681 MB/s) with half the buffer memory. See engine docs for measured benchmark details.
+- **Honest limits:** installers are not code-signed; in-app update verifies SHA-256 but has not been exercised as a full download→close→install→relaunch cycle on a clean VM; silent install targets the standard per-user path, custom install paths may not auto-relaunch; Fawusk Backup snapshots are not part of Beta 6.
 
-### New in Beta 5 — FAW 5 recovery, multi-volume archives and browser editing (Engine 4.0.0)
+### Retained from Beta 5 — FAW 5 recovery, multi-volume archives and browser editing (Engine 4.0.0)
 - **FAW 5 multi-volume archives:** `fawusk pack --format faw5 --volume-mb N` creates `.faw.001`, `.faw.002`, …; `list`, `verify`, `unpack`, `update`, `repair` and `convert` accept the base path or the first volume, including encrypted and recovery-enabled sets. Single-file FAW 5 archives remain compatible with Beta 3–4.
 - **FAW 5 recovery records:** `--recovery 0..5` stores parity blocks and duplicate header/metadata in the archive tail. `fawusk repair archive.faw` fixes one corrupted chunk per parity group, restores damaged header/metadata, and writes atomically; encrypted archives require the password. More than one damaged chunk in the same group cannot be repaired by this scheme.
 - **Browser archive editor:** the Linux web UI edits FAW 5 archives — add files/folders, replace, rename and delete entries, choose chunk codec/level, with progress and password held only in tab memory (`/api/update`).

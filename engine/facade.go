@@ -29,6 +29,7 @@ var ErrNotRegularFile = facade.ErrNotRegularFile
 // Detected format kinds.
 const (
 	KindUnknown = facade.KindUnknown
+	KindFAW5    = facade.KindFAW5
 	KindFAWARC  = facade.KindFAWARC
 	KindFAWENG  = facade.KindFAWENG
 	KindPE      = facade.KindPE

@@ -182,24 +182,44 @@ func appendBase64Decode(dst []byte, s string, dec *[256]int8, padded bool) ([]by
 	di := start
 	i := 0
 
+	dt := base64StdDec4
+	if dec == base64URLDecodeTable {
+		dt = base64URLDec4
+	}
 	if padded {
 		// All quanta except the last must be complete and unpadded.
 		limit := n - 4
+		for i+8 <= limit {
+			v := dt[0][s[i]] | dt[1][s[i+1]] | dt[2][s[i+2]] | dt[3][s[i+3]]
+			w := dt[0][s[i+4]] | dt[1][s[i+5]] | dt[2][s[i+6]] | dt[3][s[i+7]]
+			if (v|w)&(1<<31) != 0 {
+				for k := 0; k < 8; k++ {
+					if dec[s[i+k]] < 0 {
+						return nil, base64Error(i+k, "base64: invalid character")
+					}
+				}
+			}
+			out[di] = byte(v >> 16)
+			out[di+1] = byte(v >> 8)
+			out[di+2] = byte(v)
+			out[di+3] = byte(w >> 16)
+			out[di+4] = byte(w >> 8)
+			out[di+5] = byte(w)
+			di += 6
+			i += 8
+		}
 		for i < limit {
-			v0 := dec[s[i]]
-			v1 := dec[s[i+1]]
-			v2 := dec[s[i+2]]
-			v3 := dec[s[i+3]]
-			if v0|v1|v2|v3 < 0 {
+			v := dt[0][s[i]] | dt[1][s[i+1]] | dt[2][s[i+2]] | dt[3][s[i+3]]
+			if v&(1<<31) != 0 {
 				for k := 0; k < 4; k++ {
 					if dec[s[i+k]] < 0 {
 						return nil, base64Error(i+k, "base64: invalid character")
 					}
 				}
 			}
-			out[di] = byte(v0<<2 | v1>>4)
-			out[di+1] = byte(v1<<4 | v2>>2)
-			out[di+2] = byte(v2<<6 | v3)
+			out[di] = byte(v >> 16)
+			out[di+1] = byte(v >> 8)
+			out[di+2] = byte(v)
 			di += 3
 			i += 4
 		}
@@ -253,21 +273,38 @@ func appendBase64Decode(dst []byte, s string, dec *[256]int8, padded bool) ([]by
 	}
 
 	// Raw (unpadded) mode: decode complete groups, then a 2- or 3-char tail.
-	for i < groups*4 {
-		v0 := dec[s[i]]
-		v1 := dec[s[i+1]]
-		v2 := dec[s[i+2]]
-		v3 := dec[s[i+3]]
-		if v0|v1|v2|v3 < 0 {
+	full := groups * 4
+	for i+8 <= full {
+		v := dt[0][s[i]] | dt[1][s[i+1]] | dt[2][s[i+2]] | dt[3][s[i+3]]
+		w := dt[0][s[i+4]] | dt[1][s[i+5]] | dt[2][s[i+6]] | dt[3][s[i+7]]
+		if (v|w)&(1<<31) != 0 {
+			for k := 0; k < 8; k++ {
+				if dec[s[i+k]] < 0 {
+					return nil, base64Error(i+k, "base64: invalid character")
+				}
+			}
+		}
+		out[di] = byte(v >> 16)
+		out[di+1] = byte(v >> 8)
+		out[di+2] = byte(v)
+		out[di+3] = byte(w >> 16)
+		out[di+4] = byte(w >> 8)
+		out[di+5] = byte(w)
+		di += 6
+		i += 8
+	}
+	for i < full {
+		v := dt[0][s[i]] | dt[1][s[i+1]] | dt[2][s[i+2]] | dt[3][s[i+3]]
+		if v&(1<<31) != 0 {
 			for k := 0; k < 4; k++ {
 				if dec[s[i+k]] < 0 {
 					return nil, base64Error(i+k, "base64: invalid character")
 				}
 			}
 		}
-		out[di] = byte(v0<<2 | v1>>4)
-		out[di+1] = byte(v1<<4 | v2>>2)
-		out[di+2] = byte(v2<<6 | v3)
+		out[di] = byte(v >> 16)
+		out[di+1] = byte(v >> 8)
+		out[di+2] = byte(v)
 		di += 3
 		i += 4
 	}

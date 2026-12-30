@@ -41,6 +41,7 @@ type uiServer struct {
 	srv     *http.Server
 	baseCtx context.Context
 	cancel  context.CancelFunc
+	upd     uiUpdateJob
 }
 
 func newUIServer() *uiServer {
@@ -349,6 +350,12 @@ func (s *uiServer) api(w http.ResponseWriter, r *http.Request) {
 		}
 		startup := r.URL.Query().Get("startup") == "1"
 		writeUIJSON(w, 200, updateCheckResponse(startup))
+	case "/api/update-start":
+		s.apiUpdateStart(w, r)
+	case "/api/update-status":
+		s.apiUpdateStatus(w, r)
+	case "/api/update-install":
+		s.apiUpdateInstall(w, r)
 	case "/api/update-snooze":
 		if !uiMethodAllowed(w, r, http.MethodPost) {
 			return

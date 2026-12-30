@@ -147,3 +147,11 @@
 - Update: UpdateFile now supports single files and multi-volume sets atomically (path base/.001/any part), preserves source volume size/recovery, with UpdateOptions.VolumeSize override and RecoveryPercent override/toggle; Update API still reuses unchanged chunks. Encrypted archives use keyed HMAC-SHA256 chunk hashes (flagKeyedDedup); recovery parity covers stored (sealed) chunk bytes.
 - Convert: facade.Convert supports multi-volume FAW 5 output when ConvertOptions.Faw5.VolumeSize > 0 (dst base or .001; .faw/.faw5/.faw.001 inference), preserves recovery via Faw5.RecoveryPercent/OutputPassword; ConvertStats.OutputPaths lists actual output files and OutputBytes is their total; overwrite swaps volume parts with backup/rollback; source base or .001 accepted.
 - Docs/tests: all changes in engine/**; no speed claims for Beta 5 (no new benchmarks). Validation via 3% CPU-limited runs: gofmt clean; package faw5/facade tests PASS including volume/recovery/update/convert regression tests.
+
+## Fawusk Beta 6 / Engine 4.1.0
+- Versions: Engine 4.1.0 / lawo-av/4.1.0 / faweng 4.1.0; module engine/v2; existing API preserved.
+- Speed 1: Base64 decode 4-table unrolled fast path (internal/encode/base64.go, base64_table.go): 113057 -> 82266 ns/op (579.67 -> 796.63 MB/s, ~1.37x), same 1 alloc/op.
+- Speed 2: FAW5 unencrypted store chunk fast path (faw5/read.go loadChunk): stream read 576.69 -> 681.31 MB/s (+18%), 8.58 MB -> 4.29 MB buf/op, 70 -> 51 allocs; Verify 9.27 -> 7.84 ms/op, 69 -> 50 allocs.
+- Public types/API: engine.FormatSpec + FormatSpecs(), CodecInfo alias; DetectFormat/KindFAW5 for FAWUSK magic; root Faw5Codec/Faw5Level/Faw5Options/Faw5OpenOptions/Faw5Entry/Faw5Stats/Faw5ExtractOptions/Faw5ExtractLimits/Faw5ChangeKind/Faw5Change/Faw5UpdateOptions/Faw5UpdateStats/Faw5RecoveryStats/Faw5Archive + Faw5Pack/Open/PackVolumes/RecoverFile/Volume* helpers; root FawArchive/FawArchiveEntry/FawArchiveOptions/FawArchiveExtractOptions/FawArchiveExtractLimits/FawArchiveSelector/FawArchivePlan + OpenFawArchive/OpenFawArchiveReaderAt/PackFawArchive/PlanFawArchive/DefaultFawArchiveExtractLimits/ValidateFawArchivePath.
+- Tests: gofmt, go vet ./...=0, go test -p 1 -count=1 -timeout=600s ./... PASS, GOOS=linux go build ./...=0 under 3% CPU cap GOMAXPROCS=1. Benchmarks in internal/encode and faw5/bench_test.go.
+

@@ -25,7 +25,20 @@
     updTitle: 'Обновление Fawusk',
     updPrompt: 'Хотите обновить Fawusk до {v}?',
     updPromptNote: 'Откроется страница релиза на GitHub в браузере. Текущая версия останется установленной.',
+    updPromptNoteInstall: 'Установщик будет скачан, проверен по SHA-256 и установлен автоматически. Fawusk закроется и откроется снова.',
     updCheckSub: 'Запрос к GitHub Releases…',
+    updDownloadInstall: 'Скачать и установить',
+    updOpenRelease: 'Открыть страницу релиза',
+    updPhaseChecking: 'Проверка обновления…',
+    updPhaseDownloading: 'Скачивание обновления… {p}% ({done} / {total})',
+    updPhaseInstalling: 'Запуск установщика и закрытие Fawusk…',
+    updPhaseClosing: 'Fawusk закрывается…',
+    updFlowReady: 'Обновление {v} скачано и проверено. Fawusk закроется, установит новую версию и откроется снова.',
+    updFlowError: 'Не удалось обновить Fawusk',
+    updFlowErrorUnknown: 'Неизвестная ошибка',
+    updFlowLatest: 'У вас уже установлена последняя версия Fawusk.',
+    updFlowVersion: 'Версия: {v}',
+    updInstallClose: 'Установить и закрыть',
     languageTitle: 'Язык интерфейса',
     pathLabel: 'Путь к файлу, папке или архиву',
     pathAria: 'Текущий путь',
@@ -82,7 +95,20 @@
     updTitle: 'Fawusk update',
     updPrompt: 'Do you want to update Fawusk to {v}?',
     updPromptNote: 'The GitHub release page will open in your browser. Your current version will stay installed.',
+    updPromptNoteInstall: 'The installer will be downloaded, verified with SHA-256 and installed automatically. Fawusk will close and reopen.',
     updCheckSub: 'Contacting GitHub Releases…',
+    updDownloadInstall: 'Download and install',
+    updOpenRelease: 'Open release page',
+    updPhaseChecking: 'Checking for updates…',
+    updPhaseDownloading: 'Downloading update… {p}% ({done} / {total})',
+    updPhaseInstalling: 'Starting the installer and closing Fawusk…',
+    updPhaseClosing: 'Fawusk is closing…',
+    updFlowReady: 'Update {v} has been downloaded and verified. Fawusk will close, install the new version and start again.',
+    updFlowError: 'Could not update Fawusk',
+    updFlowErrorUnknown: 'Unknown error',
+    updFlowLatest: 'You already have the latest version of Fawusk installed.',
+    updFlowVersion: 'Version: {v}',
+    updInstallClose: 'Install and close',
     languageTitle: 'Interface language',
     pathLabel: 'Path to a file, folder or archive',
     pathAria: 'Current path',
@@ -490,6 +516,7 @@
   var currentRun = null, runSeq = 0;
   var busyPrevFocus = null;
   var modalSerial = 0, modalDismiss = null, lastFocus = null, queuedUpdate = null;
+  var updPollTimer = null, updPollGen = 0, updView = null, UPD_POLL_MS = 350;
   var rowsCache = null;
   var pwSync = {};
   var mgrItems = [];
@@ -1706,6 +1733,8 @@
   }
   function openModal(title, bodyHTML, actions, wide, opts) {
     opts = opts || {};
+    stopUpdatePoll();
+    updView = null;
     mgrOpen = false;
     var modal = $('modal');
     if (modal.classList.contains('hidden')) lastFocus = opts.opener || document.activeElement;
@@ -1741,6 +1770,8 @@
     return modalSerial;
   }
   function closeModal() {
+    stopUpdatePoll();
+    updView = null;
     var modal = $('modal');
     if (!modal || modal.classList.contains('hidden')) return;
     mgrOpen = false;
@@ -1768,7 +1799,7 @@
     if (!modal || !modal.classList.contains('hidden') || S.busy) return;
     var q = queuedUpdate;
     queuedUpdate = null;
-    showUpdatePrompt(q.label, q.url);
+    showUpdatePrompt(q.label, q.url, !!q.canInstall);
   }
 
   /* ---------------- Password prompt (async verify, retry, cancel) ---------------- */
@@ -2657,7 +2688,257 @@
   }
 
   /* ---------------- Updates ---------------- */
-  function setUpdateResult(kind, title, sub, url, linkLabel) {
+  function updIsLatestMessage(msg) {
+    var s = String(msg || '').trim();
+    return /последняя версия/i.test(s) || /latest version installed/i.test(s);
+  }
+  function stopUpdatePoll() {
+    if (updPollTimer) { clearTimeout(updPollTimer); updPollTimer = null; }
+    updPollGen++;
+  }
+  function isUpdViewAlive(state) {
+    if (!state || updView !== state) return false;
+    var modal = $('modal');
+    return !!(modal && !modal.classList.contains('hidden') && modalSerial === state.mserial);
+  }
+  function setUpdRelLink(url) {
+    var rel = $('updFlowRel');
+    if (!rel) return;
+    var safe = safeUrl(url);
+    if (safe) {
+      rel.href = safe;
+      rel.textContent = t('updOpenRelease');
+      rel.classList.remove('hidden');
+    } else {
+      rel.classList.add('hidden');
+      rel.removeAttribute('href');
+      rel.textContent = '';
+    }
+  }
+  function setUpdButtons(installVisible, installDisabled, laterLabel, laterDisabled) {
+    var ib = $('updInstallBtn'), lb = $('updLaterBtn');
+    if (ib) {
+      ib.classList.toggle('hidden', !installVisible);
+      ib.disabled = !!installDisabled;
+      ib.textContent = t('updInstallClose');
+    }
+    if (lb) {
+      lb.disabled = !!laterDisabled;
+      lb.textContent = laterLabel;
+    }
+  }
+  function setUpdProgress(mode, pct) {
+    var prog = $('updProgress'), bar = $('updProgressBar');
+    if (!prog || !bar) return;
+    if (mode === 'hidden') {
+      prog.className = 'upd-progress hidden';
+      return;
+    }
+    if (mode === 'indeterminate') {
+      prog.className = 'upd-progress indeterminate';
+      bar.style.width = '0%';
+      prog.removeAttribute('aria-valuenow');
+      return;
+    }
+    var p = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+    prog.className = 'upd-progress';
+    prog.setAttribute('aria-valuenow', String(p));
+    bar.style.width = p + '%';
+  }
+  function renderUpdateFlow(state, job) {
+    if (!isUpdViewAlive(state)) return;
+    job = job || {};
+    var flow = $('updFlow'), statusEl = $('updFlowStatus'), detailEl = $('updFlowDetail');
+    if (!flow || !statusEl || !detailEl) return;
+    var phase = String(job.phase || 'idle');
+    if (phase === 'idle') phase = 'checking';
+    var label = job.label || state.label || '';
+    if (label) state.label = label;
+    var jobUrl = safeUrl(job.url);
+    if (jobUrl) state.url = jobUrl;
+    state.phase = phase;
+    flow.className = 'upd-flow';
+    if (phase === 'checking') {
+      flow.classList.add('checking');
+      statusEl.textContent = t('updPhaseChecking');
+      detailEl.textContent = label ? t('updFlowVersion', { v: label }) : '';
+      setUpdProgress('indeterminate');
+      setUpdRelLink('');
+      setUpdButtons(false, true, t('updLater'), false);
+      return;
+    }
+    if (phase === 'downloading') {
+      flow.classList.add('downloading');
+      var pct = Math.max(0, Math.min(100, Math.round(Number(job.percent) || 0)));
+      var done = Number(job.done) || 0, total = Number(job.total) || 0;
+      statusEl.textContent = t('updPhaseDownloading', { p: pct, done: fmtBytes(done, total > 0 || done > 0), total: fmtBytes(total, total > 0) });
+      detailEl.textContent = label ? t('updFlowVersion', { v: label }) : '';
+      setUpdProgress('determinate', pct);
+      setUpdRelLink('');
+      setUpdButtons(false, true, t('updLater'), false);
+      return;
+    }
+    if (phase === 'ready') {
+      flow.classList.add('ready');
+      statusEl.textContent = t('updFlowReady', { v: label || 'Fawusk' });
+      detailEl.textContent = '';
+      setUpdProgress('determinate', 100);
+      setUpdRelLink(state.url || '');
+      setUpdButtons(true, false, t('updLater'), false);
+      return;
+    }
+    if (phase === 'installing') {
+      flow.classList.add('installing');
+      statusEl.textContent = t('updPhaseInstalling');
+      detailEl.textContent = label ? t('updFlowVersion', { v: label }) : '';
+      setUpdProgress('determinate', 100);
+      setUpdRelLink('');
+      setUpdButtons(true, true, t('updLater'), true);
+      return;
+    }
+    if (phase === 'closing') {
+      flow.classList.add('closing');
+      statusEl.textContent = t('updPhaseClosing');
+      detailEl.textContent = '';
+      setUpdProgress('determinate', 100);
+      setUpdRelLink('');
+      setUpdButtons(true, true, t('updLater'), true);
+      return;
+    }
+    renderUpdateError(state, job.error || '');
+  }
+  function renderUpdateLatest(state) {
+    if (!isUpdViewAlive(state)) return;
+    state.phase = 'latest';
+    var flow = $('updFlow'), statusEl = $('updFlowStatus'), detailEl = $('updFlowDetail');
+    if (!flow || !statusEl || !detailEl) return;
+    flow.className = 'upd-flow latest';
+    statusEl.textContent = t('updFlowLatest');
+    detailEl.textContent = S.version ? t('updFlowVersion', { v: S.version }) : '';
+    setUpdProgress('hidden');
+    setUpdRelLink('');
+    setUpdButtons(false, true, t('close'), false);
+  }
+  function renderUpdateError(state, msg) {
+    if (!isUpdViewAlive(state)) return;
+    state.phase = 'error';
+    var flow = $('updFlow'), statusEl = $('updFlowStatus'), detailEl = $('updFlowDetail');
+    if (!flow || !statusEl || !detailEl) return;
+    flow.className = 'upd-flow error';
+    statusEl.textContent = t('updFlowError');
+    detailEl.textContent = String(msg || '') || t('updFlowErrorUnknown');
+    setUpdProgress('hidden');
+    setUpdRelLink(state.url || '');
+    setUpdButtons(false, true, t('close'), false);
+  }
+  function applyUpdateJob(state, job) {
+    if (!isUpdViewAlive(state)) return;
+    job = job || {};
+    state.job = job;
+    var phase = String(job.phase || 'idle');
+    if (phase === 'error') {
+      if (updIsLatestMessage(job.error)) renderUpdateLatest(state);
+      else renderUpdateError(state, job.error || '');
+      return;
+    }
+    renderUpdateFlow(state, job);
+  }
+  function startUpdatePoll(state) {
+    stopUpdatePoll();
+    var gen = updPollGen;
+    function alive() { return gen === updPollGen && isUpdViewAlive(state); }
+    function schedule(fn, ms) {
+      if (!alive()) return;
+      if (updPollTimer) { clearTimeout(updPollTimer); updPollTimer = null; }
+      updPollTimer = setTimeout(function () {
+        updPollTimer = null;
+        if (!alive()) return;
+        fn();
+      }, ms);
+    }
+    function continuePolling() {
+      if (state.phase === 'checking' || state.phase === 'downloading') schedule(poll, UPD_POLL_MS);
+    }
+    function poll() {
+      if (!alive() || state.installing || state.closing) return;
+      api('/api/update-status', {}).then(function (j) {
+        if (!alive()) return;
+        if (!j || j.ok === false) { renderUpdateError(state, (j && j.error) || ''); return; }
+        applyUpdateJob(state, j.job || {});
+        continuePolling();
+      }).catch(function (e) {
+        if (!alive()) return;
+        if (state.installing || state.closing) return;
+        renderUpdateError(state, apiErr(e));
+      });
+    }
+    api('/api/update-start', {}).then(function (j) {
+      if (!alive()) return;
+      if (!j || j.ok === false) { renderUpdateError(state, (j && j.error) || ''); return; }
+      applyUpdateJob(state, j.job || {});
+      continuePolling();
+    }).catch(function (e) {
+      if (!alive()) return;
+      renderUpdateError(state, apiErr(e));
+    });
+  }
+  function installWebUpdate() {
+    var state = updView;
+    if (!state || state.phase !== 'ready' || state.installing || state.closing) return;
+    state.installing = true;
+    stopUpdatePoll();
+    renderUpdateFlow(state, { phase: 'installing', label: state.label, url: state.url });
+    api('/api/update-install', {}).then(function (j) {
+      if (!isUpdViewAlive(state)) return;
+      if (j && j.ok === false) { state.installing = false; renderUpdateError(state, j.error || ''); return; }
+      state.closing = true;
+      renderUpdateFlow(state, { phase: 'closing', label: state.label, url: state.url });
+    }).catch(function (e) {
+      if (!isUpdViewAlive(state)) return;
+      if (e && e.network) {
+        state.closing = true;
+        renderUpdateFlow(state, { phase: 'closing', label: state.label, url: state.url });
+        return;
+      }
+      state.installing = false;
+      renderUpdateError(state, apiErr(e));
+    });
+  }
+  function startWebUpdate(label, url) {
+    queuedUpdate = null;
+    stopUpdatePoll();
+    updView = null;
+    var modal = $('modal');
+    if (modal && !modal.classList.contains('hidden')) closeModal();
+    var state = {
+      label: String(label || ''),
+      url: safeUrl(url),
+      phase: 'checking',
+      job: null,
+      installing: false,
+      closing: false,
+      mserial: 0
+    };
+    var body = '<div class="upd-flow checking" id="updFlow">' +
+      '<div class="upd-flow-head">' +
+        '<div class="upd-flow-ico" aria-hidden="true"><svg class="ico"><use href="#i-update"/></svg></div>' +
+        '<div class="upd-flow-main">' +
+          '<div class="upd-flow-status" id="updFlowStatus" role="status" aria-live="polite">' + esc(t('updPhaseChecking')) + '</div>' +
+          '<div class="upd-flow-detail" id="updFlowDetail"></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="upd-progress indeterminate" id="updProgress" role="progressbar" aria-label="' + esc(t('updTitle')) + '" aria-valuemin="0" aria-valuemax="100"><div class="upd-progress-bar" id="updProgressBar"></div></div>' +
+      '<a class="upd-rel-link hidden" id="updFlowRel" target="_blank" rel="noopener noreferrer"></a>' +
+    '</div>';
+    state.mserial = openModal(t('updTitle'), body, [
+      { label: t('updInstallClose'), cls: 'primary hidden', id: 'updInstallBtn', act: function () { installWebUpdate(); } },
+      { label: t('updLater'), cls: 'ghost', id: 'updLaterBtn', act: function () { closeModal(); } }
+    ], 'narrow', { initial: '#updLaterBtn' });
+    updView = state;
+    renderUpdateFlow(state, { phase: 'checking', label: state.label, url: state.url });
+    startUpdatePoll(state);
+  }
+  function setUpdateResult(kind, title, sub, url, linkLabel, canInstall, updateLabel) {
     var box = $('updResult');
     if (!box) return;
     box.className = 'upd-result ' + kind;
@@ -2668,26 +2949,44 @@
     html += '<div class="upd-result-txt"><div class="upd-result-title">' + esc(title) + '</div>';
     if (sub) html += '<div class="upd-result-sub">' + esc(sub) + '</div>';
     var safe = safeUrl(url);
-    if (safe) html += '<div class="upd-result-act"><a class="btn primary" href="' + esc(safe) + '" target="_blank" rel="noopener noreferrer">' + esc(linkLabel || t('updUpdate')) + '</a></div>';
+    var install = kind === 'available' && !!canInstall;
+    if (safe || install) {
+      html += '<div class="upd-result-act">';
+      if (install) {
+        html += '<button type="button" class="btn primary" id="updStartBtn">' + esc(t('updDownloadInstall')) + '</button>';
+        if (safe) html += '<a class="upd-rel-link" href="' + esc(safe) + '" target="_blank" rel="noopener noreferrer">' + esc(t('updOpenRelease')) + '</a>';
+      } else if (safe) {
+        html += '<a class="btn primary" href="' + esc(safe) + '" target="_blank" rel="noopener noreferrer">' + esc(linkLabel || t('updUpdate')) + '</a>';
+      }
+      html += '</div>';
+    }
     html += '</div>';
     box.innerHTML = html;
     box.classList.remove('hidden');
+    if (install) {
+      var btn = $('updStartBtn');
+      if (btn) btn.addEventListener('click', function () { startWebUpdate(updateLabel || '', safe); });
+    }
   }
   function snoozeUpdate(label) {
     api('/api/update-snooze', { version: label || '' }).catch(function () {});
     closeModal();
   }
-  function showUpdatePrompt(label, url) {
+  function showUpdatePrompt(label, url, canInstall) {
     url = safeUrl(url);
+    var can = !!canInstall;
     var body = '<div class="upd-prompt">' +
       '<div class="upd-prompt-ico" aria-hidden="true"><svg class="ico"><use href="#i-update"/></svg></div>' +
       '<div class="upd-prompt-txt">' +
       '<p class="upd-lead">' + esc(t('updPrompt', { v: label || '' })) + '</p>' +
-      '<p class="note">' + esc(t('updPromptNote')) + '</p>' +
+      '<p class="note">' + esc(can ? t('updPromptNoteInstall') : t('updPromptNote')) + '</p>' +
       '</div></div>';
     openModal(t('updTitle'), body, [
       { label: t('updLater'), cls: 'ghost', id: 'updLater', act: function () { snoozeUpdate(label); } },
-      { label: t('updUpdate'), cls: 'primary', id: 'updGo', act: function () { closeModal(); if (url) window.open(url, '_blank', 'noopener'); } }
+      { label: t('updUpdate'), cls: 'primary', id: 'updGo', act: function () {
+        if (can) { startWebUpdate(label, url); return; }
+        closeModal(); if (url) window.open(url, '_blank', 'noopener');
+      } }
     ], 'narrow', { initial: '#updGo', onDismiss: function () { snoozeUpdate(label); } });
   }
 
@@ -2813,7 +3112,9 @@
         j = j || {};
         if (j.error) { setUpdateResult('error', t('updFailed') + j.error); return; }
         if (!j.available) { setUpdateResult('ok', t('updLatest') + (j.current || S.version || '')); return; }
-        setUpdateResult('available', t('updAvailable') + (j.label || j.tag || ''), t('updPromptNote'), j.url || '', t('updUpdate'));
+        var label = j.label || j.tag || '';
+        var can = !!j.can_install;
+        setUpdateResult('available', t('updAvailable') + label, can ? t('updPromptNoteInstall') : t('updPromptNote'), j.url || '', t('updUpdate'), can, label);
       }).catch(function (e) {
         if (seq !== checkSeq || mserial !== modalSerial) return;
         finish();
@@ -3750,8 +4051,8 @@
     api('/api/update-check?startup=1', {}).then(function (u) {
       if (!u || !u.prompt || !u.available) return;
       var modal = $('modal');
-      if (modal && modal.classList.contains('hidden') && !S.busy) showUpdatePrompt(u.label, u.url);
-      else queuedUpdate = { label: u.label, url: u.url };
+      if (modal && modal.classList.contains('hidden') && !S.busy) showUpdatePrompt(u.label, u.url, !!u.can_install);
+      else queuedUpdate = { label: u.label, url: u.url, canInstall: !!u.can_install };
     }).catch(function () {});
   }).catch(function (e) {
     document.body.innerHTML = '<div class="fatal" role="alert"><div class="fatal-card"><div class="fatal-ico" aria-hidden="true"><svg class="ico big" viewBox="0 0 24 24"><path d="M12 3.5l9.5 16.5h-19z" fill="currentColor"/><path d="M12 9.5v5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.2" fill="#fff"/></svg></div><div class="fatal-title">' + esc(t('fatalTitle')) + '</div><div class="fatal-msg">' + esc(e && e.message ? e.message : String(e)) + '</div></div></div>';

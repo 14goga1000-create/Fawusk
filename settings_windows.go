@@ -48,10 +48,11 @@ type tcItemW struct {
 }
 
 var (
-	cfgWindow          uintptr
-	cfgControls        map[int]uintptr
-	cfgRegistered      bool
-	cfgManualUpdateURL string
+	cfgWindow           uintptr
+	cfgControls         map[int]uintptr
+	cfgRegistered       bool
+	cfgManualUpdateURL  string
+	cfgManualUpdateInfo updateInfo
 )
 
 func cfgControl(id int, class, caption string, style uintptr, x, y, w, h int) uintptr {
@@ -98,6 +99,7 @@ func cfgProc(h uintptr, m uint32, w, l uintptr) uintptr {
 		cfgWindow = h
 		cfgControls = map[int]uintptr{}
 		cfgManualUpdateURL = ""
+		cfgManualUpdateInfo = updateInfo{}
 		manualUpdateMu.Lock()
 		manualUpdateValid = false
 		manualUpdateMu.Unlock()
@@ -159,7 +161,13 @@ func cfgProc(h uintptr, m uint32, w, l uintptr) uintptr {
 			cfgFill(def)
 		case int(cfgOpenUpdate):
 			if cfgManualUpdateURL != "" {
-				openUpdateURL(cfgManualUpdateURL)
+				info := cfgManualUpdateInfo
+				proc(user, "DestroyWindow").Call(h)
+				if updateDownloadAvailable(info) {
+					queueWindowsUpdateInstall(info)
+				} else {
+					openUpdateURL(cfgManualUpdateURL)
+				}
 			}
 		case int(cfgCheck):
 			status := cfgControls[int(cfgUpdStatus)]
@@ -205,13 +213,16 @@ func cfgProc(h uintptr, m uint32, w, l uintptr) uintptr {
 		if e != nil {
 			enable.Call(openBtn, 0)
 			cfgManualUpdateURL = ""
+			cfgManualUpdateInfo = updateInfo{}
 			setText.Call(status, ptr(u(fmt.Sprintf(tr("Не удалось проверить обновления: %s"), e.Error()))))
 		} else if !ok {
 			enable.Call(openBtn, 0)
 			cfgManualUpdateURL = ""
+			cfgManualUpdateInfo = updateInfo{}
 			setText.Call(status, ptr(u(fmt.Sprintf(tr("У вас установлена последняя версия: %s"), appVersion))))
 		} else {
 			cfgManualUpdateURL = info.URL
+			cfgManualUpdateInfo = info
 			enable.Call(openBtn, 1)
 			setText.Call(status, ptr(u(fmt.Sprintf(tr("Доступна новая версия: %s"), info.Label))))
 		}

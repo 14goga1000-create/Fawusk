@@ -5,8 +5,9 @@ Usage (from the repository root, works on Windows and Linux):
     python installer/build_linux.py [--binary dist/fawusk-linux-amd64] [--skip-build] [--out dist]
 
 Outputs:
-    dist/Fawusk-beta5-linux-x64.tar.gz            portable (extract and run ./fawusk)
-    dist/Fawusk-beta5-linux-x64-installer.run     self-extracting installer (sh)
+    dist/Fawusk-beta6-linux-x64.tar.gz            portable (extract and run ./fawusk)
+    dist/Fawusk-beta6-linux-x64-installer.run     self-extracting installer (sh)
+    dist/Fawusk-cli-beta6-linux-x64               lightweight console CLI (FAW 5 and ZIP, fast)
 """
 import argparse
 import hashlib
@@ -20,8 +21,8 @@ import tarfile
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-VERSION = 'beta5'
-VERSION_FULL = 'beta 5'
+VERSION = 'beta6'
+VERSION_FULL = 'beta 6'
 BASE = 'Fawusk-%s-linux-x64' % VERSION
 
 README = """Fawusk %(vf)s for Linux x64 (portable)
@@ -334,6 +335,12 @@ def build_linux_binary(out_path):
     subprocess.run(['go', 'build', '-trimpath', '-ldflags=-s -w', '-o', out_path, '.'], cwd=ROOT, env=env, check=True)
 
 
+def build_linux_cli(out_path):
+    env = dict(os.environ)
+    env.update({'GOOS': 'linux', 'GOARCH': 'amd64', 'CGO_ENABLED': '0'})
+    subprocess.run(['go', 'build', '-trimpath', '-ldflags=-s -w', '-o', out_path, './cmd/fawusk-cli'], cwd=ROOT, env=env, check=True)
+
+
 def make_tar(stage, entries):
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode='w:gz', compresslevel=9) as tf:
@@ -419,6 +426,12 @@ def main():
             f.write(payload)
         os.chmod(installer, 0o755)
         print('installer:', installer, os.path.getsize(installer), 'bytes')
+
+        cli_out = os.path.join(out_dir, 'Fawusk-cli-%s-linux-x64' % VERSION)
+        if not args.skip_build:
+            build_linux_cli(cli_out)
+            os.chmod(cli_out, 0o755)
+            print('cli:', cli_out, os.path.getsize(cli_out), 'bytes')
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return out_dir
@@ -433,7 +446,7 @@ if __name__ == '__main__':
             sys.executable,
             os.path.join(ROOT, 'installer', 'update_sums.py'),
             built_out_dir,
-            'Fawusk-beta5',
+            'Fawusk-beta6',
         ],
         cwd=ROOT,
         check=True,

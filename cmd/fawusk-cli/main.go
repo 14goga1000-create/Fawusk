@@ -1,0 +1,961 @@
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"compress/flate"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"engine/v2/faw5"
+)
+
+const versionText = "Fawusk CLI beta 6 (Engine 4.1.0)"
+
+const (
+	maxEntries    = 1_000_000
+	maxDepth      = 128
+	maxEntryBytes = uint64(16) << 30
+	maxTotalBytes = uint64(32) << 30
+)
+
+const usageText = `Fawusk CLI — лёгкий консольный архиватор (только FAW 5 и ZIP, быстрый режим)
+
+Использование:
+  fawusk-cli pack -o <архив.faw|.zip> [--format faw5|zip] [--password <пароль>] <файлы/папки...>
+  fawusk-cli unpack <архив> [-d <папка>] [--password <пароль>]
+  fawusk-cli list <архив> [--password <пароль>]
+  fawusk-cli verify <архив> [--password <пароль>]
+  fawusk-cli help | version
+
+Форматы:
+  .faw — FAW 5 (быстрый режим, пароль поддерживается)
+  .zip — ZIP Deflate BestSpeed (пароль не поддерживается)
+Формат при распаковке определяется по сигнатуре файла; существующие файлы не перезаписываются.
+Коды возврата: 0 — успех, 1 — ошибка, 2 — ошибка аргументов.
+`
+
+func main() {
+	initConsole()
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+type archiveFormat int
+
+const (
+	formatUnknown archiveFormat = iota
+	formatFAW5
+	formatZIP
+)
+
+func (f archiveFormat) String() string {
+	switch f {
+	case formatFAW5:
+		return "FAW 5"
+	case formatZIP:
+		return "ZIP"
+	default:
+		return "неизвестно"
+	}
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprint(stderr, usageText)
+		return 2
+	}
+	cmd := args[0]
+	rest := args[1:]
+	switch cmd {
+	case "help", "--help", "-h":
+		fmt.Fprint(stdout, usageText)
+		return 0
+	case "version", "--version":
+		fmt.Fprintln(stdout, versionText)
+		return 0
+	case "pack":
+		return cmdPack(rest, stdout, stderr)
+	case "unpack":
+		return cmdUnpack(rest, stdout, stderr)
+	case "list":
+		return cmdList(rest, stdout, stderr)
+	case "verify":
+		return cmdVerify(rest, stdout, stderr)
+	default:
+		fmt.Fprintf(stderr, "ошибка: неизвестная команда %q\n\n", cmd)
+		fmt.Fprint(stderr, usageText)
+		return 2
+	}
+}
+
+func usageErr(stderr io.Writer, format string, a ...any) int {
+	fmt.Fprintf(stderr, "ошибка: "+format+"\n", a...)
+	return 2
+}
+
+func fail(stderr io.Writer, err error) int {
+	fmt.Fprintf(stderr, "ошибка: %v\n", err)
+	return 1
+}
+
+func parseFlags(args []string, valueFlags map[string]string) (map[string]string, map[string]bool, []string, error) {
+	vals := make(map[string]string)
+	set := make(map[string]bool)
+	var pos []string
+	end := false
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if end || a == "" || a == "-" || !strings.HasPrefix(a, "-") {
+			pos = append(pos, a)
+			continue
+		}
+		if a == "--" {
+			end = true
+			continue
+		}
+		name := a
+		val := ""
+		hasVal := false
+		if j := strings.IndexByte(a, '='); j >= 0 {
+			name = a[:j]
+			val = a[j+1:]
+			hasVal = true
+		}
+		key, ok := valueFlags[name]
+		if !ok {
+			return nil, nil, nil, fmt.Errorf("неизвестный параметр %s", name)
+		}
+		if !hasVal {
+			if i+1 >= len(args) {
+				return nil, nil, nil, fmt.Errorf("параметр %s требует значения", name)
+			}
+			i++
+			val = args[i]
+		}
+		vals[key] = val
+		set[key] = true
+	}
+	return vals, set, pos, nil
+}
+
+func cmdPack(args []string, stdout, stderr io.Writer) int {
+	vals, set, pos, err := parseFlags(args, map[string]string{
+		"-o":         "out",
+		"--output":   "out",
+		"--format":   "format",
+		"--password": "password",
+	})
+	if err != nil {
+		return usageErr(stderr, "%v", err)
+	}
+	out, ok := vals["out"]
+	if !ok || out == "" {
+		return usageErr(stderr, "укажите выходной файл: -o <архив.faw|.zip>")
+	}
+	if len(pos) == 0 {
+		return usageErr(stderr, "укажите хотя бы один файл или папку для упаковки")
+	}
+	format := ""
+	if set["format"] {
+		format = strings.ToLower(vals["format"])
+		if format != "faw5" && format != "zip" {
+			return usageErr(stderr, "неизвестный формат %q: допустимы faw5 и zip", vals["format"])
+		}
+	}
+	inferred := ""
+	lowerOut := strings.ToLower(out)
+	switch {
+	case strings.HasSuffix(lowerOut, ".faw"):
+		inferred = "faw5"
+	case strings.HasSuffix(lowerOut, ".zip"):
+		inferred = "zip"
+	default:
+		return usageErr(stderr, "выходной файл должен оканчиваться на .faw (FAW 5) или .zip (ZIP): %s", out)
+	}
+	if format == "" {
+		format = inferred
+	} else if format != inferred {
+		return usageErr(stderr, "формат %s не соответствует расширению файла %s", format, out)
+	}
+	passwordSet := set["password"]
+	password := vals["password"]
+	if passwordSet && password == "" {
+		return usageErr(stderr, "пароль не может быть пустым")
+	}
+	if format == "zip" && passwordSet {
+		return usageErr(stderr, "ZIP в лёгком CLI не поддерживает пароль (используйте FAW 5)")
+	}
+	if _, err := os.Lstat(out); err == nil {
+		return fail(stderr, fmt.Errorf("файл %s уже существует", out))
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return fail(stderr, err)
+	}
+	if format == "faw5" {
+		err = packFAW5(out, pos, passwordSet, password)
+	} else {
+		err = packZIP(out, pos)
+	}
+	if err != nil {
+		return fail(stderr, err)
+	}
+	info, err := os.Stat(out)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	label := "FAW 5, быстрый режим"
+	if format == "zip" {
+		label = "ZIP, Deflate BestSpeed"
+	}
+	fmt.Fprintf(stdout, "Готово: %s (%s, %d байт)\n", out, label, info.Size())
+	return 0
+}
+
+func createTempOutput(out string) (*os.File, string, error) {
+	dir := filepath.Dir(out)
+	f, err := os.CreateTemp(dir, "."+filepath.Base(out)+".tmp-*")
+	if err != nil {
+		return nil, "", fmt.Errorf("не удалось создать временный файл для %s: %w", out, err)
+	}
+	return f, f.Name(), nil
+}
+
+func finishTempOutput(f *os.File, tmp, out string) error {
+	_ = f.Chmod(0o644)
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if _, err := os.Lstat(out); err == nil {
+		return fmt.Errorf("файл %s уже существует", out)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := os.Rename(tmp, out); err != nil {
+		return fmt.Errorf("не удалось сохранить %s: %w", out, err)
+	}
+	return nil
+}
+
+func faw5Friendly(err error) error {
+	switch {
+	case errors.Is(err, faw5.ErrPasswordRequired):
+		return errors.New("требуется пароль")
+	case errors.Is(err, faw5.ErrPasswordWrong):
+		return errors.New("неверный пароль")
+	case errors.Is(err, faw5.ErrCorrupt):
+		return errors.New("архив повреждён")
+	case errors.Is(err, faw5.ErrLimit):
+		return errors.New("превышен лимит распаковки")
+	}
+	return err
+}
+
+func packFAW5(out string, inputs []string, passwordSet bool, password string) error {
+	opts := faw5.DefaultOptions()
+	opts.Level = faw5.LevelFast
+	opts.Codec = faw5.CodecAuto
+	if passwordSet {
+		opts.Password = []byte(password)
+	}
+	f, tmp, err := createTempOutput(out)
+	if err != nil {
+		return err
+	}
+	done := false
+	defer func() {
+		if !done {
+			_ = f.Close()
+			_ = os.Remove(tmp)
+		}
+	}()
+	if _, err := faw5.Pack(f, inputs, opts); err != nil {
+		return fmt.Errorf("упаковка FAW 5: %w", faw5Friendly(err))
+	}
+	if err := finishTempOutput(f, tmp, out); err != nil {
+		return err
+	}
+	done = true
+	return nil
+}
+
+type zipEntry struct {
+	disk  string
+	name  string
+	info  fs.FileInfo
+	isDir bool
+}
+
+func validateArchiveName(name string) error {
+	if name == "" || len(name) > 4096 {
+		return errors.New("пустое или слишком длинное имя")
+	}
+	if strings.HasPrefix(name, "/") || strings.HasSuffix(name, "/") {
+		return errors.New("абсолютный путь или лишний слэш")
+	}
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if c < 0x20 || c == 0x7f || c == '\\' || c == ':' {
+			return errors.New("недопустимый символ в имени")
+		}
+	}
+	for _, part := range strings.Split(name, "/") {
+		if part == "" || part == "." || part == ".." {
+			return errors.New("недопустимый сегмент пути")
+		}
+		if len(part) > 255 {
+			return errors.New("слишком длинный сегмент пути")
+		}
+		if strings.HasSuffix(part, " ") || strings.HasSuffix(part, ".") {
+			return errors.New("недопустимое окончание сегмента пути")
+		}
+		base := part
+		if i := strings.IndexByte(base, '.'); i >= 0 {
+			base = base[:i]
+		}
+		base = strings.ToUpper(strings.TrimRight(base, " ."))
+		switch base {
+		case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+			"COM0", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+			"LPT0", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
+			return errors.New("зарезервированное имя Windows")
+		}
+	}
+	return nil
+}
+
+func collectZIPEntries(inputs []string) ([]zipEntry, error) {
+	entries := make([]zipEntry, 0, 16)
+	seen := make(map[string]bool)
+	add := func(disk, name string, info fs.FileInfo, isDir bool) error {
+		clean := strings.TrimSuffix(name, "/")
+		if err := validateArchiveName(clean); err != nil {
+			return fmt.Errorf("недопустимое имя %q: %w", name, err)
+		}
+		if _, dup := seen[clean]; dup {
+			return fmt.Errorf("повторяющееся имя в архиве: %s", clean)
+		}
+		seen[clean] = isDir
+		entries = append(entries, zipEntry{disk: disk, name: clean, info: info, isDir: isDir})
+		return nil
+	}
+	for _, root := range inputs {
+		if root == "" {
+			return nil, errors.New("пустой путь в списке входов")
+		}
+		abs, err := filepath.Abs(root)
+		if err != nil {
+			return nil, err
+		}
+		abs = filepath.Clean(abs)
+		base := filepath.Base(abs)
+		if base == "." || base == string(filepath.Separator) || base == "/" || base == `\` {
+			return nil, fmt.Errorf("недопустимый корневой путь: %s", root)
+		}
+		linfo, err := os.Lstat(abs)
+		if err != nil {
+			return nil, err
+		}
+		if linfo.Mode()&os.ModeSymlink != 0 {
+			return nil, fmt.Errorf("символические ссылки не поддерживаются: %s", root)
+		}
+		if linfo.Mode().IsRegular() {
+			if err := add(abs, filepath.ToSlash(base), linfo, false); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		if !linfo.IsDir() {
+			return nil, fmt.Errorf("неподдерживаемый тип файла (не обычный файл и не папка): %s", root)
+		}
+		if err := add(abs, filepath.ToSlash(base), linfo, true); err != nil {
+			return nil, err
+		}
+		err = filepath.WalkDir(abs, func(p string, d fs.DirEntry, werr error) error {
+			if werr != nil {
+				return werr
+			}
+			if p == abs {
+				return nil
+			}
+			if d.Type()&os.ModeSymlink != 0 {
+				return fmt.Errorf("символические ссылки не поддерживаются: %s", p)
+			}
+			rel, rerr := filepath.Rel(abs, p)
+			if rerr != nil {
+				return rerr
+			}
+			name := filepath.ToSlash(base) + "/" + filepath.ToSlash(rel)
+			info, ierr := d.Info()
+			if ierr != nil {
+				return ierr
+			}
+			if d.IsDir() {
+				return add(p, name, info, true)
+			}
+			if !info.Mode().IsRegular() {
+				return fmt.Errorf("неподдерживаемый тип файла: %s", p)
+			}
+			return add(p, name, info, false)
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	for _, e := range entries {
+		parts := strings.Split(e.name, "/")
+		for k := 1; k < len(parts); k++ {
+			prefix := strings.Join(parts[:k], "/")
+			if isDir, ok := seen[prefix]; ok && !isDir {
+				return nil, fmt.Errorf("конфликт имён в архиве: %s и %s", prefix, e.name)
+			}
+		}
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].name < entries[j].name })
+	return entries, nil
+}
+
+func newBestSpeedDeflate(w io.Writer) (io.WriteCloser, error) {
+	return flate.NewWriter(w, flate.BestSpeed)
+}
+
+func packZIP(out string, inputs []string) error {
+	entries, err := collectZIPEntries(inputs)
+	if err != nil {
+		return fmt.Errorf("ZIP: %w", err)
+	}
+	f, tmp, err := createTempOutput(out)
+	if err != nil {
+		return err
+	}
+	done := false
+	defer func() {
+		if !done {
+			_ = f.Close()
+			_ = os.Remove(tmp)
+		}
+	}()
+	zw := zip.NewWriter(f)
+	zw.RegisterCompressor(zip.Deflate, newBestSpeedDeflate)
+	for _, e := range entries {
+		name := e.name
+		if e.isDir {
+			name += "/"
+		}
+		hdr := &zip.FileHeader{Name: name, Method: zip.Deflate}
+		hdr.SetMode(e.info.Mode())
+		hdr.SetModTime(e.info.ModTime())
+		if e.isDir {
+			hdr.Method = zip.Store
+			if _, err := zw.CreateHeader(hdr); err != nil {
+				return fmt.Errorf("ZIP: %w", err)
+			}
+			continue
+		}
+		w, err := zw.CreateHeader(hdr)
+		if err != nil {
+			return fmt.Errorf("ZIP: %w", err)
+		}
+		src, err := os.Open(e.disk)
+		if err != nil {
+			return err
+		}
+		_, cerr := io.Copy(w, src)
+		ferr := src.Close()
+		if cerr != nil {
+			return fmt.Errorf("ZIP: %s: %w", e.name, cerr)
+		}
+		if ferr != nil {
+			return ferr
+		}
+	}
+	if err := zw.Close(); err != nil {
+		return fmt.Errorf("ZIP: %w", err)
+	}
+	if err := finishTempOutput(f, tmp, out); err != nil {
+		return err
+	}
+	done = true
+	return nil
+}
+
+func extractLimits() faw5.ExtractLimits {
+	return faw5.ExtractLimits{
+		MaxFiles:      maxEntries,
+		MaxTotalBytes: maxTotalBytes,
+		MaxEntryBytes: maxEntryBytes,
+		MaxDepth:      maxDepth,
+	}
+}
+
+func detectFormatFile(path string) (archiveFormat, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return formatUnknown, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return formatUnknown, err
+	}
+	if !info.Mode().IsRegular() {
+		return formatUnknown, fmt.Errorf("не обычный файл: %s", path)
+	}
+	var buf [9]byte
+	n, err := io.ReadFull(f, buf[:])
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return formatUnknown, err
+	}
+	b := buf[:n]
+	if len(b) >= 8 && bytes.Equal(b[:8], []byte("FAWUSK\r\n")) {
+		if len(b) >= 9 && b[8] == 5 {
+			return formatFAW5, nil
+		}
+		return formatUnknown, fmt.Errorf("неподдерживаемая версия FAW (ожидается 5): %s", path)
+	}
+	if len(b) >= 4 && (bytes.Equal(b[:4], []byte{'P', 'K', 3, 4}) || bytes.Equal(b[:4], []byte{'P', 'K', 5, 6})) {
+		return formatZIP, nil
+	}
+	return formatUnknown, fmt.Errorf("неизвестный формат архива (поддерживаются только FAW 5 и ZIP): %s", path)
+}
+
+func defaultDest(archive string) string {
+	base := filepath.Base(archive)
+	lower := strings.ToLower(base)
+	switch {
+	case strings.HasSuffix(lower, ".faw.001"):
+		base = base[:len(base)-len(".faw.001")]
+	case strings.HasSuffix(lower, ".faw"), strings.HasSuffix(lower, ".zip"):
+		base = base[:len(base)-4]
+	}
+	if base == "" || base == "." || base == ".." {
+		base = "unpacked"
+	}
+	return base
+}
+
+func openFAW5(path string, passwordSet bool, password string) (*faw5.Archive, error) {
+	var opts faw5.OpenOptions
+	if passwordSet {
+		opts.Password = []byte(password)
+	}
+	arc, err := faw5.Open(path, opts)
+	if err != nil {
+		return nil, fmt.Errorf("открытие FAW 5: %w", faw5Friendly(err))
+	}
+	return arc, nil
+}
+
+func safeTarget(root, name string) (string, error) {
+	target := filepath.Join(root, filepath.FromSlash(name))
+	rel, err := filepath.Rel(root, target)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return "", fmt.Errorf("недопустимый путь в архиве: %s", name)
+	}
+	return target, nil
+}
+
+func ensureSafeDirs(root, relDir string) error {
+	if relDir == "." || relDir == "" {
+		return nil
+	}
+	cur := root
+	for _, part := range strings.Split(filepath.ToSlash(relDir), "/") {
+		if part == "" || part == "." {
+			continue
+		}
+		cur = filepath.Join(cur, part)
+		info, err := os.Lstat(cur)
+		if errors.Is(err, fs.ErrNotExist) {
+			if err := os.Mkdir(cur, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
+				return err
+			}
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("небезопасный путь (символическая ссылка): %s", cur)
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("небезопасный путь (не папка): %s", cur)
+		}
+	}
+	return nil
+}
+
+func unpackFAW5(path, dest string, passwordSet bool, password string) error {
+	arc, err := openFAW5(path, passwordSet, password)
+	if err != nil {
+		return err
+	}
+	defer arc.Close()
+	if err := arc.ExtractTo(dest, faw5.ExtractOptions{Overwrite: false, Limits: extractLimits()}); err != nil {
+		_ = os.RemoveAll(dest)
+		return fmt.Errorf("распаковка FAW 5: %w", faw5Friendly(err))
+	}
+	return nil
+}
+
+func unpackZIP(path, dest string) error {
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		return fmt.Errorf("открытие ZIP: %w", err)
+	}
+	defer zr.Close()
+	if maxEntries > 0 && len(zr.File) > maxEntries {
+		return fmt.Errorf("ZIP: слишком много записей (%d, лимит %d)", len(zr.File), maxEntries)
+	}
+	type zipItem struct {
+		f     *zip.File
+		name  string
+		isDir bool
+	}
+	items := make([]zipItem, 0, len(zr.File))
+	seen := make(map[string]bool, len(zr.File))
+	var totalDeclared uint64
+	for _, f := range zr.File {
+		mode := f.Mode()
+		if mode&os.ModeSymlink != 0 {
+			return fmt.Errorf("ZIP: символические ссылки запрещены: %s", f.Name)
+		}
+		isDir := mode.IsDir() || strings.HasSuffix(f.Name, "/")
+		if isDir {
+			if mode&^(os.ModeDir|os.ModePerm|os.ModeSetuid|os.ModeSetgid|os.ModeSticky) != 0 {
+				return fmt.Errorf("ZIP: особый тип файла запрещён: %s", f.Name)
+			}
+		} else if !mode.IsRegular() {
+			return fmt.Errorf("ZIP: особый тип файла запрещён: %s", f.Name)
+		}
+		name := strings.TrimSuffix(f.Name, "/")
+		if err := validateArchiveName(name); err != nil {
+			return fmt.Errorf("ZIP: недопустимое имя %q: %w", f.Name, err)
+		}
+		if len(strings.Split(name, "/")) > maxDepth {
+			return fmt.Errorf("ZIP: слишком глубокая вложенность: %s", name)
+		}
+		if isDir && f.UncompressedSize64 != 0 {
+			return fmt.Errorf("ZIP: некорректный размер папки: %s", f.Name)
+		}
+		if _, dup := seen[name]; dup {
+			return fmt.Errorf("ZIP: повторяющаяся запись: %s", name)
+		}
+		seen[name] = isDir
+		if !isDir {
+			if f.UncompressedSize64 > maxEntryBytes {
+				return fmt.Errorf("ZIP: файл больше лимита (%d байт): %s", maxEntryBytes, name)
+			}
+			if f.UncompressedSize64 > maxTotalBytes-totalDeclared {
+				return fmt.Errorf("ZIP: превышен общий лимит распаковки (%d байт)", maxTotalBytes)
+			}
+			totalDeclared += f.UncompressedSize64
+		}
+		items = append(items, zipItem{f: f, name: name, isDir: isDir})
+	}
+	for _, it := range items {
+		parts := strings.Split(it.name, "/")
+		for k := 1; k < len(parts); k++ {
+			prefix := strings.Join(parts[:k], "/")
+			if isDir, ok := seen[prefix]; ok && !isDir {
+				return fmt.Errorf("ZIP: конфликт имён: %s и %s", prefix, it.name)
+			}
+		}
+	}
+	root, err := filepath.Abs(dest)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Lstat(root); err == nil {
+		return fmt.Errorf("папка назначения уже существует: %s", dest)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return err
+	}
+	success := false
+	defer func() {
+		if !success {
+			_ = os.RemoveAll(root)
+		}
+	}()
+	type dirSnap struct {
+		path string
+		mode fs.FileMode
+		mt   time.Time
+	}
+	var dirs []dirSnap
+	var totalActual uint64
+	for _, it := range items {
+		target, err := safeTarget(root, it.name)
+		if err != nil {
+			return fmt.Errorf("ZIP: %w", err)
+		}
+		if it.isDir {
+			if err := ensureSafeDirs(root, it.name); err != nil {
+				return fmt.Errorf("ZIP: %w", err)
+			}
+			info, err := os.Lstat(target)
+			if err != nil {
+				return err
+			}
+			if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+				return fmt.Errorf("ZIP: небезопасный путь: %s", it.name)
+			}
+			perm := it.f.Mode().Perm()
+			if perm == 0 {
+				perm = 0o755
+			}
+			dirs = append(dirs, dirSnap{path: target, mode: perm, mt: it.f.Modified})
+			continue
+		}
+		parent := filepath.Dir(target)
+		relParent, err := filepath.Rel(root, parent)
+		if err != nil {
+			return fmt.Errorf("ZIP: небезопасный путь: %s", it.name)
+		}
+		if err := ensureSafeDirs(root, relParent); err != nil {
+			return fmt.Errorf("ZIP: %w", err)
+		}
+		if _, err := os.Lstat(target); err == nil {
+			return fmt.Errorf("ZIP: цель уже существует: %s", it.name)
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		out, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err != nil {
+			return err
+		}
+		rc, err := it.f.Open()
+		if err != nil {
+			_ = out.Close()
+			_ = os.Remove(target)
+			return fmt.Errorf("ZIP: %s: %w", it.name, err)
+		}
+		declared := it.f.UncompressedSize64
+		limit := declared
+		if maxEntryBytes-limit < 0 {
+			limit = maxEntryBytes
+		}
+		if rem := maxTotalBytes - totalActual; limit > rem {
+			limit = rem
+		}
+		n, cerr := io.Copy(out, io.LimitReader(rc, int64(limit)+1))
+		rerr := rc.Close()
+		werr := out.Close()
+		if cerr != nil || rerr != nil || werr != nil {
+			_ = os.Remove(target)
+			if cerr != nil {
+				return fmt.Errorf("ZIP: %s: %w", it.name, cerr)
+			}
+			if rerr != nil {
+				return fmt.Errorf("ZIP: %s: %w", it.name, rerr)
+			}
+			return werr
+		}
+		if uint64(n) > limit {
+			_ = os.Remove(target)
+			return fmt.Errorf("ZIP: превышен лимит распаковки: %s", it.name)
+		}
+		if uint64(n) != declared {
+			_ = os.Remove(target)
+			return fmt.Errorf("ZIP: размер записи не совпал с заголовком: %s", it.name)
+		}
+		totalActual += uint64(n)
+		perm := it.f.Mode().Perm()
+		if perm == 0 {
+			perm = 0o644
+		}
+		_ = os.Chmod(target, perm)
+		if !it.f.Modified.IsZero() {
+			_ = os.Chtimes(target, it.f.Modified, it.f.Modified)
+		}
+	}
+	for i := len(dirs) - 1; i >= 0; i-- {
+		d := dirs[i]
+		if d.mode != 0 {
+			_ = os.Chmod(d.path, d.mode)
+		}
+		if !d.mt.IsZero() {
+			_ = os.Chtimes(d.path, d.mt, d.mt)
+		}
+	}
+	success = true
+	return nil
+}
+
+func cmdUnpack(args []string, stdout, stderr io.Writer) int {
+	vals, set, pos, err := parseFlags(args, map[string]string{
+		"-d":         "dest",
+		"--dest":     "dest",
+		"--password": "password",
+	})
+	if err != nil {
+		return usageErr(stderr, "%v", err)
+	}
+	if len(pos) != 1 {
+		return usageErr(stderr, "укажите ровно один архив: unpack <архив> [-d <папка>]")
+	}
+	archivePath := pos[0]
+	format, err := detectFormatFile(archivePath)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	passwordSet := set["password"]
+	password := vals["password"]
+	if passwordSet && password == "" {
+		return usageErr(stderr, "пароль не может быть пустым")
+	}
+	if format == formatZIP && passwordSet {
+		return usageErr(stderr, "ZIP в лёгком CLI не поддерживает пароль")
+	}
+	dest := vals["dest"]
+	if set["dest"] && dest == "" {
+		return usageErr(stderr, "пустой путь назначения")
+	}
+	if !set["dest"] {
+		dest = defaultDest(archivePath)
+	}
+	if _, err := os.Lstat(dest); err == nil {
+		return fail(stderr, fmt.Errorf("папка назначения уже существует: %s", dest))
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return fail(stderr, err)
+	}
+	if format == formatFAW5 {
+		err = unpackFAW5(archivePath, dest, passwordSet, password)
+	} else {
+		err = unpackZIP(archivePath, dest)
+	}
+	if err != nil {
+		return fail(stderr, err)
+	}
+	fmt.Fprintf(stdout, "Распаковано: %s (%s) → %s\n", archivePath, format, dest)
+	return 0
+}
+
+func cmdList(args []string, stdout, stderr io.Writer) int {
+	vals, set, pos, err := parseFlags(args, map[string]string{"--password": "password"})
+	if err != nil {
+		return usageErr(stderr, "%v", err)
+	}
+	if len(pos) != 1 {
+		return usageErr(stderr, "укажите ровно один архив: list <архив>")
+	}
+	format, err := detectFormatFile(pos[0])
+	if err != nil {
+		return fail(stderr, err)
+	}
+	passwordSet := set["password"]
+	password := vals["password"]
+	if passwordSet && password == "" {
+		return usageErr(stderr, "пароль не может быть пустым")
+	}
+	if format == formatZIP && passwordSet {
+		return usageErr(stderr, "ZIP в лёгком CLI не поддерживает пароль")
+	}
+	if format == formatFAW5 {
+		arc, err := openFAW5(pos[0], passwordSet, password)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		defer arc.Close()
+		for _, e := range arc.Entries() {
+			printListEntry(stdout, e.Name, e.IsDir, e.Size)
+		}
+		return 0
+	}
+	zr, err := zip.OpenReader(pos[0])
+	if err != nil {
+		return fail(stderr, fmt.Errorf("открытие ZIP: %w", err))
+	}
+	defer zr.Close()
+	for _, f := range zr.File {
+		mode := f.Mode()
+		isDir := mode.IsDir() || strings.HasSuffix(f.Name, "/")
+		printListEntry(stdout, f.Name, isDir, f.UncompressedSize64)
+	}
+	return 0
+}
+
+func printListEntry(w io.Writer, name string, isDir bool, size uint64) {
+	if isDir {
+		fmt.Fprintf(w, "%12s  %s/\n", "<DIR>", strings.TrimSuffix(name, "/"))
+		return
+	}
+	fmt.Fprintf(w, "%12d  %s\n", size, name)
+}
+
+func cmdVerify(args []string, stdout, stderr io.Writer) int {
+	vals, set, pos, err := parseFlags(args, map[string]string{"--password": "password"})
+	if err != nil {
+		return usageErr(stderr, "%v", err)
+	}
+	if len(pos) != 1 {
+		return usageErr(stderr, "укажите ровно один архив: verify <архив>")
+	}
+	format, err := detectFormatFile(pos[0])
+	if err != nil {
+		return fail(stderr, err)
+	}
+	passwordSet := set["password"]
+	password := vals["password"]
+	if passwordSet && password == "" {
+		return usageErr(stderr, "пароль не может быть пустым")
+	}
+	if format == formatZIP && passwordSet {
+		return usageErr(stderr, "ZIP в лёгком CLI не поддерживает пароль")
+	}
+	if format == formatFAW5 {
+		arc, err := openFAW5(pos[0], passwordSet, password)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		defer arc.Close()
+		if err := arc.Verify(); err != nil {
+			return fail(stderr, fmt.Errorf("проверка FAW 5: %w", faw5Friendly(err)))
+		}
+		st := arc.Stats()
+		fmt.Fprintf(stdout, "OK FAW 5: файлов %d, папок %d, байт %d\n", st.Files, st.Dirs, st.RawBytes)
+		return 0
+	}
+	zr, err := zip.OpenReader(pos[0])
+	if err != nil {
+		return fail(stderr, fmt.Errorf("открытие ZIP: %w", err))
+	}
+	defer zr.Close()
+	var files, dirs int
+	var total uint64
+	for _, f := range zr.File {
+		mode := f.Mode()
+		isDir := mode.IsDir() || strings.HasSuffix(f.Name, "/")
+		rc, err := f.Open()
+		if err != nil {
+			return fail(stderr, fmt.Errorf("проверка ZIP: %s: %w", f.Name, err))
+		}
+		n, cerr := io.Copy(io.Discard, rc)
+		rerr := rc.Close()
+		if cerr != nil {
+			return fail(stderr, fmt.Errorf("проверка ZIP: %s: %w", f.Name, cerr))
+		}
+		if rerr != nil {
+			return fail(stderr, fmt.Errorf("проверка ZIP: %s: %w", f.Name, rerr))
+		}
+		if isDir {
+			dirs++
+			continue
+		}
+		if uint64(n) != f.UncompressedSize64 {
+			return fail(stderr, fmt.Errorf("проверка ZIP: размер записи не совпал с заголовком: %s", f.Name))
+		}
+		total += uint64(n)
+		files++
+	}
+	fmt.Fprintf(stdout, "OK ZIP: файлов %d, папок %d, байт %d\n", files, dirs, total)
+	return 0
+}

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,12 +27,15 @@ var updateHTTPClient = &http.Client{Timeout: 12 * time.Second}
 var updateVersionRE = regexp.MustCompile(`(?i)(alpha|beta)[\s._-]*(\d+)(?:\.(\d+))?`)
 
 type updateInfo struct {
-	Tag      string
-	Label    string
-	Major    int
-	Minor    int
-	URL      string
-	AssetURL string
+	Tag         string
+	Label       string
+	Major       int
+	Minor       int
+	URL         string
+	AssetURL    string
+	AssetName   string
+	AssetSize   int64
+	ChecksumURL string
 }
 
 type updateRelease struct {
@@ -43,6 +47,7 @@ type updateRelease struct {
 	Assets     []struct {
 		Name               string `json:"name"`
 		BrowserDownloadURL string `json:"browser_download_url"`
+		Size               int64  `json:"size"`
 	} `json:"assets"`
 }
 
@@ -264,9 +269,24 @@ func checkLatestUpdate(ctx context.Context) (info updateInfo, ok bool, err error
 				URL:   r.HTMLURL,
 			}
 			for _, a := range r.Assets {
-				if strings.HasSuffix(strings.ToLower(a.Name), "-setup.exe") || strings.HasSuffix(strings.ToLower(a.Name), "-installer.run") {
+				lname := strings.ToLower(a.Name)
+				if lname == "sha256sums.txt" {
+					best.ChecksumURL = a.BrowserDownloadURL
+					continue
+				}
+				if strings.Contains(lname, "cli") {
+					continue
+				}
+				pick := false
+				if runtime.GOOS == "windows" {
+					pick = strings.HasSuffix(lname, "-setup.exe")
+				} else {
+					pick = strings.HasSuffix(lname, "-installer.run")
+				}
+				if pick {
 					best.AssetURL = a.BrowserDownloadURL
-					break
+					best.AssetName = a.Name
+					best.AssetSize = a.Size
 				}
 			}
 			_ = min
@@ -293,6 +313,9 @@ func updateCheckResponse(startup bool) map[string]any {
 		res["label"] = info.Label
 		res["tag"] = info.Tag
 		res["url"] = info.URL
+		res["can_install"] = updateDownloadAvailable(info)
+		res["asset_name"] = info.AssetName
+		res["asset_size"] = info.AssetSize
 		if startup {
 			res["prompt"] = shouldPromptUpdate(time.Now(), info, loadUpdateState())
 		}

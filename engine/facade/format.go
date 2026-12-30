@@ -5,6 +5,7 @@ type Kind string
 
 const (
 	KindUnknown Kind = "unknown"
+	KindFAW5         = "faw5"
 	KindFAWARC  Kind = "fawarc01"
 	KindFAWENG  Kind = "faweng01"
 	KindPE      Kind = "pe"
@@ -55,6 +56,8 @@ func hasPrefixBytes(data, prefix []byte) bool {
 // magic and otherwise falls back to a bounded text/binary heuristic.
 func DetectFormat(data []byte) FormatInfo {
 	switch {
+	case hasPrefix(data, "FAWUSK\r\n"):
+		return FormatInfo{Name: "FAW5", Kind: KindFAW5, Container: true, Archive: true}
 	case hasPrefix(data, "FAWARC01"):
 		return FormatInfo{Name: "FAWARC01", Kind: KindFAWARC, Container: true, Archive: true}
 	case hasPrefix(data, "FAWENG01"):
