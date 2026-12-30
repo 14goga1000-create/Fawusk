@@ -60,17 +60,15 @@ jobs:
           cache: false
       - name: Install NSIS 3 (Windows installer compiler)
         shell: pwsh
-        run: |
-          Invoke-WebRequest -Uri "https://sourceforge.net/projects/nsis/files/NSIS%203/3.10/nsis-3.10.zip/download" -OutFile nsis.zip
-          Expand-Archive nsis.zip -DestinationPath .nsis
+        run: choco install nsis --no-progress -y
       - name: Build Windows portable + installer
         shell: pwsh
-        run: ./build.ps1 -NsisDir (Resolve-Path .nsis/nsis-3.10).Path
+        run: ./build.ps1 -NsisDir 'C:\Program Files (x86)\NSIS'
       - name: Build Linux portable + installer (cross-compiled)
         shell: pwsh
         run: |
           python installer/build_linux.py
-          python installer/update_sums.py dist Fawusk-beta2
+          python installer/update_sums.py dist Fawusk-beta7.1
       - name: Show artifacts and checksums
         shell: pwsh
         run: |
@@ -78,11 +76,13 @@ jobs:
           Get-Content dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Fawusk-beta2-windows-linux-x64
+          name: Fawusk-beta7.1-windows-linux-x64
           path: |
-            dist/Fawusk-beta2*.exe
-            dist/Fawusk-beta2*-linux-x64.tar.gz
-            dist/Fawusk-beta2*-linux-x64-installer.run
+            dist/Fawusk-beta7.1*.exe
+            dist/Fawusk-beta7.1*-linux-x64.tar.gz
+            dist/Fawusk-beta7.1*-linux-x64-installer.run
+            dist/Fawusk-cli-beta7.1*.exe
+            dist/Fawusk-cli-beta7.1-linux-x64
             dist/SHA256SUMS.txt
             README.md
             LICENSE

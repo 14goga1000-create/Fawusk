@@ -189,6 +189,9 @@ type File struct {
 	// ExternalAttrs holds the raw external file attributes from the central
 	// directory.
 	ExternalAttrs uint32
+	// CreatorVersion is the central-directory "version made by" field; the
+	// high byte identifies the creating host OS.
+	CreatorVersion uint16
 
 	zr                *Reader
 	localHeaderOffset uint64

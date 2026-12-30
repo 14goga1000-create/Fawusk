@@ -227,13 +227,11 @@ func runWindowsUpdateInstall(info updateInfo) bool {
 		}
 		updInstRegistered = true
 	}
-	parentRect := rect{}
-	_, _, _ = proc(user, "GetWindowRect").Call(mainWindow, uintptr(unsafe.Pointer(&parentRect)))
 	w, h := scaled(500), scaled(162)
-	x := int(parentRect.Left) + (int(parentRect.Right-parentRect.Left)-int(w))/2
-	y := int(parentRect.Top) + (int(parentRect.Bottom-parentRect.Top)-int(h))/2
+	x, y := centeredOnWorkArea(w, h)
+	mainIconic, _, _ := proc(user, "IsIconic").Call(mainWindow)
 	hwnd, _, _ := createWindow.Call(0x1, ptr(u("FawuskUpdateDialog")), ptr(u(tr("Обновление Fawusk"))), 0x00C80000,
-		uintptr(x), uintptr(y), uintptr(w), uintptr(h), mainWindow, 0, instance, 0)
+		uintptr(x), uintptr(y), uintptr(w), uintptr(h), 0, 0, instance, 0)
 	if hwnd == 0 {
 		return false
 	}
@@ -241,10 +239,13 @@ func runWindowsUpdateInstall(info updateInfo) bool {
 	enable.Call(mainWindow, 0)
 	defer func() {
 		enable.Call(mainWindow, 1)
+		if mainIconic == 0 {
+			forceForegroundWindow(mainWindow)
+		}
 	}()
 
 	startWindowsUpdateDownload(hwnd, info)
-	proc(user, "ShowWindow").Call(hwnd, 5)
+	forceForegroundWindow(hwnd)
 	var m msg
 	for {
 		alive, _, _ := proc(user, "IsWindow").Call(hwnd)

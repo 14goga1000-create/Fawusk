@@ -3,17 +3,29 @@ package zipfast
 import "os"
 
 // modeFromAttrs mirrors archive/zip FileHeader.Mode for ZIP external attrs.
-func modeFromAttrs(extAttrs uint32, isDir bool) os.FileMode {
-	unixMode := extAttrs >> 16
-	if unixMode == 0 {
-		if isDir {
-			return os.ModeDir | 0o777
-		}
-		return 0o666
+func modeFromAttrs(creator uint16, extAttrs uint32, isDir bool) os.FileMode {
+	var mode os.FileMode
+	switch creator >> 8 {
+	case 3, 19: // Unix, macOS
+		mode = unixModeToFileMode(extAttrs >> 16)
+	case 0, 10, 14: // FAT, NTFS, VFAT
+		mode = msdosModeToFileMode(extAttrs)
 	}
-	mode := unixModeToFileMode(unixMode)
 	if isDir {
 		mode |= os.ModeDir
+	}
+	return mode
+}
+
+func msdosModeToFileMode(m uint32) os.FileMode {
+	var mode os.FileMode
+	if m&0x10 != 0 {
+		mode = os.ModeDir | 0o777
+	} else {
+		mode = 0o666
+	}
+	if m&0x01 != 0 {
+		mode &^= 0o222
 	}
 	return mode
 }

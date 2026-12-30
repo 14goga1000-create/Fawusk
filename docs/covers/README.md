@@ -14,7 +14,7 @@
 ## Генерация
 
 ```powershell
-# все обложки Beta 2–6 в docs/covers
+# все обложки Beta 2–7.1 в docs/covers
 python -X utf8 scripts/make_release_cover.py
 
 # только выбранные релизы
@@ -26,3 +26,4 @@ python -X utf8 scripts/make_release_cover.py --only beta11 --out-dir %TEMP%\cove
 
 Для нового релиза добавьте запись в `RELEASES` и имя файла в `names` внутри скрипта.
 - `RELEASE_COVER_BETA7.png` — Fawusk Beta 7 / Engine 4.2.0: compact CLI, faster engine and EXE viewer (canonical Beta 1.1 template, 1600x900, English only).
+- `RELEASE_COVER_BETA7_1.png` — Fawusk Beta 7.1 / Engine 4.2.1: bugfix release — CLI safety, stable 4.2.1 engine, update prompt focus (canonical Beta 1.1 template, 1600x900, English only).

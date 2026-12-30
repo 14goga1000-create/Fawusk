@@ -129,6 +129,23 @@ RELEASES = {
             "FAW 5 and ZIP only: fast pack, list, verify and unpack",
         ],
     },
+    "beta7_1": {
+        "pill": "Beta 7.1",
+        "engine": "Engine 4.2.1",
+        "subtitle": "Fawusk Beta 7.1 · Engine 4.2.1",
+        "tagline": "bugfixes · CLI safety · engine 4.2.1 · window focus",
+        "footer": "FAW 5 · ENGINE 4.2.1 · CUSTOMAV V7",
+        "label": "RELEASE NOTES · ENGINE 4.2.1",
+        "title": "Fawusk Beta 7.1 - bugfix release",
+        "items": [
+            "CLI: no output inside inputs or case-only ZIP names",
+            "CLI: bounded ZIP verify, exclusive destination folders",
+            "CLI: safe publish with no overwrite race",
+            "Engine 4.2.1: ZIP Unix mode and symlink fix",
+            "Windows: update prompt above apps when minimized",
+            "FAW 5 format unchanged; Beta 3-7 archives compatible",
+        ],
+    },
 }
 
 CHIPS = [("Tests green", 122), ("FP clear", 95), ("EICAR 100", 125)]
@@ -269,11 +286,11 @@ def make_cover(key: str) -> Image.Image:
 def main() -> None:
     ap = argparse.ArgumentParser(description="Generate Fawusk release covers using the Beta 1.1 template.")
     ap.add_argument("--out-dir", default=str(Path(__file__).resolve().parent.parent / "docs" / "covers"))
-    ap.add_argument("--only", default="beta2,beta3,beta4,beta5,beta6,beta7", help="comma-separated releases: beta11,beta2,beta3,beta4,beta5,beta6,beta7")
+    ap.add_argument("--only", default="beta2,beta3,beta4,beta5,beta6,beta7,beta7_1", help="comma-separated releases: beta11,beta2,beta3,beta4,beta5,beta6,beta7,beta7_1")
     args = ap.parse_args()
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    names = {"beta11": "RELEASE_COVER_BETA11.png", "beta2": "RELEASE_COVER_BETA2.png", "beta3": "RELEASE_COVER_BETA3.png", "beta4": "RELEASE_COVER_BETA4.png", "beta5": "RELEASE_COVER_BETA5.png", "beta6": "RELEASE_COVER_BETA6.png", "beta7": "RELEASE_COVER_BETA7.png"}
+    names = {"beta11": "RELEASE_COVER_BETA11.png", "beta2": "RELEASE_COVER_BETA2.png", "beta3": "RELEASE_COVER_BETA3.png", "beta4": "RELEASE_COVER_BETA4.png", "beta5": "RELEASE_COVER_BETA5.png", "beta6": "RELEASE_COVER_BETA6.png", "beta7": "RELEASE_COVER_BETA7.png", "beta7_1": "RELEASE_COVER_BETA7_1.png"}
     for key in [k.strip() for k in args.only.split(",") if k.strip()]:
         if key not in RELEASES:
             raise SystemExit(f"unknown release: {key}")

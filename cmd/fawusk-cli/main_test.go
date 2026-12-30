@@ -714,7 +714,7 @@ func TestHelpVersionAndParseFlags(t *testing.T) {
 		if code != 0 || errOut != "" || out != versionText+"\n" {
 			t.Fatalf("%s code=%d out=%q err=%q", arg, code, out, errOut)
 		}
-		if !strings.Contains(out, "Fawusk CLI beta 7 (Engine 4.2.0)") {
+		if !strings.Contains(out, "Fawusk CLI beta 7.1 (Engine 4.2.1)") {
 			t.Fatalf("version text=%q", out)
 		}
 	}
@@ -749,5 +749,112 @@ func TestHelpVersionAndParseFlags(t *testing.T) {
 	}
 	if _, _, _, err := parseFlags([]string{"-o"}, flags); err == nil {
 		t.Fatal("missing flag value accepted")
+	}
+}
+
+func TestCLISafetyRegressions(t *testing.T) {
+	tmp := t.TempDir()
+	srcDir := filepath.Join(tmp, "src")
+	writeTestFile(t, filepath.Join(srcDir, "nested", "a.txt"), []byte("payload"))
+
+	for _, out := range []string{
+		filepath.Join(srcDir, "self.faw"),
+		filepath.Join(srcDir, "nested", "self.zip"),
+	} {
+		code, _, errOut := runCLI(t, "pack", "-o", out, srcDir)
+		if code != 1 || !strings.Contains(errOut, "внутри папки-источника") {
+			t.Fatalf("pack inside input %s code=%d stderr=%q", out, code, errOut)
+		}
+		if _, err := os.Lstat(out); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("pack inside input created %s", out)
+		}
+	}
+	srcFile := filepath.Join(tmp, "source.faw")
+	writeTestFile(t, srcFile, []byte("source"))
+	code, _, errOut := runCLI(t, "pack", "-o", srcFile, srcFile)
+	if code != 1 || !strings.Contains(errOut, "совпадает") {
+		t.Fatalf("pack over source file code=%d stderr=%q", code, errOut)
+	}
+	if got, _ := os.ReadFile(srcFile); string(got) != "source" {
+		t.Fatalf("source file changed: %q", got)
+	}
+
+	writeZipEntries := func(name string, entries []string) string {
+		t.Helper()
+		p := filepath.Join(tmp, name)
+		f, err := os.Create(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		zw := zip.NewWriter(f)
+		for _, entry := range entries {
+			w, err := zw.Create(entry)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := w.Write([]byte("data")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := zw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+
+	dupCase := writeZipEntries("dup-case.zip", []string{"A.txt", "a.txt"})
+	prefixCase := writeZipEntries("prefix-case.zip", []string{"Dir", "dir/x.txt"})
+	unsafeZip := writeZipEntries("unsafe.zip", []string{"../evil.txt"})
+	for i, zipPath := range []string{dupCase, prefixCase, unsafeZip} {
+		dest := filepath.Join(tmp, fmt.Sprintf("safe-dest-%d", i))
+		code, _, errOut := runCLI(t, "unpack", zipPath, "-d", dest)
+		if code != 1 || !strings.Contains(errOut, "ZIP") {
+			t.Fatalf("unsafe unpack %s code=%d stderr=%q", zipPath, code, errOut)
+		}
+		if _, err := os.Lstat(dest); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("unsafe unpack %s created dest", zipPath)
+		}
+		code, _, errOut = runCLI(t, "verify", zipPath)
+		if code != 1 || !strings.Contains(errOut, "ZIP") {
+			t.Fatalf("unsafe verify %s code=%d stderr=%q", zipPath, code, errOut)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(tmp, "evil.txt")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("verify/unpack wrote outside")
+	}
+	code, _, errOut = runCLI(t, "verify", dupCase)
+	if !strings.Contains(errOut, "повторяющаяся") {
+		t.Fatalf("duplicate verify stderr=%q", errOut)
+	}
+	code, _, errOut = runCLI(t, "verify", prefixCase)
+	if !strings.Contains(errOut, "конфликт") {
+		t.Fatalf("prefix verify stderr=%q", errOut)
+	}
+
+	existingDest := filepath.Join(tmp, "existing-dest")
+	writeTestFile(t, filepath.Join(existingDest, "keep.txt"), []byte("keep"))
+	goodZip := writeZipEntries("good.zip", []string{"ok.txt"})
+	if err := unpackZIP(goodZip, existingDest); err == nil || !strings.Contains(err.Error(), "уже существует") {
+		t.Fatalf("unpackZIP existing dest err=%v", err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(existingDest, "keep.txt")); string(got) != "keep" {
+		t.Fatalf("unpackZIP changed existing dest: %q", got)
+	}
+
+	tmpFile := filepath.Join(tmp, "tmp-new")
+	outFile := filepath.Join(tmp, "out-existing")
+	writeTestFile(t, tmpFile, []byte("new"))
+	writeTestFile(t, outFile, []byte("old"))
+	if err := finishTempPath(tmpFile, outFile); err == nil || !strings.Contains(err.Error(), "уже существует") {
+		t.Fatalf("finishTempPath existing err=%v", err)
+	}
+	if got, _ := os.ReadFile(outFile); string(got) != "old" {
+		t.Fatalf("finishTempPath overwrote out: %q", got)
+	}
+	if got, _ := os.ReadFile(tmpFile); string(got) != "new" {
+		t.Fatalf("finishTempPath removed tmp on failure: %q", got)
 	}
 }

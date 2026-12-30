@@ -411,7 +411,11 @@ func (w *Writer) writeCentralRecord(e *dirEntry) error {
 	}
 	var hdr [centralHeaderLen]byte
 	encode.PutUint32LE(hdr[0:], sigCentralHeader)
-	encode.PutUint16LE(hdr[4:], version) // version made by (MS-DOS compatible)
+	madeBy := version // version made by (MS-DOS compatible)
+	if e.extAttrs>>16 != 0 {
+		madeBy = 0x0300 | version // Unix host + external Unix mode
+	}
+	encode.PutUint16LE(hdr[4:], madeBy)
 	encode.PutUint16LE(hdr[6:], version) // version needed to extract
 	encode.PutUint16LE(hdr[8:], e.flags)
 	encode.PutUint16LE(hdr[10:], e.method)

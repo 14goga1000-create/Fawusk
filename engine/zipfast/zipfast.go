@@ -66,7 +66,7 @@ func (r *Reader) Entries() []Entry {
 			Name:           f.Name,
 			Modified:       f.Modified,
 			Method:         f.Method,
-			Mode:           modeFromAttrs(f.ExternalAttrs, f.IsDir),
+			Mode:           modeFromAttrs(f.CreatorVersion, f.ExternalAttrs, f.IsDir),
 			Size:           f.UncompressedSize,
 			CompressedSize: f.CompressedSize,
 			IsDir:          f.IsDir,

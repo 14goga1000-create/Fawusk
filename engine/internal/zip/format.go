@@ -601,6 +601,7 @@ func readCentralDirectory(r io.ReaderAt, size int64, de *dirEnd, opts Options) (
 		if encode.Uint32LE(hdr[0:]) != sigCentralHeader {
 			return nil, errfmt.Errorf("%w: bad central directory header signature for entry %d", ErrFormat, i)
 		}
+		creator := encode.Uint16LE(hdr[4:])
 		flags := encode.Uint16LE(hdr[8:])
 		method := encode.Uint16LE(hdr[10:])
 		modTime := encode.Uint16LE(hdr[12:])
@@ -691,6 +692,7 @@ func readCentralDirectory(r io.ReaderAt, size int64, de *dirEnd, opts Options) (
 			Encrypted:         encrypted,
 			Unsupported:       unsupported,
 			ExternalAttrs:     extAttrs,
+			CreatorVersion:    creator,
 			localHeaderOffset: off,
 		})
 	}

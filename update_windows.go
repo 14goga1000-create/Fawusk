@@ -135,20 +135,23 @@ func showUpdatePrompt(info updateInfo) int {
 	}
 	updInfoToShow = info
 	updAction = 0
-	var parent rect
-	proc(user, "GetWindowRect").Call(mainWindow, uintptr(unsafe.Pointer(&parent)))
 	w := scaled(440)
 	h := scaled(210)
-	x := parent.Left + (parent.Right-parent.Left-w)/2
-	y := parent.Top + (parent.Bottom-parent.Top-h)/2
-	hwnd, _, _ := createWindow.Call(0x1, ptr(u("FawuskUpdateWindow")), ptr(u(tr("Обновление Fawusk"))), 0x00C80000, uintptr(x), uintptr(y), uintptr(w), uintptr(h), mainWindow, 0, instance, 0)
+	x, y := centeredOnWorkArea(w, h)
+	mainIconic, _, _ := proc(user, "IsIconic").Call(mainWindow)
+	hwnd, _, _ := createWindow.Call(0x1, ptr(u("FawuskUpdateWindow")), ptr(u(tr("Обновление Fawusk"))), 0x00C80000, uintptr(x), uintptr(y), uintptr(w), uintptr(h), 0, 0, instance, 0)
 	if hwnd == 0 {
 		return 2
 	}
 	applyWindowChrome(hwnd)
 	enable.Call(mainWindow, 0)
-	defer func() { enable.Call(mainWindow, 1); proc(user, "SetForegroundWindow").Call(mainWindow) }()
-	proc(user, "ShowWindow").Call(hwnd, 5)
+	defer func() {
+		enable.Call(mainWindow, 1)
+		if mainIconic == 0 {
+			forceForegroundWindow(mainWindow)
+		}
+	}()
+	forceForegroundWindow(hwnd)
 	for {
 		valid, _, _ := proc(user, "IsWindow").Call(hwnd)
 		if valid == 0 {

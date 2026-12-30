@@ -1,4 +1,4 @@
-﻿; Fawusk Beta 7 - Windows installer (NSIS 3 / Modern UI 2)
+﻿; Fawusk Beta 7.1 - Windows installer (NSIS 3 / Modern UI 2)
 ; Per-user installation (no administrator rights), Russian + English UI.
 ; The file is stored as UTF-8 with BOM: NSIS needs the BOM for Unicode strings.
 ; Build from the repository root (or installer/windows):
@@ -12,16 +12,16 @@ ManifestDPIAware true
 !include "FileFunc.nsh"
 
 !ifndef VERSION
-  !define VERSION "4.2.0"
+  !define VERSION "4.2.1"
 !endif
 !ifndef VERSION_FULL
-  !define VERSION_FULL "beta 7"
+  !define VERSION_FULL "beta 7.1"
 !endif
 !ifndef EXE_PATH
-  !define EXE_PATH "..\..\dist\Fawusk-beta7.exe"
+  !define EXE_PATH "..\..\dist\Fawusk-beta7.1.exe"
 !endif
 !ifndef OUT_PATH
-  !define OUT_PATH "..\..\dist\Fawusk-beta7-setup.exe"
+  !define OUT_PATH "..\..\dist\Fawusk-beta7.1-setup.exe"
 !endif
 !ifndef LICENSE_FILE
   !define LICENSE_FILE "..\..\LICENSE"
@@ -109,7 +109,7 @@ ShowUnInstDetails nevershow
 ; ---------- Russian ----------
 LangString CaptionText ${LANG_RUSSIAN} "Установка Fawusk ${VERSION_FULL}"
 LangString WelTitle ${LANG_RUSSIAN} "Установка Fawusk ${VERSION_FULL}"
-LangString WelText ${LANG_RUSSIAN} "Fawusk Beta 7 — архиватор для Windows и Linux на Engine 4.2.0.$\r$\n$\r$\nFAW 5 (восстановление, многотомные архивы), FAW 4, ZIP, чтение RAR/7z/ISO/TAR и компактный быстрый CLI (FAW 5 + ZIP)."
+LangString WelText ${LANG_RUSSIAN} "Fawusk Beta 7.1 — архиватор для Windows и Linux на Engine 4.2.1.$\r$\n$\r$\nFAW 5 (восстановление, многотомные архивы), FAW 4, ZIP, чтение RAR/7z/ISO/TAR и компактный быстрый CLI (FAW 5 + ZIP)."
 LangString LicTop ${LANG_RUSSIAN} "Лицензионное соглашение (MIT)"
 LangString LicBottom ${LANG_RUSSIAN} "Fawusk распространяется по лицензии MIT: гарантии и ответственность ограничены, исходный код открыт."
 LangString LicNext ${LANG_RUSSIAN} "Принимаю"
@@ -128,7 +128,7 @@ LangString DoneSub ${LANG_RUSSIAN} "Fawusk ${VERSION_FULL} установлен.
 LangString FinRun ${LANG_RUSSIAN} "Запустить Fawusk"
 LangString FinLink ${LANG_RUSSIAN} "Исходный код и релизы на GitHub"
 LangString FinTitle ${LANG_RUSSIAN} "Fawusk установлен"
-LangString FinText ${LANG_RUSSIAN} "Установка Fawusk Beta 7 завершена.$\r$\n$\r$\nЗапустите Fawusk, чтобы начать работу."
+LangString FinText ${LANG_RUSSIAN} "Установка Fawusk Beta 7.1 завершена.$\r$\n$\r$\nЗапустите Fawusk, чтобы начать работу."
 LangString UninstallShortcut ${LANG_RUSSIAN} "Удалить Fawusk.lnk"
 LangString UnTitle ${LANG_RUSSIAN} "Удаление Fawusk"
 LangString UnText ${LANG_RUSSIAN} "Удалить Fawusk ${VERSION_FULL} из папки:"
@@ -138,7 +138,7 @@ LangString AlreadyInst ${LANG_RUSSIAN} "Найдена установленна�
 ; ---------- English ----------
 LangString CaptionText ${LANG_ENGLISH} "Install Fawusk ${VERSION_FULL}"
 LangString WelTitle ${LANG_ENGLISH} "Install Fawusk ${VERSION_FULL}"
-LangString WelText ${LANG_ENGLISH} "Fawusk Beta 7 is an archiver for Windows and Linux powered by Engine 4.2.0.$\r$\n$\r$\nFAW 5 (recovery, multi-volume archives), FAW 4, ZIP, RAR/7z/ISO/TAR readers and a compact fast CLI (FAW 5 + ZIP)."
+LangString WelText ${LANG_ENGLISH} "Fawusk Beta 7.1 is an archiver for Windows and Linux powered by Engine 4.2.1.$\r$\n$\r$\nFAW 5 (recovery, multi-volume archives), FAW 4, ZIP, RAR/7z/ISO/TAR readers and a compact fast CLI (FAW 5 + ZIP)."
 LangString LicTop ${LANG_ENGLISH} "License agreement (MIT)"
 LangString LicBottom ${LANG_ENGLISH} "Fawusk is distributed under the MIT License: warranties and liability are limited, the source code is open."
 LangString LicNext ${LANG_ENGLISH} "I Agree"
@@ -157,7 +157,7 @@ LangString DoneSub ${LANG_ENGLISH} "Fawusk ${VERSION_FULL} is installed."
 LangString FinRun ${LANG_ENGLISH} "Run Fawusk"
 LangString FinLink ${LANG_ENGLISH} "Source code and releases on GitHub"
 LangString FinTitle ${LANG_ENGLISH} "Fawusk has been installed"
-LangString FinText ${LANG_ENGLISH} "Fawusk Beta 7 has been installed.$\r$\n$\r$\nStart Fawusk to get started."
+LangString FinText ${LANG_ENGLISH} "Fawusk Beta 7.1 has been installed.$\r$\n$\r$\nStart Fawusk to get started."
 LangString UninstallShortcut ${LANG_ENGLISH} "Uninstall Fawusk.lnk"
 LangString UnTitle ${LANG_ENGLISH} "Remove Fawusk"
 LangString UnText ${LANG_ENGLISH} "Remove Fawusk ${VERSION_FULL} from:"

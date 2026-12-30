@@ -163,3 +163,6 @@
 - Speed (3% CPU cap, GOMAXPROCS=1, benchtime=300ms): FAW5 stream read 681.31 -> 728.53-731.97 MB/s (~1.07x), 4.29 MB -> 1.60 MB/op, 51 -> 36 allocs; Verify 7.84 -> 5.95-6.05 ms/op (~1.3x), 50 -> 36 allocs (reusable chunk buffer in entryReader/Verify). Recovery pack 122.62 -> 200.93 MB/s (~1.64x), 6.07 MB -> 3.32 MB/op, 113 -> 69 allocs (parity XOR directly to destination via ReaderAt, no temp parity file/SectionReader).
 - Tests: faw5 (incl crypto parity, recovery/volume/update), archive, internal/zip, zipfast, internal/errfmt, internal/sysrand PASS; engine go vet/test and Linux build verified under CPU cap.
 
+
+## Engine 4.2.1 / Beta 7.1 - bugfix notes
+- Fixed ZIP central-directory creator version: entries written with explicit Unix external attributes (zipfast CreateMode/AddMode, internal/zip CreateAttrs) now set version-made-by host Unix, so stdlib archive/zip and other tools read mode/symlink instead of MS-DOS defaults. zipfast Entry.Mode now follows stdlib creator rules (Unix/macOS attrs, FAT/NTFS DOS attrs, trailing-slash dirs). Regression: zipfast/interop_test.go.
