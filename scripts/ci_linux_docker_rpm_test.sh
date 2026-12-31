@@ -90,9 +90,8 @@ grep -q 'c.txt' "$WORK/list.txt"
 /usr/bin/fawusk list "$WORK/sample.faw" > "$WORK/full-list.txt"
 grep -q 'a.txt' "$WORK/full-list.txt"
 /usr/bin/fawusk-cli unpack "$WORK/sample.faw" -d "$WORK/out"
-cmp "$WORK/src/a.txt" "$WORK/out/src/a.txt"
-cmp "$WORK/src/b.bin" "$WORK/out/src/b.bin"
-cmp "$WORK/src/sub/c.txt" "$WORK/out/src/sub/c.txt"
+(cd "$WORK/src" && sha256sum a.txt b.bin sub/c.txt > "$WORK/sums.txt")
+(cd "$WORK/out/src" && sha256sum -c "$WORK/sums.txt")
 
 echo "== ZIP CLI smoke =="
 /usr/bin/fawusk-cli pack -o "$WORK/sample.zip" "$WORK/src"
