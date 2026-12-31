@@ -14,10 +14,12 @@ import (
 
 // Resource settings are scheduling/Go-memory budgets, not an OS working-set cap.
 type appSettings struct {
-	Version   int    `json:"version"`
-	Language  string `json:"language"`
-	CPU       int    `json:"cpu_threads"`
-	MemoryMiB int    `json:"memory_mib"`
+	Version      int    `json:"version"`
+	Language     string `json:"language"`
+	CPU          int    `json:"cpu_threads"`
+	MemoryMiB    int    `json:"memory_mib"`
+	WeakPC       bool   `json:"weak_pc"`
+	WeakPrompted bool   `json:"weak_pc_prompted"`
 }
 
 var settingsValue atomic.Pointer[appSettings]
@@ -129,12 +131,20 @@ func effectiveCPU(s appSettings, available int) int {
 	if n == 0 {
 		n = available
 	}
-	return max(1, min(n, max(1, available)))
+	n = max(1, min(n, max(1, available)))
+	if s.WeakPC && n > 2 {
+		n = 2
+	}
+	return n
 }
 func applySettings(s appSettings) {
 	settingsValue.Store(&s)
 	runtime.GOMAXPROCS(effectiveCPU(s, startupCPU))
-	debug.SetMemoryLimit(int64(s.MemoryMiB) << 20)
+	mem := s.MemoryMiB
+	if s.WeakPC && mem > 512 {
+		mem = 512
+	}
+	debug.SetMemoryLimit(int64(mem) << 20)
 }
 func startSettings() error {
 	p, e := settingsPath()
@@ -160,10 +170,17 @@ func commitSettings(s appSettings) error {
 func resourceWorkers(cpu, groups int, s appSettings) int {
 	cpu = effectiveCPU(s, cpu)
 	n := codecWorkers(cpu, groups)
-	memoryWorkers := max(1, (s.MemoryMiB-128)/128)
+	budget := s.MemoryMiB
+	if s.WeakPC && budget > 512 {
+		budget = 512
+	}
+	memoryWorkers := max(1, (budget-128)/128)
 	return max(1, min(n, memoryWorkers))
 }
 func resourceSummary() string {
 	s := currentSettings()
+	if s.WeakPC {
+		return fmt.Sprintf(tr("Бюджет: %d МиБ · CPU до %d потоков · слабый ПК"), min(s.MemoryMiB, 512), effectiveCPU(s, startupCPU))
+	}
 	return fmt.Sprintf(tr("Бюджет: %d МиБ · CPU до %d потоков"), s.MemoryMiB, effectiveCPU(s, startupCPU))
 }

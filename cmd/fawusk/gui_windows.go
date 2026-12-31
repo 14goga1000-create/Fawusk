@@ -133,6 +133,7 @@ const (
 	wmLanguage     = 0x8003
 	wmDeferredInit = 0x8007
 	wmWhatsNew     = 0x8008
+	wmWeakOffer    = 0x8009
 )
 
 func u(s string) *uint16    { p, _ := syscall.UTF16PtrFromString(s); return p }
@@ -831,6 +832,11 @@ func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 			showWhatsNewIfNeeded()
 		}
 		return 0
+	case wmWeakOffer:
+		if !modalWindowOpen() {
+			showWeakPCOfferIfNeeded()
+		}
+		return 0
 	case 0x4e:
 		return tableNotification(lparam)
 	case 0x2b:
@@ -1193,6 +1199,7 @@ func main() {
 		message(tr("Настройки"), tr("Настройки повреждены или недоступны. Использованы значения по умолчанию.\n\n")+settingsError.Error(), 0x30)
 	}
 	post.Call(mainWindow, wmWhatsNew, 0, 0)
+	post.Call(mainWindow, wmWeakOffer, 0, 0)
 	if len(os.Args) > 1 {
 		openPath(os.Args[1])
 		for _, p := range os.Args[2:] {

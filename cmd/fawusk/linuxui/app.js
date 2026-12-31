@@ -1465,7 +1465,49 @@
     return out;
   }
 
-  function renderAll() {
+  function isWeakPC() {
+    return !!(S.settings && S.settings.weak_pc);
+}
+
+function applyWeakUI() {
+    document.documentElement.classList.toggle('weak-pc', isWeakPC());
+}
+
+function weakText(ru, en) {
+    return S.lang === 'EN' ? en : ru;
+}
+
+function postWeakChoice(enable) {
+    var payload = {
+        language: (S.settings && S.settings.language) || S.lang || 'RU',
+        cpu: settingCpu(S.settings || {}),
+        memory_mib: settingMem(S.settings || {}),
+        weak_pc: !!enable,
+        weak_pc_prompted: true
+    };
+    api('/api/settings', payload).then(function (j) {
+        S.settings = j.settings || payload;
+        S.lang = (j.settings && j.settings.language) || payload.language;
+        renderAll();
+        toast(enable ? weakText('Режим слабого ПК включён', 'Weak PC mode enabled') : weakText('Можно включить позже в настройках', 'You can enable it later in settings'), 'ok');
+    }).catch(function (e) {
+        toast(apiErr(e), 'err');
+    });
+}
+
+function showWeakOffer() {
+    var body = '<div class="weak-offer">' +
+        '<p>' + esc(weakText('Обнаружен слабый компьютер: мало ядер CPU или ОЗУ (2 ГБ и меньше).', 'A low-end computer was detected: few CPU cores or 2 GB RAM or less.')) + '</p>' +
+        '<div class="hint-box">' + esc(weakText('Режим слабого ПК убирает сложные SVG-иконки и анимации, отключает тени и размытие, снижает бюджеты CPU и памяти. Функции архиватора и проверка CustomAV работают как обычно.', 'Weak PC mode removes complex SVG icons and animations, disables shadows and blur, and lowers CPU/memory budgets. Archive features and CustomAV checks keep working.')) + '</div>' +
+        '</div>';
+    openModal(weakText('Режим слабого ПК', 'Weak PC mode'), body, [
+        { label: weakText('Не сейчас', 'Not now'), cls: 'ghost', id: 'weakNo', act: function () { closeModal(); postWeakChoice(false); } },
+        { label: weakText('Включить', 'Enable'), cls: 'primary', id: 'weakYes', act: function () { closeModal(); postWeakChoice(true); } }
+    ], false, { opener: null });
+}
+
+function renderAll() {
+    applyWeakUI();
     applyI18n();
     refreshPwUI();
     $('pathInput').value = S.path || '';
@@ -3013,7 +3055,8 @@
           '<div class="form-control"><select id="stMem" class="sel">' +
             '<option value="256">256 MiB</option><option value="512">512 MiB</option><option value="1024">1024 MiB</option><option value="2048">2048 MiB</option></select></div>' +
         '</div>' +
-        '<div class="hint-box">' + esc(t('noteRes')) + '</div>' +
+                '<div class="form-row"><label for="stWeak">' + esc(weakText('Режим слабого ПК', 'Weak PC mode')) + '</label><label><input type="checkbox" id="stWeak"> ' + esc(weakText('Убрать сложные иконки и анимации, снизить расход ресурсов', 'Remove complex icons and animations, lower resource use')) + '</label></div>' +
+'<div class="hint-box">' + esc(t('noteRes')) + '</div>' +
       '</div>' +
       '<div id="paneUpd" class="tab-pane hidden" role="tabpanel" aria-labelledby="tabUpd">' +
         '<div class="upd-card">' +
@@ -3034,6 +3077,7 @@
     $('stLang').value = s.language || S.lang || 'RU';
     $('stCpu').value = String(settingCpu(s));
     $('stMem').value = String(settingMem(s));
+      $('stWeak').checked = !!s.weak_pc;
 
     function selectTab(idx) {
       var tabs = [$('tabGen'), $('tabUpd')], panes = [$('paneGen'), $('paneUpd')];
@@ -3051,7 +3095,7 @@
       if (btn && btn.disabled) return;
       var langEl = $('stLang'), cpuEl = $('stCpu'), memEl = $('stMem');
       if (!langEl || !cpuEl || !memEl) return;
-      var payload = { language: langEl.value, cpu: parseInt(cpuEl.value, 10), memory_mib: parseInt(memEl.value, 10) };
+      var payload = { language: langEl.value, cpu: parseInt(cpuEl.value, 10), memory_mib: parseInt(memEl.value, 10), weak_pc: !!($('stWeak') && $('stWeak').checked), weak_pc_prompted: true };
       var seq = ++settingsReqSeq;
       if (btn) { btn.disabled = true; btn.textContent = t('saving'); }
       api('/api/settings', payload).then(function (j) {
@@ -4047,6 +4091,7 @@
   api('/api/state').then(function (j) {
     S.version = j.version || ''; S.lang = j.language || 'RU'; S.settings = j.settings || {}; S.home = j.home || '/';
     renderAll();
+    if (j.weak_offer) setTimeout(showWeakOffer, 500);
     if (START_PATH) { var sp = START_PATH; START_PATH = ''; openPath(sp); }
     api('/api/update-check?startup=1', {}).then(function (u) {
       if (!u || !u.prompt || !u.available) return;

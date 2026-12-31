@@ -286,7 +286,7 @@ func (s *uiServer) api(w http.ResponseWriter, r *http.Request) {
 		}
 		cur := currentSettings()
 		home, _ := os.UserHomeDir()
-		writeUIJSON(w, 200, map[string]any{"ok": true, "version": appVersion, "language": cur.Language, "settings": cur, "home": home})
+		writeUIJSON(w, 200, map[string]any{"ok": true, "version": appVersion, "language": cur.Language, "settings": cur, "weak_offer": weakPCShouldOffer(cur), "home": home})
 	case "/api/settings":
 		if !uiMethodAllowed(w, r, http.MethodPost) {
 			return
@@ -295,13 +295,25 @@ func (s *uiServer) api(w http.ResponseWriter, r *http.Request) {
 			Language  string `json:"language"`
 			CPU       int    `json:"cpu"`
 			MemoryMiB int    `json:"memory_mib"`
+
+			WeakPC       *bool `json:"weak_pc"`
+			WeakPrompted *bool `json:"weak_pc_prompted"`
 		}
 		if e := readUIBody(r, &req); e != nil {
 			uiError(w, 400, e)
 			return
 		}
 		cur := currentSettings()
-		next := appSettings{Version: 1, Language: req.Language, CPU: req.CPU, MemoryMiB: req.MemoryMiB}
+		next := appSettings{Version: 1, Language: req.Language, CPU: req.CPU, MemoryMiB: req.MemoryMiB, WeakPC: cur.WeakPC, WeakPrompted: cur.WeakPrompted}
+		if req.WeakPC != nil {
+			next.WeakPC = *req.WeakPC
+		}
+		if req.WeakPrompted != nil {
+			next.WeakPrompted = *req.WeakPrompted
+		}
+		if next.WeakPC {
+			next.WeakPrompted = true
+		}
 		if req.Language == "" {
 			next.Language = cur.Language
 		}

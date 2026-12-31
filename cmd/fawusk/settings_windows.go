@@ -28,6 +28,7 @@ const (
 	cfgUpdStatus
 	cfgOpenUpdate
 	cfgClose
+	cfgWeak
 )
 
 const (
@@ -63,6 +64,11 @@ func cfgControl(id int, class, caption string, style uintptr, x, y, w, h int) ui
 }
 
 func cfgFill(s appSettings) {
+	if s.WeakPC {
+		send.Call(cfgControls[int(cfgWeak)], 0xF1, 1, 0)
+	} else {
+		send.Call(cfgControls[int(cfgWeak)], 0xF1, 0, 0)
+	}
 	cpu := map[int]int{0: 0, 1: 1, 2: 2, 4: 3}[s.CPU]
 	mem := map[int]int{256: 0, 512: 1, 1024: 2, 2048: 3}[s.MemoryMiB]
 	send.Call(cfgControls[int(cfgCPU)], 0x14e, uintptr(cpu), 0)
@@ -74,7 +80,7 @@ func cfgAddTab(hwnd uintptr, index int, text string) {
 }
 
 func cfgShowTab(tab int) {
-	gen := []uintptr{cfgGenTitle, cfgCPU, cfgGenCPU, cfgGenMem, cfgMemory, cfgGenNote, cfgGenSec}
+	gen := []uintptr{cfgGenTitle, cfgCPU, cfgGenCPU, cfgGenMem, cfgMemory, cfgGenNote, cfgGenSec, cfgWeak}
 	genBtns := []uintptr{cfgReset, cfgSave, cfgCancel}
 	upd := []uintptr{cfgUpdCurrent, cfgUpdNote, cfgCheck, cfgUpdStatus, cfgOpenUpdate, cfgClose}
 	show := func(ids []uintptr, on bool) {
@@ -120,6 +126,7 @@ func cfgProc(h uintptr, m uint32, w, l uintptr) uintptr {
 		}
 		cfgControl(int(cfgGenNote), "STATIC", tr("Мягкий бюджет памяти Go и число codec-потоков. Это не жёсткий лимит всей памяти процесса и не привязка к физическим ядрам. Память Windows и декодеров может превышать бюджет."), 0x0, 26, 202, 486, 78)
 		cfgControl(int(cfgGenSec), "STATIC", tr("Безопасность CustomAV и очистка Temp не отключаются."), 0x0, 26, 286, 490, 36)
+		cfgControl(int(cfgWeak), "BUTTON", tr("Режим слабого ПК: меньше иконок, анимаций и расхода CPU/памяти"), 0x10003, 26, 330, 490, 28)
 		cfgControl(int(cfgUpdCurrent), "STATIC", tr("Текущая версия: ")+appVersion, 0x0, 26, 58, 490, 24)
 		cfgControl(int(cfgUpdNote), "STATIC", tr("Проверка обновлений выполняется при запуске. Если выбрать «Позже», напоминание появится через 3 дня или раньше, если выйдет новая версия."), 0x0, 26, 96, 490, 62)
 		cfgControl(int(cfgCheck), "BUTTON", tr("Проверить обновления"), 0x10000, 26, 174, 240, 34)
@@ -145,6 +152,11 @@ func cfgProc(h uintptr, m uint32, w, l uintptr) uintptr {
 			cur := currentSettings()
 			cur.CPU = []int{0, 1, 2, 4}[c]
 			cur.MemoryMiB = []int{256, 512, 1024, 2048}[m]
+			weakChecked, _, _ := send.Call(cfgControls[int(cfgWeak)], 0xF0, 0, 0)
+			cur.WeakPC = weakChecked == 1
+			if cur.WeakPC {
+				cur.WeakPrompted = true
+			}
 			if e := commitSettings(cur); e != nil {
 				proc(user, "MessageBoxW").Call(h, ptr(u(tr("Не удалось сохранить настройки. Изменения не применены.")+"\n\n"+e.Error())), ptr(u(tr("Настройки"))), 0x10)
 				return 0

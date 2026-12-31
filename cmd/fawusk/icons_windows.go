@@ -35,6 +35,9 @@ func paintBox(dc uintptr, x, y, w, h int32, c uint32) {
 	proc(user, "FillRect").Call(dc, uintptr(unsafe.Pointer(&r)), iconBrush(c))
 }
 func drawPictogram(dc uintptr, x, y int32, kind string) {
+	if currentSettings().WeakPC {
+		return
+	}
 	s := func(n int) int32 { return scaled(n) }
 	if kind == "folder" {
 		paintBox(dc, x, y+s(4), s(20), s(14), 0x0045B7E9)

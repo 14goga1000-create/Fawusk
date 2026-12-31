@@ -948,3 +948,38 @@ kbd {
   .upd-grid { grid-template-columns: 1fr; }
   .upd-opts { grid-template-columns: 1fr; }
 }
+
+/* weak-PC mode */
+html.weak-pc body {
+  background: var(--bg) !important;
+  background-image: none !important;
+  background-attachment: scroll !important;
+}
+html.weak-pc *,
+html.weak-pc *::before,
+html.weak-pc *::after {
+  animation: none !important;
+  transition: none !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  filter: none !important;
+}
+html.weak-pc .ico,
+html.weak-pc .mini-spin,
+html.weak-pc .spinner {
+  display: none !important;
+}
+html.weak-pc .modal-overlay {
+  background: rgba(10,25,45,.45) !important;
+}
+html.weak-pc .btn.primary,
+html.weak-pc .upd-progress-bar {
+  background: var(--accent) !important;
+}
+html.weak-pc .row.selected,
+html.weak-pc .browser-item.selected {
+  outline: 1px solid var(--accent) !important;
+}
+.weak-offer p { margin: 0 0 10px; }
