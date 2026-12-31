@@ -24,7 +24,7 @@ var updateAPIURL = "https://api.github.com/repos/14goga1000-create/Fawusk/releas
 
 var updateHTTPClient = &http.Client{Timeout: 12 * time.Second}
 
-var updateVersionRE = regexp.MustCompile(`(?i)(alpha|beta)[\s._-]*(\d+)(?:\.(\d+))?`)
+var updateVersionRE = regexp.MustCompile(`(?i)(alpha|beta|rc)[\s._-]*(\d+)(?:\.(\d+))?`)
 
 type updateInfo struct {
 	Tag         string
@@ -67,6 +67,16 @@ func parseUpdateVersion(s string) (major, minor int, ok bool) {
 	if err != nil {
 		return 0, 0, false
 	}
+	if strings.EqualFold(m[1], "rc") {
+		mi := 0
+		if len(m) >= 4 && m[3] != "" {
+			mi, err = strconv.Atoi(m[3])
+			if err != nil {
+				return 0, 0, false
+			}
+		}
+		return 2000 + n, mi, true
+	}
 	if strings.EqualFold(m[1], "beta") {
 		// Any beta ranks above all alphas; beta 1.2 > beta 1.1 via the minor value.
 		mi := 0
@@ -90,6 +100,12 @@ func parseUpdateVersion(s string) (major, minor int, ok bool) {
 }
 
 func formatUpdateLabel(major, minor int) string {
+	if major >= 2000 {
+		if minor > 0 {
+			return fmt.Sprintf("RC %d.%d", major-2000, minor)
+		}
+		return fmt.Sprintf("RC %d", major-2000)
+	}
 	if major >= 1000 {
 		if minor > 0 {
 			return fmt.Sprintf("Beta %d.%d", major-1000, minor)

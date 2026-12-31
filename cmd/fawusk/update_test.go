@@ -44,7 +44,10 @@ func TestUpdateCheckAgainstMockAPI(t *testing.T) {
 	curMaj, curMin := currentUpdateVersion()
 	next := fmt.Sprintf("alpha-0.%d", curMin+1)
 	nextLabel := fmt.Sprintf("alpha 0.%d", curMin+1)
-	if curMaj >= 1000 {
+	if curMaj >= 2000 {
+		next = fmt.Sprintf("rc-%d.%d", curMaj-2000, curMin+1)
+		nextLabel = fmt.Sprintf("RC %d.%d", curMaj-2000, curMin+1)
+	} else if curMaj >= 1000 {
 		next = fmt.Sprintf("beta-%d.%d", curMaj-1000, curMin+1)
 		nextLabel = fmt.Sprintf("Beta %d.%d", curMaj-1000, curMin+1)
 	}

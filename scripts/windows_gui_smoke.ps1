@@ -45,7 +45,7 @@ function Wait-Main($proc, [int]$ms) {
 $tmpDir = Join-Path ([IO.Path]::GetTempPath()) ('fawusk-gui-smoke-' + [Guid]::NewGuid().ToString('N'))
 $cfgDir = Join-Path $tmpDir 'cfg'
 New-Item -ItemType Directory -Force $cfgDir | Out-Null
-Set-Content -LiteralPath (Join-Path $cfgDir 'whats-new.json') -Value '{"version":"beta 10"}' -Encoding UTF8
+Set-Content -LiteralPath (Join-Path $cfgDir 'whats-new.json') -Value '{"version":"rc 1"}' -Encoding UTF8
 $oldCfg = $env:FAWUSK_CONFIG_DIR
 $env:FAWUSK_CONFIG_DIR = $cfgDir
 $p = Start-Process -FilePath $Exe -ArgumentList @($tmpDir) -PassThru

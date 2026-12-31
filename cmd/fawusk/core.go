@@ -17,7 +17,7 @@ import (
 	"unicode/utf8"
 )
 
-const appVersion = "beta 10"
+const appVersion = "rc 1"
 const maxDirectory = uint64(64) << 20
 
 type item struct {

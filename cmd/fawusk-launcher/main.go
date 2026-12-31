@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 )
 
-const realExeName = "Fawusk-beta10.exe"
+const realExeName = "Fawusk-rc1.exe"
 
 func main() {
 	self, err := os.Executable()

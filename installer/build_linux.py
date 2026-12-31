@@ -5,9 +5,9 @@ Usage (from the repository root, works on Windows and Linux):
     python installer/build_linux.py [--binary dist/fawusk-linux-amd64] [--skip-build] [--out dist]
 
 Outputs:
-    dist/Fawusk-beta10-linux-x64.tar.gz            portable (extract and run ./fawusk)
-    dist/Fawusk-beta10-linux-x64-installer.run     self-extracting installer (sh)
-    dist/Fawusk-cli-beta10-linux-x64               lightweight console CLI (FAW 5 and ZIP, fast)
+    dist/Fawusk-rc1-linux-x64.tar.gz            portable (extract and run ./fawusk)
+    dist/Fawusk-rc1-linux-x64-installer.run     self-extracting installer (sh)
+    dist/Fawusk-cli-rc1-linux-x64               lightweight console CLI (FAW 5 and ZIP, fast)
 """
 import argparse
 import hashlib
@@ -21,8 +21,8 @@ import tarfile
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-VERSION = 'beta10'
-VERSION_FULL = 'beta 10'
+VERSION = 'rc1'
+VERSION_FULL = 'rc 1'
 BASE = 'Fawusk-%s-linux-x64' % VERSION
 
 README = """Fawusk %(vf)s for Linux x64 (portable)
@@ -456,7 +456,7 @@ if __name__ == '__main__':
             sys.executable,
             os.path.join(ROOT, 'installer', 'update_sums.py'),
             built_out_dir,
-            'Fawusk-beta10',
+            'Fawusk-rc1',
         ],
         cwd=ROOT,
         check=True,
