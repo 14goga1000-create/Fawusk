@@ -140,22 +140,13 @@ def build_rpm(out_path, version, version_full, binary_path, cli_path, icon_path,
             license_data = f.read()
 
     entries = [
-        ("/usr", "dir", 0o040755, b"", MTIME),
-        ("/usr/bin", "dir", 0o040755, b"", MTIME),
         ("/usr/bin/fawusk", "file", 0o100755, fawusk_bin, MTIME),
     ]
     if cli_bin:
         entries.append(("/usr/bin/fawusk-cli", "file", 0o100755, cli_bin, MTIME))
     entries += [
-        ("/usr/share", "dir", 0o040755, b"", MTIME),
-        ("/usr/share/applications", "dir", 0o040755, b"", MTIME),
         ("/usr/share/applications/fawusk.desktop", "file", 0o100644, desktop_text.encode("utf-8"), MTIME),
-        ("/usr/share/icons", "dir", 0o040755, b"", MTIME),
-        ("/usr/share/icons/hicolor", "dir", 0o040755, b"", MTIME),
-        ("/usr/share/icons/hicolor/256x256", "dir", 0o040755, b"", MTIME),
-        ("/usr/share/icons/hicolor/256x256/apps", "dir", 0o040755, b"", MTIME),
         ("/usr/share/icons/hicolor/256x256/apps/fawusk.png", "file", 0o100644, icon, MTIME),
-        ("/usr/share/doc", "dir", 0o040755, b"", MTIME),
         ("/usr/share/doc/fawusk", "dir", 0o040755, b"", MTIME),
         ("/usr/share/doc/fawusk/README.txt", "file", 0o100644, readme, MTIME),
     ]
@@ -250,8 +241,8 @@ def build_rpm(out_path, version, version_full, binary_path, cli_path, icon_path,
     import hashlib as _h
     digest_data = main_header + payload
     sig_entries = [
-        (269, 6, _h.sha1(digest_data).hexdigest()),
-        (273, 6, _h.sha256(digest_data).hexdigest()),
+        (269, 6, _h.sha1(main_header).hexdigest()),
+        (273, 6, _h.sha256(main_header).hexdigest()),
         (1000, 4, [len(main_header) + len(payload)]),
         (1004, 7, _h.md5(digest_data).digest()),
         (1007, 4, [len(cpio)]),
