@@ -18,7 +18,7 @@ def _pad(data, align):
         data.append(0)
 
 
-def make_header(entries):
+def make_header(entries, region_tag=None):
     entries = sorted(entries, key=lambda e: e[0])
     store = bytearray()
     index = []
@@ -54,6 +54,13 @@ def make_header(entries):
         offset = len(store)
         store.extend(raw)
         index.append((tag, typ, offset, count))
+    if region_tag is not None:
+        _pad(store, 4)
+        trailer_off = len(store)
+        nindex = len(index) + 1
+        store.extend(struct.pack(">IIiI", region_tag, 7, -(nindex * 16), 16))
+        index.append((region_tag, 7, trailer_off, 16))
+        index.sort(key=lambda e: e[0])
     out = bytearray(HEADER_MAGIC)
     out += struct.pack(">II", len(index), len(store))
     for tag, typ, offset, count in index:
@@ -238,19 +245,18 @@ def build_rpm(out_path, version, version_full, binary_path, cli_path, icon_path,
         (1125, 6, "gzip"),
         (1126, 6, "9"),
     ]
-    main_header = make_header(main_entries)
+    main_header = make_header(main_entries, 63)
 
     import hashlib as _h
     digest_data = main_header + payload
     sig_entries = [
-        (62, 7, b"\0" * 16),
         (269, 6, _h.sha1(digest_data).hexdigest()),
         (273, 6, _h.sha256(digest_data).hexdigest()),
         (1000, 4, [len(main_header) + len(payload)]),
         (1004, 7, _h.md5(digest_data).digest()),
         (1007, 4, [len(cpio)]),
     ]
-    sig_header = make_header(sig_entries)
+    sig_header = make_header(sig_entries, 62)
 
     name = "fawusk"
     lead = struct.pack(
