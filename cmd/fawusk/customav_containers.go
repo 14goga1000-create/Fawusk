@@ -69,7 +69,7 @@ func (a *avRun) scanNestedZIPFrom(r io.ReaderAt, size int64, name string, depth 
 		return
 	}
 	registerZipCodecs(z)
-	records, _, e := zipRecords(a.ctx, z)
+	records, _, e := zipRecords(a.ctx, z, nil)
 	if e != nil {
 		a.incomplete("NESTED_ZIP_UNSUPPORTED", name, e.Error())
 		return
@@ -104,7 +104,7 @@ func (a *avRun) scanNestedZIPFrom(r io.ReaderAt, size int64, name string, depth 
 		if e != nil {
 			return
 		}
-		src, e := record.file.Open()
+		src, e := record.open()
 		if e != nil {
 			a.incomplete("NESTED_READ_ERROR", rel, e.Error())
 			return

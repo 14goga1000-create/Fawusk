@@ -88,6 +88,9 @@ func (z *zipCryptoReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// IsAES reports whether the entry carries a valid WinZip AES extra field.
+func (f *File) IsAES() bool { return f != nil && f.aes }
+
 func (f *File) openEncryptedReader(password string) (io.ReadCloser, error) {
 	if password == "" {
 		return nil, errfmt.Errorf("%w: %q", ErrEncrypted, f.Name)

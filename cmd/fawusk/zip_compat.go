@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
+	"os"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -74,11 +76,15 @@ func zipName(z *zip.File) (string, error) {
 }
 
 type zipRecord struct {
-	file  *zip.File
-	entry archiveEntry
+	entry    archiveEntry
+	open     func() (io.ReadCloser, error)
+	modified time.Time
+	name     string
+	size     uint64
+	mode     os.FileMode
 }
 
-func zipRecords(ctx context.Context, zr *zip.Reader) ([]zipRecord, uint64, error) {
+func zipRecordsStd(ctx context.Context, zr *zip.Reader) ([]zipRecord, uint64, error) {
 	limits := extractLimitsFrom(ctx)
 	if len(zr.File) > limits.MaxFiles {
 		if limits.MaxFiles == maxFiles {
@@ -139,7 +145,7 @@ func zipRecords(ctx context.Context, zr *zip.Reader) ([]zipRecord, uint64, error
 		if !directory {
 			total += a.Size
 		}
-		records = append(records, zipRecord{z, a})
+		records = append(records, zipRecord{entry: a, open: z.Open, modified: z.Modified, name: z.Name, size: z.UncompressedSize64, mode: z.Mode()})
 	}
 	return records, total, nil
 }
@@ -164,12 +170,12 @@ func scanZipCatalogue(ctx context.Context, p string, progress report) ([]archive
 	if progress == nil {
 		progress = func(int, string) {}
 	}
-	f, z, e := archive(ctx, p, progress)
+	f, z, zf, e := archive(ctx, p, progress)
 	if e != nil {
 		return nil, e
 	}
 	defer f.Close()
-	records, _, e := zipRecords(ctx, z)
+	records, _, e := zipRecords(ctx, z, zf)
 	if e != nil {
 		return nil, e
 	}

@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"engine/v2/zipfast"
 )
 
 const appVersion = "rc 1"
@@ -408,12 +410,12 @@ func inspectDirectory(r io.ReaderAt, size int64) error {
 	}
 	return nil
 }
-func archive(ctx context.Context, path string, progress report) (*os.File, *zip.Reader, error) {
+func archive(ctx context.Context, path string, progress report) (*os.File, *zip.Reader, *zipfast.Reader, error) {
 	f, e := os.Open(path)
 	if e != nil {
-		return nil, nil, e
+		return nil, nil, nil, e
 	}
-	fail := func(e error) (*os.File, *zip.Reader, error) { f.Close(); return nil, nil, e }
+	fail := func(e error) (*os.File, *zip.Reader, *zipfast.Reader, error) { f.Close(); return nil, nil, nil, e }
 	st, e := f.Stat()
 	if e != nil {
 		return fail(e)
@@ -458,12 +460,31 @@ func archive(ctx context.Context, path string, progress report) (*os.File, *zip.
 	if e = inspectDirectory(reader, size); e != nil {
 		return fail(e)
 	}
-	zr, e := zip.NewReader(reader, size)
-	if e != nil && !(e == zip.ErrInsecurePath && zr != nil) {
-		return fail(e)
+	zr, ze := zip.NewReader(reader, size)
+	if ze != nil && !(ze == zip.ErrInsecurePath && zr != nil) {
+		zr = nil
 	}
-	registerZipCodecs(zr)
-	return f, zr, nil
+	if zr != nil {
+		encrypted := false
+		for _, zf := range zr.File {
+			if zf.Flags&0x41 != 0 || zf.Method == 99 {
+				encrypted = true
+				break
+			}
+		}
+		if !encrypted {
+			registerZipCodecs(zr)
+			return f, zr, nil, nil
+		}
+		if faw4OptionsFrom(ctx).Password == "" {
+			return fail(zipfast.ErrEncrypted)
+		}
+	}
+	zf, ze := zipfast.OpenReaderAtPassword(reader, size, faw4OptionsFrom(ctx).Password)
+	if ze != nil {
+		return fail(ze)
+	}
+	return f, nil, zf, nil
 }
 func equalBytes(a, b []byte) bool {
 	if len(a) != len(b) {
@@ -509,12 +530,12 @@ func walkLegacy(ctx context.Context, path, dest string, progress report, visit e
 	if progress == nil {
 		progress = func(int, string) {}
 	}
-	f, zr, e := archive(ctx, path, progress)
+	f, zr, zf, e := archive(ctx, path, progress)
 	if e != nil {
 		return e
 	}
 	defer f.Close()
-	records, total, e := zipRecords(ctx, zr)
+	records, total, e := zipRecords(ctx, zr, zf)
 	if e != nil {
 		return e
 	}
@@ -552,7 +573,7 @@ func walkLegacy(ctx context.Context, path, dest string, progress report, visit e
 	emitWorkProgress(ctx, "read", 0, int64(total))
 	buffer := make([]byte, 128*1024)
 	for _, record := range records {
-		z := record.file
+		z := record
 		meta := record.entry
 		if selected != "" && meta.Name != selected {
 			continue
@@ -569,11 +590,11 @@ func walkLegacy(ctx context.Context, path, dest string, progress report, visit e
 				return e
 			}
 			if meta.DateKnown {
-				sink.directoryTimestamp(name, z.Modified)
+				sink.directoryTimestamp(name, z.modified)
 			}
 			continue
 		}
-		r, e := z.Open()
+		r, e := z.open()
 		if e != nil {
 			return e
 		}
@@ -582,21 +603,21 @@ func walkLegacy(ctx context.Context, path, dest string, progress report, visit e
 			r.Close()
 			return e
 		}
-		counter.label = tr("Распаковка: ") + z.Name
-		n, e := io.CopyBuffer(io.MultiWriter(w, counter), io.LimitReader(r, int64(z.UncompressedSize64)+1), buffer)
+		counter.label = tr("Распаковка: ") + z.name
+		n, e := io.CopyBuffer(io.MultiWriter(w, counter), io.LimitReader(r, int64(z.size)+1), buffer)
 		ce := w.Close()
 		r.Close()
 		if e != nil {
-			return fmt.Errorf("%s: %w", z.Name, e)
+			return fmt.Errorf("%s: %w", z.name, e)
 		}
 		if ce != nil {
 			return ce
 		}
-		if uint64(n) != z.UncompressedSize64 {
+		if uint64(n) != z.size {
 			return errors.New(tr("Размер файла не совпадает с каталогом архива"))
 		}
-		if !z.Modified.IsZero() {
-			sink.timestamp(name, z.Modified)
+		if !z.modified.IsZero() {
+			sink.timestamp(name, z.modified)
 		}
 	}
 	if e = check(ctx); e != nil {

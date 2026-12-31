@@ -16,6 +16,8 @@ var (
 	ErrNotFound = errors.New("zipfast: entry not found")
 	// ErrPassword reports a wrong password for an encrypted entry.
 	ErrPassword = izip.ErrPassword
+	// ErrEncrypted reports an encrypted entry opened without a password.
+	ErrEncrypted = izip.ErrEncrypted
 )
 
 const (
@@ -33,6 +35,7 @@ type Entry struct {
 	CompressedSize uint64
 	IsDir          bool
 	Encrypted      bool
+	AES            bool
 }
 
 // Reader is an opened ZIP archive.
@@ -85,6 +88,7 @@ func (r *Reader) Entries() []Entry {
 			CompressedSize: f.CompressedSize,
 			IsDir:          f.IsDir,
 			Encrypted:      f.Encrypted,
+			AES:            f.IsAES(),
 		})
 	}
 	return out
