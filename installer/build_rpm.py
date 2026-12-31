@@ -75,7 +75,7 @@ def make_cpio(files):
     for path, kind, mode, data, mtime in files:
         rel = path.lstrip("/")
         if kind == "dir":
-            name = "./" + (rel if rel.endswith("/") else rel + "/")
+            name = "./" + rel.rstrip("/")
             data = b""
             mode = 0o040755
             nlink = 2
