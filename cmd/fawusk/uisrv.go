@@ -799,6 +799,15 @@ func (s *uiServer) apiPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
+	fst, e := f.Stat()
+	if e != nil {
+		uiError(w, 500, e)
+		return
+	}
+	if fst.Size() > previewResponseLimit {
+		uiError(w, http.StatusRequestEntityTooLarge, errors.New(tr("Просмотр ограничен 1 ГиБ")))
+		return
+	}
 	ext := strings.ToLower(filepath.Ext(p))
 	ctype := mime.TypeByExtension(ext)
 	if ctype == "" {
@@ -821,10 +830,8 @@ func (s *uiServer) apiPreview(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", cd)
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	w.Header().Set("Cache-Control", "no-store")
-	if st, e := f.Stat(); e == nil {
-		w.Header().Set("Content-Length", strconv.FormatInt(st.Size(), 10))
-	}
-	writePreviewStream(w, r, f)
+	w.Header().Set("Content-Length", strconv.FormatInt(fst.Size(), 10))
+	writePreviewStream(w, r, f, previewResponseLimit)
 }
 
 // serve starts the HTTP server on an already bound listener.
@@ -883,7 +890,7 @@ func (s *uiServer) endHeavy() {
 	}
 }
 
-func writePreviewStream(w http.ResponseWriter, r *http.Request, f *os.File) {
+func writePreviewStream(w http.ResponseWriter, r *http.Request, f *os.File, limit int64) {
 	rc := http.NewResponseController(w)
 	buf := make([]byte, 64*1024)
 	var sent int64
@@ -894,7 +901,7 @@ func writePreviewStream(w http.ResponseWriter, r *http.Request, f *os.File) {
 		_ = rc.SetWriteDeadline(time.Now().Add(30 * time.Second))
 		n, err := f.Read(buf)
 		if n > 0 {
-			remain := previewLimit + 1 - sent
+			remain := limit + 1 - sent
 			if remain <= 0 {
 				return
 			}
@@ -905,7 +912,7 @@ func writePreviewStream(w http.ResponseWriter, r *http.Request, f *os.File) {
 				return
 			}
 			sent += int64(n)
-			if sent > previewLimit {
+			if sent > limit {
 				return
 			}
 		}

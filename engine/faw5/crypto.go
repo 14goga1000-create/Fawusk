@@ -72,14 +72,12 @@ func readCryptoHeader(b []byte, password []byte) (*cryptoContext, error) {
 		return nil, ErrCorrupt
 	}
 	iter := binary.LittleEndian.Uint32(b[60:64])
-	if iter < 1000 || iter > 10_000_000 {
+	if iter < 1000 || iter > maxPBKDF2Iterations {
 		return nil, ErrCorrupt
 	}
 	c := &cryptoContext{encrypted: true, iterations: iter}
 	copy(c.salt[:], b[0:16])
 	copy(c.nonceBase[:], b[16:28])
-	i := binary.LittleEndian.Uint32(b[60:64])
-	c.iterations = i
 	if len(password) == 0 {
 		return nil, ErrPasswordRequired
 	}

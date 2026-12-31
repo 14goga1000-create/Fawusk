@@ -87,6 +87,7 @@ func showWhatsNewIfNeeded() {
 		return
 	}
 	applyWindowChrome(hwnd)
+	defer resumePendingUpdates()
 	ed, _, _ := proc(user, "GetDlgItem").Call(hwnd, wsnIDText)
 	if ed == 0 {
 		ed, _, _ = proc(user, "GetDlgItem").Call(hwnd, uintptr(wsnIDText))
@@ -101,6 +102,7 @@ func showWhatsNewIfNeeded() {
 	for hwnd != 0 {
 		r, _, _ := proc(user, "GetMessageW").Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
 		if int32(r) <= 0 {
+			finishModalLoop(int32(r), msg.Wparam, hwnd)
 			break
 		}
 		if handled, _, _ := proc(user, "IsDialogMessageW").Call(hwnd, uintptr(unsafe.Pointer(&msg))); handled != 0 {

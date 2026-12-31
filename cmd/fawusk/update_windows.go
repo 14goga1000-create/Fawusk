@@ -117,6 +117,9 @@ func updProc(h uintptr, m uint32, w, l uintptr) uintptr {
 		}
 		proc(user, "DestroyWindow").Call(h)
 		return 0
+	case 2:
+		updWindow = 0
+		return 0
 	}
 	r, _, _ := defWindow.Call(h, uintptr(m), w, l)
 	return r
@@ -146,6 +149,7 @@ func showUpdatePrompt(info updateInfo) int {
 		return 2
 	}
 	applyWindowChrome(hwnd)
+	defer resumePendingUpdates()
 	enable.Call(mainWindow, 0)
 	defer func() {
 		enable.Call(mainWindow, 1)
@@ -162,6 +166,7 @@ func showUpdatePrompt(info updateInfo) int {
 		var m msg
 		r, _, _ := proc(user, "GetMessageW").Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
 		if int32(r) <= 0 {
+			finishModalLoop(int32(r), m.Wparam, hwnd)
 			break
 		}
 		if m.Message == 0x100 && m.Wparam == 27 {

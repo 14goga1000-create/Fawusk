@@ -40,6 +40,9 @@ const (
 	DefaultChunkAvg  = 256 * 1024
 	DefaultChunkMax  = 1024 * 1024
 	pbkdf2Iterations = 100000
+	// maxPBKDF2Iterations bounds the iteration count accepted from
+	// untrusted archive headers so Open cannot be turned into a CPU DoS.
+	maxPBKDF2Iterations = 600000
 )
 
 var (

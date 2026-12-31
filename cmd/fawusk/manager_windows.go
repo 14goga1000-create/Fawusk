@@ -359,12 +359,14 @@ func showArchiveManager() {
 		return
 	}
 	applyWindowChrome(hwnd)
+	defer resumePendingUpdates()
 	enable.Call(mainWindow, 0)
 	proc(user, "ShowWindow").Call(hwnd, 5)
 	var m msg
 	for {
 		r, _, _ := proc(user, "GetMessageW").Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
 		if int32(r) <= 0 {
+			finishModalLoop(int32(r), m.Wparam, hwnd)
 			break
 		}
 		if r, _, _ := proc(user, "IsWindow").Call(hwnd); r == 0 {

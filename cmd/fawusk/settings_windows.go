@@ -280,6 +280,7 @@ func showSettings() {
 		return
 	}
 	applyWindowChrome(hwnd)
+	defer resumePendingUpdates()
 	enable.Call(mainWindow, 0)
 	defer func() { enable.Call(mainWindow, 1); proc(user, "SetForegroundWindow").Call(mainWindow) }()
 	proc(user, "ShowWindow").Call(hwnd, 5)
@@ -291,6 +292,7 @@ func showSettings() {
 		var m msg
 		r, _, _ := proc(user, "GetMessageW").Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
 		if int32(r) <= 0 {
+			finishModalLoop(int32(r), m.Wparam, hwnd)
 			break
 		}
 		if m.Message == 0x100 && m.Wparam == 27 {

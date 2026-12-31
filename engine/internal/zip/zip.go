@@ -69,7 +69,21 @@ const (
 	// encoders. Set a smaller value (for example 100) for a stricter zip-bomb
 	// guard.
 	DefaultMaxCompressionRatio uint64 = 1035
+	// compressedOverheadSlack allows for DEFLATE expansion and encryption
+	// headers when bounding the declared compressed size by MaxEntrySize.
+	compressedOverheadSlack uint64 = 1 << 20
 )
+
+// maxCompressedSize bounds declared compressed size independently of
+// UncompressedSize so a huge or sparse header cannot force large allocations
+// or long decryption work.
+func maxCompressedSize(o Options) uint64 {
+	limit := o.MaxEntrySize + compressedOverheadSlack
+	if limit < o.MaxEntrySize {
+		return ^uint64(0)
+	}
+	return limit
+}
 
 // Sentinel errors. Errors returned by this package wrap one of these and can
 // be tested with errors.Is.
@@ -213,10 +227,11 @@ type Reader struct {
 	// Comment is the archive comment from the end of central directory record.
 	Comment string
 
-	r          io.ReaderAt
-	size       int64
-	baseOffset int64 // length of any data prepended to the archive
-	closed     bool
+	r             io.ReaderAt
+	size          int64
+	baseOffset    int64 // length of any data prepended to the archive
+	maxCompressed uint64
+	closed        bool
 }
 
 // ReadCloser is a Reader that also closes the underlying file opened by
@@ -266,11 +281,12 @@ func NewReaderOptions(r io.ReaderAt, size int64, opts Options) (*Reader, error) 
 		return nil, err
 	}
 	zr := &Reader{
-		Files:      files,
-		Comment:    de.comment,
-		r:          r,
-		size:       size,
-		baseOffset: de.baseOffset,
+		Files:         files,
+		Comment:       de.comment,
+		r:             r,
+		size:          size,
+		baseOffset:    de.baseOffset,
+		maxCompressed: maxCompressedSize(resolved),
 	}
 	for _, f := range files {
 		f.zr = zr

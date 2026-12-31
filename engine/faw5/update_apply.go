@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"sort"
 	"strings"
 )
 
@@ -171,10 +172,15 @@ func (b *updBuilder) applyRename(ch Change) error {
 }
 
 func (b *updBuilder) validateTree() error {
-	for name, e := range b.entries {
+	names := make([]string, 0, len(b.entries))
+	for name := range b.entries {
 		if err := validName(name); err != nil {
 			return err
 		}
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
 		parts := strings.Split(name, "/")
 		for i := 1; i < len(parts); i++ {
 			anc := strings.Join(parts[:i], "/")
@@ -182,12 +188,11 @@ func (b *updBuilder) validateTree() error {
 				return errfmt.Errorf("%w: path %s is below file %s", fs.ErrExist, name, anc)
 			}
 		}
-		if !e.rec.isDir {
+		if !b.entries[name].rec.isDir {
 			prefix := name + "/"
-			for other := range b.entries {
-				if strings.HasPrefix(other, prefix) {
-					return errfmt.Errorf("%w: file %s has descendants", fs.ErrExist, name)
-				}
+			idx := sort.SearchStrings(names, prefix)
+			if idx < len(names) && strings.HasPrefix(names[idx], prefix) {
+				return errfmt.Errorf("%w: file %s has descendants", fs.ErrExist, name)
 			}
 		}
 	}

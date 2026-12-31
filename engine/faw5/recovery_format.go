@@ -1,6 +1,7 @@
 package faw5
 
 import (
+	"bufio"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -10,6 +11,10 @@ const (
 	recoveryFooterSize = 64
 	recoveryVersion    = 1
 	parityEntrySize    = 24
+	// maxRecoveryParityBlocks bounds the parity table of an archive created
+	// by this implementation: recovery groups hold at least 20 chunks
+	// (5% recovery) and an archive has at most maxCount chunks.
+	maxRecoveryParityBlocks = (maxCount + 19) / 20
 )
 
 var recoveryFooterMagic = [8]byte{'F', 'A', 'W', '5', 'R', 'E', 'C', '1'}
@@ -92,8 +97,11 @@ func validateRecoveryFooter(f recoveryFooter, size int64) error {
 	if f.parityTableOff != tableOff {
 		return ErrCorrupt
 	}
+	if f.parityBlocks > maxRecoveryParityBlocks {
+		return ErrCorrupt
+	}
 	tableLen := uint64(f.parityBlocks) * parityEntrySize
-	if tableLen/parityEntrySize != uint64(f.parityBlocks) || tableLen > recoveryLen-tableOff {
+	if tableLen/parityEntrySize != uint64(f.parityBlocks) || tableOff > recoveryLen || tableLen > recoveryLen-tableOff {
 		return ErrCorrupt
 	}
 	if f.parityDataOff < tableOff+tableLen || f.parityDataOff > recoveryLen {
@@ -133,19 +141,20 @@ func readRecoveryInfo(ra io.ReaderAt, size int64, f recoveryFooter) (*recoveryIn
 		return nil, err
 	}
 	recoveryLen := uint64(size) - recoveryFooterSize - f.mainSize
-	tableBytes := make([]byte, int(uint64(f.parityBlocks)*parityEntrySize))
-	if err := readAtExact(ra, int64(f.mainSize+f.parityTableOff), tableBytes); err != nil {
-		return nil, ErrCorrupt
-	}
+	tableLen := int64(uint64(f.parityBlocks) * parityEntrySize)
+	br := bufio.NewReaderSize(io.NewSectionReader(ra, int64(f.mainSize+f.parityTableOff), tableLen), 16<<10)
 	table := make([]parityEntry, f.parityBlocks)
 	prevEnd := f.parityDataOff
+	var ent [parityEntrySize]byte
 	for i := range table {
-		off := i * parityEntrySize
+		if _, err := io.ReadFull(br, ent[:]); err != nil {
+			return nil, ErrCorrupt
+		}
 		e := parityEntry{
-			firstChunk: binary.LittleEndian.Uint32(tableBytes[off : off+4]),
-			chunkCount: binary.LittleEndian.Uint32(tableBytes[off+4 : off+8]),
-			dataOff:    binary.LittleEndian.Uint64(tableBytes[off+8 : off+16]),
-			dataLen:    binary.LittleEndian.Uint64(tableBytes[off+16 : off+24]),
+			firstChunk: binary.LittleEndian.Uint32(ent[0:4]),
+			chunkCount: binary.LittleEndian.Uint32(ent[4:8]),
+			dataOff:    binary.LittleEndian.Uint64(ent[8:16]),
+			dataLen:    binary.LittleEndian.Uint64(ent[16:24]),
 		}
 		if e.chunkCount == 0 || e.dataLen == 0 || e.dataOff < prevEnd || e.dataOff > recoveryLen {
 			return nil, ErrCorrupt

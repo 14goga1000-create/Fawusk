@@ -241,6 +241,7 @@ func runWindowsUpdateInstall(info updateInfo) bool {
 		return false
 	}
 	applyWindowChrome(hwnd)
+	defer resumePendingUpdates()
 	enable.Call(mainWindow, 0)
 	defer func() {
 		enable.Call(mainWindow, 1)
@@ -270,6 +271,7 @@ func runWindowsUpdateInstall(info updateInfo) bool {
 		}
 		r, _, _ := proc(user, "GetMessageW").Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
 		if int32(r) <= 0 {
+			finishModalLoop(int32(r), m.Wparam, hwnd)
 			break
 		}
 		if handled, _, _ := proc(user, "IsDialogMessageW").Call(hwnd, uintptr(unsafe.Pointer(&m))); handled != 0 {

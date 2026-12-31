@@ -391,7 +391,7 @@ func inspectDirectory(r io.ReaderAt, size int64) error {
 			return errors.New(tr("Неподдерживаемый ZIP64"))
 		}
 		zoff := binary.LittleEndian.Uint64(loc[8:16])
-		if zoff > uint64(size-56) {
+		if size < 56 || zoff > uint64(size-56) {
 			return errors.New(tr("Неверный адрес ZIP64"))
 		}
 		z := make([]byte, 56)

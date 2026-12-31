@@ -665,6 +665,11 @@ func readCentralDirectory(r io.ReaderAt, size int64, de *dirEnd, opts Options) (
 		if uncomp > opts.MaxEntrySize {
 			return nil, errfmt.Errorf("%w: entry %q declares %d bytes (limit %d)", ErrEntryTooLarge, name, uncomp, opts.MaxEntrySize)
 		}
+		if method == methodAES {
+			if compLimit := maxCompressedSize(opts); comp > compLimit {
+				return nil, errfmt.Errorf("%w: entry %q declares %d compressed bytes (limit %d)", ErrEntryTooLarge, name, comp, compLimit)
+			}
+		}
 		if uncomp > uint64(1<<63-2) {
 			return nil, errfmt.Errorf("%w: entry %q declares %d bytes, exceeding the supported maximum", ErrEntryTooLarge, name, uncomp)
 		}

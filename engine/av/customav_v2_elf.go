@@ -101,13 +101,18 @@ func avAnalyzeELFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 		minPHEnt = 56
 	}
 	execStack := false
-	if phentsize >= uint16(minPHEnt) {
+	if phentsize >= uint16(minPHEnt) && phoff <= uint64(len(b)) {
+		entSize := uint64(phentsize)
+		remaining := uint64(len(b)) - phoff
 		for i := uint64(0); i < maxPH; i++ {
-			off := phoff + i*uint64(phentsize)
-			if off+uint64(phentsize) > uint64(len(b)) {
+			if i > remaining/entSize {
 				break
 			}
-			ph := b[off : off+uint64(phentsize)]
+			off := phoff + i*entSize
+			if uint64(len(b))-off < entSize {
+				break
+			}
+			ph := b[off : off+entSize]
 			var ptype, pflags uint32
 			var poff, pfilesz uint64
 			if class == 1 {
@@ -124,16 +129,25 @@ func avAnalyzeELFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 			}
 			if ptype == 1 { // PT_LOAD
 				p.Segments++
-				if poff < uint64(len(b)) && poff+pfilesz > maxEnd {
-					maxEnd = minU64(poff+pfilesz, uint64(len(b)))
+				if poff < uint64(len(b)) {
+					span := pfilesz
+					if span > uint64(len(b))-poff {
+						span = uint64(len(b)) - poff
+					}
+					if end := poff + span; end > maxEnd {
+						maxEnd = end
+					}
 				}
 				if pflags&1 != 0 && pflags&2 != 0 && pfilesz > 0 {
 					p.RWX = true
 				}
 			}
 			if ptype == 3 && poff < uint64(len(b)) && p.Interp == "" { // PT_INTERP
-				end := minU64(poff+pfilesz, uint64(len(b)))
-				interp := bytex.TrimRight(b[poff:end], "\x00")
+				span := pfilesz
+				if span > uint64(len(b))-poff {
+					span = uint64(len(b)) - poff
+				}
+				interp := bytex.TrimRight(b[poff:poff+span], "\x00")
 				if len(interp) > 0 && len(interp) <= 256 {
 					p.Interp = string(interp)
 				}
@@ -142,8 +156,8 @@ func avAnalyzeELFv2(a *avRun, name string, b []byte, an *avFileAnalysis) {
 	}
 	if shoff > 0 && shentsize >= 40 && shoff < uint64(len(b)) {
 		p.Sections = int(shnum)
-		if shend := shoff + uint64(shnum)*uint64(shentsize); shend <= uint64(len(b)) {
-			if shend > maxEnd {
+		if uint64(shnum) <= (uint64(len(b))-shoff)/uint64(shentsize) {
+			if shend := shoff + uint64(shnum)*uint64(shentsize); shend > maxEnd {
 				maxEnd = shend
 			}
 		}

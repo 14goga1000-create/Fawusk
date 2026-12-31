@@ -57,11 +57,16 @@ func reviewProc(h uintptr, m uint32, w, l uintptr) uintptr {
 	case 0x10:
 		proc(user, "DestroyWindow").Call(h)
 		return 0
+	case 2:
+		packReviewWindow = 0
+		packReviewControls = nil
+		return 0
 	}
 	r, _, _ := defWindow.Call(h, uintptr(m), w, l)
 	return r
 }
 func runOwnedModal(hwnd uintptr) {
+	defer resumePendingUpdates()
 	enable.Call(mainWindow, 0)
 	defer func() { enable.Call(mainWindow, 1); proc(user, "SetForegroundWindow").Call(mainWindow) }()
 	proc(user, "ShowWindow").Call(hwnd, 5)
@@ -73,9 +78,7 @@ func runOwnedModal(hwnd uintptr) {
 		var m msg
 		r, _, _ := proc(user, "GetMessageW").Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
 		if int32(r) <= 0 {
-			if r == 0 {
-				proc(user, "PostQuitMessage").Call(m.Wparam)
-			}
+			finishModalLoop(int32(r), m.Wparam, hwnd)
 			break
 		}
 		if m.Message == 0x100 && m.Wparam == 27 {

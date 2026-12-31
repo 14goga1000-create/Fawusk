@@ -803,12 +803,59 @@ func pathProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 	r, _, _ := proc(user, "CallWindowProcW").Call(pathOldProc, hwnd, uintptr(msg), wparam, lparam)
 	return r
 }
+
+var (
+	modalIsWindow        = func(h uintptr) bool { r, _, _ := proc(user, "IsWindow").Call(h); return r != 0 }
+	modalDestroyWindow   = func(h uintptr) { proc(user, "DestroyWindow").Call(h) }
+	modalPostQuitMessage = func(code uintptr) { proc(user, "PostQuitMessage").Call(code) }
+)
+
+const maxDroppedFiles = 256
+
+func clampDroppedFileCount(raw uintptr) int {
+	if raw == 0 || raw == 0xFFFFFFFF || raw == ^uintptr(0) {
+		return 0
+	}
+	if raw > maxDroppedFiles {
+		return maxDroppedFiles
+	}
+	return int(raw)
+}
+
+// finishModalLoop cleans up a nested modal message loop when GetMessageW
+// returns <= 0. WM_QUIT (r == 0) is re-posted so the main loop exits too.
+func finishModalLoop(r int32, exitCode, hwnd uintptr) {
+	if r > 0 {
+		return
+	}
+	if hwnd != 0 && modalIsWindow(hwnd) {
+		modalDestroyWindow(hwnd)
+	}
+	if r == 0 {
+		modalPostQuitMessage(exitCode)
+	}
+}
+
+// resumePendingUpdates re-posts wmUpdate after a modal window closes so
+// updates deferred by wmUpdate are not lost.
+func resumePendingUpdates() {
+	if mainWindow == 0 || modalWindowOpen() {
+		return
+	}
+	mu.Lock()
+	has := pendingProgress != nil || len(statusUpdates) > 0
+	mu.Unlock()
+	if has {
+		post.Call(mainWindow, wmUpdate, 0, 0)
+	}
+}
+
 func modalWindowOpen() bool {
-	for _, h := range []uintptr{f4Hwnd, cfgWindow, managerHwnd, updWindow, packReviewWindow, updInstHwnd, peChoiceHwnd, wsnHwnd} {
+	for _, h := range []uintptr{f4Hwnd, cfgWindow, managerHwnd, updWindow, packReviewWindow, updInstHwnd, peChoiceHwnd, wsnHwnd, encDialogWindow} {
 		if h == 0 {
 			continue
 		}
-		if r, _, _ := proc(user, "IsWindow").Call(h); r != 0 {
+		if modalIsWindow(h) {
 			return true
 		}
 	}
@@ -986,12 +1033,19 @@ func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 		}
 		return 0
 	case 0x233:
-		if !busy {
-			n, _, _ := proc(shell, "DragQueryFileW").Call(wparam, 0xffffffff, 0, 0)
-			for i := uintptr(0); i < n; i++ {
+		if !busy && !modalWindowOpen() {
+			raw, _, _ := proc(shell, "DragQueryFileW").Call(wparam, 0xffffffff, 0, 0)
+			n := clampDroppedFileCount(raw)
+			for i := 0; i < n; i++ {
 				b := make([]uint16, 32768)
-				proc(shell, "DragQueryFileW").Call(wparam, i, uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)))
+				copied, _, _ := proc(shell, "DragQueryFileW").Call(wparam, uintptr(i), uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)))
+				if copied == 0 || copied == 0xFFFFFFFF || copied >= uintptr(len(b)) {
+					continue
+				}
 				p := syscall.UTF16ToString(b)
+				if p == "" {
+					continue
+				}
 				if i == 0 {
 					openPath(p)
 				} else {
@@ -1007,6 +1061,9 @@ func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 		}
 		return 0
 	case wmUpdate:
+		if modalWindowOpen() {
+			return 0
+		}
 		mu.Lock()
 		p := pendingProgress
 		pendingProgress = nil

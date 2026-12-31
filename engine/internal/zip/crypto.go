@@ -1,7 +1,6 @@
 package zip
 
 import (
-	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hmac"
@@ -152,18 +151,26 @@ func (f *File) openAESReader(password string) (io.ReadCloser, error) {
 	if f.CompressedSize < uint64(saltLen+2+10) {
 		return nil, errfmt.Errorf("%w: %q: truncated AES payload", ErrFormat, f.Name)
 	}
+	limit := f.zr.maxCompressed
+	if limit == 0 {
+		limit = DefaultMaxEntrySize + compressedOverheadSlack
+	}
+	if f.CompressedSize > limit {
+		return nil, errfmt.Errorf("%w: %q declares %d compressed bytes (limit %d)", ErrEntryTooLarge, f.Name, f.CompressedSize, limit)
+	}
+	if f.CompressedSize > uint64(1<<62) {
+		return nil, errfmt.Errorf("%w: %q: compressed size out of range", ErrFormat, f.Name)
+	}
 	dataStart, err := f.dataOffset()
 	if err != nil {
 		return nil, err
 	}
-	raw := make([]byte, f.CompressedSize)
-	if err := readAtFull(f.zr.r, raw, dataStart); err != nil {
+	var hdr [18]byte
+	if err := readAtFull(f.zr.r, hdr[:saltLen+2], dataStart); err != nil {
 		return nil, wrapFormat(errfmt.Errorf("%q: AES payload: %w", f.Name, err))
 	}
-	salt := raw[:saltLen]
-	verifier := raw[saltLen : saltLen+2]
-	ct := raw[saltLen+2 : len(raw)-10]
-	mac := raw[len(raw)-10:]
+	salt := hdr[:saltLen]
+	verifier := hdr[saltLen : saltLen+2]
 	dk, err := pbkdf2.Key(sha1.New, password, salt, 1000, 2*keyLen+2)
 	if err != nil {
 		return nil, err
@@ -173,37 +180,71 @@ func (f *File) openAESReader(password string) (io.ReadCloser, error) {
 	if subtle.ConstantTimeCompare(dk[2*keyLen:], verifier) != 1 {
 		return nil, errfmt.Errorf("%w: %q", ErrPassword, f.Name)
 	}
+	ctLen := f.CompressedSize - uint64(saltLen+2+10)
+	ctStart := dataStart + int64(saltLen+2)
 	h := hmac.New(sha1.New, macKey)
-	h.Write(ct)
-	if subtle.ConstantTimeCompare(h.Sum(nil)[:10], mac) != 1 {
+	ctReader := io.NewSectionReader(f.zr.r, ctStart, int64(ctLen))
+	var buf [32 << 10]byte
+	for rem := ctLen; rem > 0; {
+		want := uint64(len(buf))
+		if want > rem {
+			want = rem
+		}
+		n, rerr := ctReader.Read(buf[:want])
+		if n > 0 {
+			h.Write(buf[:n])
+			rem -= uint64(n)
+		}
+		if rerr != nil {
+			if rerr == io.EOF && rem == 0 {
+				break
+			}
+			return nil, wrapFormat(errfmt.Errorf("%q: AES payload: %w", f.Name, rerr))
+		}
+		if n == 0 {
+			return nil, wrapFormat(errfmt.Errorf("%q: AES payload: %w", f.Name, io.ErrNoProgress))
+		}
+	}
+	var mac [10]byte
+	if err := readAtFull(f.zr.r, mac[:], dataStart+int64(f.CompressedSize)-10); err != nil {
+		return nil, wrapFormat(errfmt.Errorf("%q: AES payload: %w", f.Name, err))
+	}
+	if subtle.ConstantTimeCompare(h.Sum(nil)[:10], mac[:]) != 1 {
 		return nil, errfmt.Errorf("%w: %q: bad HMAC", ErrChecksum, f.Name)
 	}
 	block, err := aes.NewCipher(encKey)
 	if err != nil {
 		return nil, err
 	}
-	plain := make([]byte, len(ct))
-	ctrDecrypt(block, ct, plain)
-	return f.wrapEntryReader(f.aesMethod, bytes.NewReader(plain))
+	plain := &aesCTRReader{r: io.NewSectionReader(f.zr.r, ctStart, int64(ctLen)), block: block}
+	plain.counter[0] = 1
+	plain.streamPos = len(plain.stream)
+	return f.wrapEntryReader(f.aesMethod, plain)
 }
 
-func ctrDecrypt(block cipher.Block, src, dst []byte) {
-	var counter, stream [16]byte
-	counter[0] = 1
-	for off := 0; off < len(src); off += 16 {
-		block.Encrypt(stream[:], counter[:])
-		n := len(src) - off
-		if n > 16 {
-			n = 16
-		}
-		for i := 0; i < n; i++ {
-			dst[off+i] = src[off+i] ^ stream[i]
-		}
-		for i := 0; i < 16; i++ {
-			counter[i]++
-			if counter[i] != 0 {
-				break
+type aesCTRReader struct {
+	r         io.Reader
+	block     cipher.Block
+	counter   [16]byte
+	stream    [16]byte
+	streamPos int
+}
+
+func (a *aesCTRReader) Read(p []byte) (int, error) {
+	n, err := a.r.Read(p)
+	for i := 0; i < n; i++ {
+		if a.streamPos >= len(a.stream) {
+			a.block.Encrypt(a.stream[:], a.counter[:])
+			for k := 0; k < len(a.counter); k++ {
+				a.counter[k]++
+				if a.counter[k] != 0 {
+					break
+				}
 			}
+			a.streamPos = 0
 		}
+		p[i] ^= a.stream[a.streamPos]
+		a.streamPos++
 	}
+	return n, err
 }

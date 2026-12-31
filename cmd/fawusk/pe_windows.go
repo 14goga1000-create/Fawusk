@@ -116,6 +116,7 @@ func askExeAction(inArchive bool) int {
 		return 0
 	}
 	applyWindowChrome(hwnd)
+	defer resumePendingUpdates()
 	enable.Call(mainWindow, 0)
 	defer func() {
 		enable.Call(mainWindow, 1)
@@ -126,6 +127,7 @@ func askExeAction(inArchive bool) int {
 	for {
 		r, _, _ := proc(user, "GetMessageW").Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
 		if int32(r) <= 0 {
+			finishModalLoop(int32(r), msg.Wparam, hwnd)
 			break
 		}
 		if h, _, _ := proc(user, "IsDialogMessageW").Call(hwnd, uintptr(unsafe.Pointer(&msg))); h != 0 {

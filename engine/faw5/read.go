@@ -334,8 +334,13 @@ func decodeChunkData(codec uint8, rawLen int, data []byte) (out []byte, err erro
 		}
 		return out, nil
 	case chunkZstd:
-		out, err = zstd.DecodeAll(data, make([]byte, 0, rawLen), zstd.DecodeOptions{})
-		if err != nil {
+		if rawLen <= 0 {
+			return nil, ErrCorrupt
+		}
+		out, err = zstd.DecodeAll(data, make([]byte, 0, rawLen), zstd.DecodeOptions{
+			MaxMemory: uint64(rawLen),
+		})
+		if err != nil || len(out) != rawLen {
 			return nil, ErrCorrupt
 		}
 		return out, nil

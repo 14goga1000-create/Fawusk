@@ -17,6 +17,10 @@ func selectedName(ctx context.Context) string { s, _ := ctx.Value(selectionKey{}
 
 const previewLimit = 1 << 30
 
+// previewResponseLimit is the HTTP preview cap; a variable so tests can
+// exercise the over-limit path without allocating a 1 GiB file.
+var previewResponseLimit = int64(previewLimit)
+
 var mediaTypes = map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".gif": true, ".bmp": true, ".webp": true, ".tif": true, ".tiff": true, ".mp4": true, ".webm": true, ".mkv": true, ".avi": true, ".mov": true, ".m4v": true, ".mp3": true, ".wav": true, ".flac": true, ".ogg": true, ".txt": true, ".md": true, ".csv": true, ".pdf": true, ".docx": true, ".xlsx": true, ".pptx": true}
 var blockedTypes = map[string]bool{"exe": true, "com": true, "dll": true, "scr": true, "msi": true, "msp": true, "bat": true, "cmd": true, "ps1": true, "psm1": true, "vbs": true, "vbe": true, "js": true, "jse": true, "wsf": true, "wsh": true, "hta": true, "lnk": true, "url": true, "reg": true, "cpl": true, "chm": true, "jar": true, "py": true, "sh": true, "docm": true, "xlsm": true, "pptm": true, "iso": true}
 
@@ -128,6 +132,15 @@ func validateOfficeContext(ctx context.Context, p string) error {
 		return e
 	}
 	defer closeFn()
+	return validateOfficeEntries(ctx, entries)
+}
+
+func readOfficeXML(r io.ReadCloser) ([]byte, error) {
+	defer r.Close()
+	return io.ReadAll(io.LimitReader(r, (1<<20)+1))
+}
+
+func validateOfficeEntries(ctx context.Context, entries []officeZipEntry) error {
 	if len(entries) > 10000 {
 		return errors.New(tr("Слишком сложный документ"))
 	}
@@ -159,12 +172,11 @@ func validateOfficeContext(ctx context.Context, p string) error {
 			if e != nil {
 				return e
 			}
-			b, e := io.ReadAll(io.LimitReader(r, (1<<20)+1))
+			b, e := readOfficeXML(r)
 			if int64(len(b)) > 1<<20 || totalRead+int64(len(b)) > maxOfficeXMLTotal {
 				return errors.New(tr("Неверный документ"))
 			}
 			totalRead += int64(len(b))
-			r.Close()
 			if e != nil {
 				return e
 			}

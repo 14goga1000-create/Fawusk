@@ -46,16 +46,45 @@ func avV2CFBOpen(data []byte) (*avV2CFB, bool) {
 	if numFAT == 0 || numFAT > 65536 || numMini > 65536 || numDIFAT > 1024 {
 		return nil, false
 	}
-	c := &avV2CFB{data: data, sector: ss, mini: ms, cutoff: cutoff}
-	var fatSectors []uint32
+	maxSectors := uint64(0)
+	if len(data)/ss > 1 {
+		maxSectors = uint64(len(data)/ss) - 1
+	}
+	// FAT sectors must physically exist in the file; with distinct IDs this
+	// bounds numFAT and c.fat entries relative to len(data).
+	if uint64(numFAT) > maxSectors || uint64(numFAT)*uint64(ss/4) > uint64(len(data))/4 {
+		return nil, false
+	}
+	fatSectors := make([]uint32, 0, int(numFAT))
+	seenFAT := make(map[uint32]struct{}, int(numFAT))
+	addFAT := func(id uint32) bool {
+		if id >= 0xFFFFFFFA {
+			return true
+		}
+		if uint64(id) >= maxSectors {
+			return false
+		}
+		if _, dup := seenFAT[id]; dup {
+			return false
+		}
+		seenFAT[id] = struct{}{}
+		fatSectors = append(fatSectors, id)
+		return true
+	}
 	for i := 0; i < 109 && uint32(len(fatSectors)) < numFAT; i++ {
 		id := encode.Uint32LE(data[76+i*4:])
-		if id < 0xFFFFFFFA {
-			fatSectors = append(fatSectors, id)
+		if !addFAT(id) {
+			return nil, false
 		}
 	}
+	c := &avV2CFB{data: data, sector: ss, mini: ms, cutoff: cutoff}
 	sid := difatStart
+	seenDIFAT := make(map[uint32]struct{})
 	for steps := uint32(0); uint32(len(fatSectors)) < numFAT && sid < 0xFFFFFFFA && steps < numDIFAT+1; steps++ {
+		if _, dup := seenDIFAT[sid]; dup {
+			return nil, false
+		}
+		seenDIFAT[sid] = struct{}{}
 		sec, ok := c.rawSector(sid)
 		if !ok {
 			return nil, false
@@ -63,8 +92,8 @@ func avV2CFBOpen(data []byte) (*avV2CFB, bool) {
 		per := ss/4 - 1
 		for i := 0; i < per && uint32(len(fatSectors)) < numFAT; i++ {
 			id := encode.Uint32LE(sec[i*4:])
-			if id < 0xFFFFFFFA {
-				fatSectors = append(fatSectors, id)
+			if !addFAT(id) {
+				return nil, false
 			}
 		}
 		sid = encode.Uint32LE(sec[per*4:])
@@ -72,6 +101,7 @@ func avV2CFBOpen(data []byte) (*avV2CFB, bool) {
 	if uint32(len(fatSectors)) < numFAT {
 		return nil, false
 	}
+	c.fat = make([]uint32, 0, len(fatSectors)*(ss/4))
 	for i := 0; i < int(numFAT); i++ {
 		sec, ok := c.rawSector(fatSectors[i])
 		if !ok {
@@ -143,8 +173,13 @@ func (c *avV2CFB) readChain(start uint32, maxBytes uint64) ([]byte, bool) {
 		maxSectors = int(maxBytes/uint64(c.sector)) + 2
 	}
 	out := make([]byte, 0, 512)
+	seen := make(map[uint32]struct{})
 	sid := start
 	for steps := 0; sid < 0xFFFFFFFA && steps <= maxSectors+len(c.fat)+2; steps++ {
+		if _, dup := seen[sid]; dup {
+			return nil, false
+		}
+		seen[sid] = struct{}{}
 		sec, ok := c.rawSector(sid)
 		if !ok {
 			return nil, false

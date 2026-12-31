@@ -125,6 +125,10 @@ func encDialogProc(h uintptr, m uint32, w, l uintptr) uintptr {
 	case 0x10: // WM_CLOSE
 		proc(user, "DestroyWindow").Call(h)
 		return 0
+	case 2: // WM_DESTROY
+		encDialogWindow = 0
+		encDialogControls = nil
+		return 0
 	}
 	r, _, _ := defWindow.Call(h, uintptr(m), w, l)
 	return r
@@ -162,6 +166,7 @@ func promptAVReportPassword(title string, confirm bool) ([]byte, bool) {
 		return nil, false
 	}
 	applyWindowChrome(hwnd)
+	defer resumePendingUpdates()
 	if mainWindow != 0 {
 		enable.Call(mainWindow, 0)
 	}
@@ -183,9 +188,7 @@ func promptAVReportPassword(title string, confirm bool) ([]byte, bool) {
 		var m msg
 		r, _, _ := proc(user, "GetMessageW").Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
 		if int32(r) <= 0 {
-			if r == 0 {
-				proc(user, "PostQuitMessage").Call(m.Wparam)
-			}
+			finishModalLoop(int32(r), m.Wparam, hwnd)
 			break
 		}
 		if m.Message == 0x100 && m.Wparam == 0x0d { // VK_RETURN
