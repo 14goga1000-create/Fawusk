@@ -83,6 +83,8 @@ var (
 	ErrUnsupported = errors.New("zip: unsupported compression method")
 	// ErrEncrypted reports an encrypted entry.
 	ErrEncrypted = errors.New("zip: entry is encrypted")
+	// ErrPassword reports a wrong password for an encrypted entry.
+	ErrPassword = errors.New("zip: wrong password")
 	// ErrTooManyEntries reports that the archive has more entries than
 	// Options.MaxEntries allows.
 	ErrTooManyEntries = errors.New("zip: too many entries")
@@ -192,6 +194,12 @@ type File struct {
 	// CreatorVersion is the central-directory "version made by" field; the
 	// high byte identifies the creating host OS.
 	CreatorVersion uint16
+
+	// AES (WinZip AE-1/AE-2) metadata from extra field 0x9901.
+	aes         bool
+	aesStrength uint8
+	aesMethod   uint16
+	dosTime     uint16
 
 	zr                *Reader
 	localHeaderOffset uint64

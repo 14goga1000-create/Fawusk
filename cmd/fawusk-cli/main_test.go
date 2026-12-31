@@ -601,15 +601,15 @@ func TestDetectFormatByMagicAndDefaultDest(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("unpack unknown format code=%d", code)
 	}
-	// ZIP with password flag is a usage error.
-	for _, args := range [][]string{
+	// ZIP entries accept a password flag (read-only decryption; ignored for plain entries).
+	for i, args := range [][]string{
 		{"list", zipNeutral, "--password", "x"},
 		{"verify", zipNeutral, "--password", "x"},
 		{"unpack", zipNeutral, "--password", "x", "-d", filepath.Join(tmp, "x")},
 	} {
 		code, _, errOut := runCLI(t, args...)
-		if code != 2 || !strings.Contains(errOut, "пароль") {
-			t.Fatalf("args %v code=%d stderr=%q", args, code, errOut)
+		if code != 0 {
+			t.Fatalf("zip password args %d (%v) code=%d stderr=%q", i, args, code, errOut)
 		}
 	}
 
@@ -837,7 +837,7 @@ func TestCLISafetyRegressions(t *testing.T) {
 	existingDest := filepath.Join(tmp, "existing-dest")
 	writeTestFile(t, filepath.Join(existingDest, "keep.txt"), []byte("keep"))
 	goodZip := writeZipEntries("good.zip", []string{"ok.txt"})
-	if err := unpackZIP(goodZip, existingDest); err == nil || !strings.Contains(err.Error(), "уже существует") {
+	if err := unpackZIP(goodZip, existingDest, ""); err == nil || !strings.Contains(err.Error(), "уже существует") {
 		t.Fatalf("unpackZIP existing dest err=%v", err)
 	}
 	if got, _ := os.ReadFile(filepath.Join(existingDest, "keep.txt")); string(got) != "keep" {

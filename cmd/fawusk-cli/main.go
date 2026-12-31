@@ -749,8 +749,8 @@ func validateZIPEntries(entries []zipfast.Entry) ([]zipItem, error) {
 	return items, nil
 }
 
-func unpackZIP(path, dest string) error {
-	zr, err := zipfast.Open(path)
+func unpackZIP(path, dest, password string) error {
+	zr, err := zipfast.OpenWithPassword(path, password)
 	if err != nil {
 		return fmt.Errorf("открытие ZIP: %w", err)
 	}
@@ -905,9 +905,7 @@ func cmdUnpack(args []string, stdout, stderr io.Writer) int {
 	if passwordSet && password == "" {
 		return usageErr(stderr, "пароль не может быть пустым")
 	}
-	if format == formatZIP && passwordSet {
-		return usageErr(stderr, "ZIP в лёгком CLI не поддерживает пароль")
-	}
+
 	dest := vals["dest"]
 	if set["dest"] && dest == "" {
 		return usageErr(stderr, "пустой путь назначения")
@@ -923,7 +921,7 @@ func cmdUnpack(args []string, stdout, stderr io.Writer) int {
 	if format == formatFAW5 {
 		err = unpackFAW5(archivePath, dest, passwordSet, password)
 	} else {
-		err = unpackZIP(archivePath, dest)
+		err = unpackZIP(archivePath, dest, password)
 	}
 	if err != nil {
 		return fail(stderr, err)
@@ -949,9 +947,7 @@ func cmdList(args []string, stdout, stderr io.Writer) int {
 	if passwordSet && password == "" {
 		return usageErr(stderr, "пароль не может быть пустым")
 	}
-	if format == formatZIP && passwordSet {
-		return usageErr(stderr, "ZIP в лёгком CLI не поддерживает пароль")
-	}
+
 	if format == formatFAW5 {
 		arc, err := openFAW5(pos[0], passwordSet, password)
 		if err != nil {
@@ -963,7 +959,7 @@ func cmdList(args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	}
-	zr, err := zipfast.Open(pos[0])
+	zr, err := zipfast.OpenWithPassword(pos[0], password)
 	if err != nil {
 		return fail(stderr, fmt.Errorf("открытие ZIP: %w", err))
 	}
@@ -1000,9 +996,7 @@ func cmdVerify(args []string, stdout, stderr io.Writer) int {
 	if passwordSet && password == "" {
 		return usageErr(stderr, "пароль не может быть пустым")
 	}
-	if format == formatZIP && passwordSet {
-		return usageErr(stderr, "ZIP в лёгком CLI не поддерживает пароль")
-	}
+
 	if format == formatFAW5 {
 		arc, err := openFAW5(pos[0], passwordSet, password)
 		if err != nil {
@@ -1016,7 +1010,7 @@ func cmdVerify(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "OK FAW 5: файлов %d, папок %d, байт %d\n", st.Files, st.Dirs, st.RawBytes)
 		return 0
 	}
-	zr, err := zipfast.Open(pos[0])
+	zr, err := zipfast.OpenWithPassword(pos[0], password)
 	if err != nil {
 		return fail(stderr, fmt.Errorf("открытие ZIP: %w", err))
 	}

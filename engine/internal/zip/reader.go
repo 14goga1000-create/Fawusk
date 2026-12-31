@@ -27,6 +27,13 @@ const maxZeroReads = 100
 // independent reader. Closing the returned reader does not close the
 // underlying archive.
 func (f *File) Open() (io.ReadCloser, error) {
+	return f.OpenPassword("")
+}
+
+// OpenPassword opens an entry, decrypting traditional ZipCrypto or WinZip
+// AES-256/AES-192/AES-128 entries when password is non-empty. Non-encrypted
+// entries ignore password.
+func (f *File) OpenPassword(password string) (io.ReadCloser, error) {
 	if f == nil || f.zr == nil {
 		return nil, errfmt.Errorf("%w: nil file", ErrFormat)
 	}
@@ -35,7 +42,7 @@ func (f *File) Open() (io.ReadCloser, error) {
 		return nil, ErrClosed
 	}
 	if f.Encrypted {
-		return nil, errfmt.Errorf("%w: %q", ErrEncrypted, f.Name)
+		return f.openEncryptedReader(password)
 	}
 	if f.Method != Store && f.Method != Deflate {
 		return nil, errfmt.Errorf("%w: method %d for %q", ErrUnsupported, f.Method, f.Name)

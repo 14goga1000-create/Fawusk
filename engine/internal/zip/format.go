@@ -677,8 +677,13 @@ func readCentralDirectory(r io.ReaderAt, size int64, de *dirEnd, opts Options) (
 				ErrCompressionRatio, name, comp, uncomp, opts.MaxCompressionRatio)
 		}
 
+		aesOK, aesStrength, aesMethod := parseAESExtra(extra)
 		encrypted := flags&(flagsEncrypted|flagsStrongEncryption|flagsCentralEncrypted) != 0 || method == methodAES
-		unsupported := method != Store && method != Deflate
+		actualMethod := method
+		if method == methodAES && aesOK {
+			actualMethod = aesMethod
+		}
+		unsupported := actualMethod != Store && actualMethod != Deflate
 		files = append(files, &File{
 			Name:              name,
 			RawName:           rawName,
@@ -693,6 +698,10 @@ func readCentralDirectory(r io.ReaderAt, size int64, de *dirEnd, opts Options) (
 			Unsupported:       unsupported,
 			ExternalAttrs:     extAttrs,
 			CreatorVersion:    creator,
+			aes:               method == methodAES && aesOK,
+			aesStrength:       aesStrength,
+			aesMethod:         aesMethod,
+			dosTime:           modTime,
 			localHeaderOffset: off,
 		})
 	}

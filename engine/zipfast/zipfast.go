@@ -14,6 +14,8 @@ import (
 var (
 	// ErrNotFound reports an entry name that is not in the archive.
 	ErrNotFound = errors.New("zipfast: entry not found")
+	// ErrPassword reports a wrong password for an encrypted entry.
+	ErrPassword = izip.ErrPassword
 )
 
 const (
@@ -30,29 +32,41 @@ type Entry struct {
 	Size           uint64
 	CompressedSize uint64
 	IsDir          bool
+	Encrypted      bool
 }
 
 // Reader is an opened ZIP archive.
 type Reader struct {
-	rc *izip.ReadCloser
+	rc       *izip.ReadCloser
+	password string
 }
 
 // Open opens a ZIP archive file.
 func Open(path string) (*Reader, error) {
+	return OpenWithPassword(path, "")
+}
+
+// OpenWithPassword opens a ZIP archive and remembers password for entry reads.
+func OpenWithPassword(path, password string) (*Reader, error) {
 	rc, err := izip.OpenReader(path)
 	if err != nil {
 		return nil, err
 	}
-	return &Reader{rc: rc}, nil
+	return &Reader{rc: rc, password: password}, nil
 }
 
 // OpenReaderAt opens a ZIP archive from a random-access reader.
 func OpenReaderAt(ra io.ReaderAt, size int64) (*Reader, error) {
+	return OpenReaderAtPassword(ra, size, "")
+}
+
+// OpenReaderAtPassword opens a ZIP archive from a reader with a password.
+func OpenReaderAtPassword(ra io.ReaderAt, size int64, password string) (*Reader, error) {
 	r, err := izip.NewReader(ra, size)
 	if err != nil {
 		return nil, err
 	}
-	return &Reader{rc: &izip.ReadCloser{Reader: r}}, nil
+	return &Reader{rc: &izip.ReadCloser{Reader: r}, password: password}, nil
 }
 
 // Entries returns archive entry metadata in central directory order.
@@ -70,13 +84,19 @@ func (r *Reader) Entries() []Entry {
 			Size:           f.UncompressedSize,
 			CompressedSize: f.CompressedSize,
 			IsDir:          f.IsDir,
+			Encrypted:      f.Encrypted,
 		})
 	}
 	return out
 }
 
-// Open opens an entry for streaming decompression.
+// Open opens an entry for streaming decompression, using the reader password.
 func (r *Reader) Open(name string) (io.ReadCloser, error) {
+	return r.OpenPassword(name, r.password)
+}
+
+// OpenPassword opens an entry, decrypting ZipCrypto or WinZip AES entries.
+func (r *Reader) OpenPassword(name, password string) (io.ReadCloser, error) {
 	if r == nil || r.rc == nil || r.rc.Reader == nil {
 		return nil, izip.ErrClosed
 	}
@@ -90,7 +110,7 @@ func (r *Reader) Open(name string) (io.ReadCloser, error) {
 	if target == nil {
 		return nil, ErrNotFound
 	}
-	return target.Open()
+	return target.OpenPassword(password)
 }
 
 // Close closes the reader and the underlying file.

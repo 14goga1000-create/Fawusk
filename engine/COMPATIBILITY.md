@@ -103,3 +103,9 @@
 - **Pinned golden fixtures:** faw5/testdata/golden_plain.faw5 (602 B, sha256 965baa6f557b92286c793f864821349b3fe346434129d4d0297141a41b82af44) and faw5/testdata/golden_encrypted.faw5 (1455 B, sha256 d7d6b8c8e82e7f6222bbfeb9ee3e88d3f4d1c31fd17a80cc271d2ef39e5fbe2d, encrypted + recovery). faw5/golden_test.go opens/verifies/reads/extracts both and pins wrong/missing-password errors and recovery flags.
 - Any future FAW 5 change requires a new format version and new golden fixtures; v5 is closed for 1.0/RC.
 
+
+## v1 preparation - encrypted foreign ZIP read (additive, freeze format unchanged)
+- internal/zip: parsing WinZip AES extra 0x9901, read-only decryption of traditional ZipCrypto and WinZip AES-128/192/256 (PBKDF2-HMAC-SHA1 1000, AES-CTR little-endian, HMAC-SHA1-10, password verifier); new File.OpenPassword(password). File.Open() still returns ErrEncrypted for encrypted entries. ErrPassword added.
+- zipfast: additive OpenWithPassword(path,password), OpenReaderAtPassword, Reader.OpenPassword(name,password), Entry.Encrypted, ErrPassword; existing API unchanged.
+- Tests: internal/zip crypto_read_test.go + zipenc_test.go (ZipCrypto, AES-128/192/256, wrong/missing password, binary payloads). 7z/RAR encrypted read not yet implemented.
+

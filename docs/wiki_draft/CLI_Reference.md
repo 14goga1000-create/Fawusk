@@ -44,7 +44,7 @@ fawusk --version | version
 
 | Переменная | Назначение |
 |---|---|
-| `FAWUSK_PASSWORD` | Пароль для `pack`/`unpack`/`list`/`verify` (и других операций с зашифрованным FAW 4/5), если не задан `--password`. Явный `--password` имеет приоритет. Пустое значение = пароль не задан. |
+| `FAWUSK_PASSWORD` | Пароль для `pack`/`unpack`/`list`/`verify` (FAW 4/5, а также чтение существующих зашифрованных ZIP), если не задан `--password`. Явный `--password` имеет приоритет. Пустое значение = пароль не задан. |
 | `FAWUSK_CONFIG_DIR` | Каталог настроек/состояния обновлений вместо `%APPDATA%\Fawusk` / `~/.config/Fawusk`. |
 | `FAWUSK_REPORT_PASSWORD` | Только для legacy-режима `--scan-customav --report-encrypted` и `--decrypt-report` (пароль шифрованного JSON-отчёта). |
 | `FAWUSK_GUI_EXE` | Только для opt-in GUI-тестов (`go test`), не для работы. |
@@ -59,7 +59,7 @@ fawusk --version | version
 - `--level`: только `1`, `6`, `9` (Fast / Balanced / Best; для FAW 4 — Fast / Good / Maximum). По умолчанию `6`.
 - `--recovery`: целое `0..5`, по умолчанию `0`. Для FAW 4 — проценты Reed–Solomon, для FAW 5 — XOR parity (один повреждённый chunk на parity-группу).
 - `--volume-mb`: целое `0..1048576` (размер тома в МиБ; `0` — один файл), по умолчанию `0`. Для FAW 4 и FAW 5 создаёт `<выход>.001`, `<выход>.002`, ….
-- `--password` поддерживается для FAW 4 и FAW 5 (AES-256-GCM); для остальных форматов — ошибка использования (`2`). `--codec` — только FAW 4/5. `--recovery` и `--volume-mb` — только FAW 4/5. `FAWUSK_PASSWORD` для форматов без шифрования (FAW 1–3, ZIP) архив не шифрует.
+- `--password` для `pack` поддерживается только для FAW 4 и FAW 5 (AES-256-GCM); для FAW 1–3 и ZIP создание паролем не поддерживается (ошибка использования, `2`). Для `unpack`/`list`/`verify` существующих ZIP-архивов `--password` и `FAWUSK_PASSWORD` поддерживаются в режиме чтения: ZipCrypto и WinZip AES-128/192/256. Для остальных сторонних форматов пароль не поддерживается (`2`). `--codec` — только FAW 4/5. `--recovery` и `--volume-mb` — только FAW 4/5. `FAWUSK_PASSWORD` для FAW 1–3 и ZIP-упаковки архив не шифрует; для чтения зашифрованного ZIP он работает как `--password`.
 - Внутренние/веб-токены форматов: `faw5`, `faw4` (auto), `faw4-zstd`, `faw4-lzma2`, `faw3`, `faw2`, `faw1`, `zip` (это не аргументы `--format` CLI).
 
 ## Полный CLI: команды
