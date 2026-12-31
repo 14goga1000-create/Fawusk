@@ -1,7 +1,6 @@
 package main
 
 import (
-	"archive/zip"
 	"context"
 	"encoding/xml"
 	"errors"
@@ -124,22 +123,22 @@ func validateOfficeContext(ctx context.Context, p string) error {
 	if e != nil {
 		return e
 	}
-	z, e := zip.OpenReader(p)
+	entries, closeFn, e := officeZipEntries(ctx, p)
 	if e != nil {
 		return e
 	}
-	defer z.Close()
-	if len(z.File) > 10000 {
+	defer closeFn()
+	if len(entries) > 10000 {
 		return errors.New(tr("Слишком сложный документ"))
 	}
 	hasTypes := false
 	relsCount := 0
 	var totalRead int64
-	for _, f := range z.File {
+	for _, fe := range entries {
 		if err := check(ctx); err != nil {
 			return err
 		}
-		name := strings.ReplaceAll(strings.ToLower(f.Name), "\\", "/")
+		name := strings.ReplaceAll(strings.ToLower(fe.name), "\\", "/")
 		if strings.Contains(name, "vba") || strings.Contains(name, "activex") || strings.Contains(name, "embeddings/") || strings.Contains(name, "customui/") {
 			return errors.New(tr("Документ с макросами или активным содержимым: просмотр запрещён"))
 		}
@@ -153,10 +152,10 @@ func validateOfficeContext(ctx context.Context, p string) error {
 					return errors.New(tr("Слишком сложный документ"))
 				}
 			}
-			if f.UncompressedSize64 > 1<<20 || totalRead+int64(f.UncompressedSize64) > maxOfficeXMLTotal {
+			if fe.size > 1<<20 || totalRead+int64(fe.size) > maxOfficeXMLTotal {
 				return errors.New(tr("Неверный документ"))
 			}
-			r, e := f.Open()
+			r, e := fe.open()
 			if e != nil {
 				return e
 			}
