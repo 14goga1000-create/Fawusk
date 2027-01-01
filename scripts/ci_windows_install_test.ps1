@@ -216,7 +216,7 @@ try {
     Write-Host '== Installed CLI smoke: version, pack, list, verify, unpack, repair =='
     $ver = Invoke-Cli -Exe $mainExe -CliArgs @('version') -Label 'version'
     Assert-True ($ver.StdOut -match 'Fawusk 1.2') "version output: $($ver.StdOut)"
-    Assert-True ($ver.StdOut -match 'engine 4\.4\.0') "version engine: $($ver.StdOut)"
+    Assert-True ($ver.StdOut -match 'engine 4\.5\.0') "version engine: $($ver.StdOut)"
 
     $srcDir = Join-Path $work 'src'
     New-Item -ItemType Directory -Force -Path (Join-Path $srcDir 'sub') | Out-Null
