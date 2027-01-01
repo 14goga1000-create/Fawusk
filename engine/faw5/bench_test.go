@@ -135,3 +135,11 @@ func BenchmarkFaw5Verify(b *testing.B) {
 		a.Close()
 	}
 }
+
+func BenchmarkPBKDF2(b *testing.B) {
+	salt := []byte("0123456789abcdef")
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_ = pbkdf2SHA256([]byte("correct horse battery staple"), salt, 10000, 32)
+	}
+}
