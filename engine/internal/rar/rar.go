@@ -23,6 +23,8 @@ type Options struct {
 	// BufferSize is the size of the read buffer for volume data.
 	// 0 selects the default.
 	BufferSize int
+	// Password enables read-only decryption of RAR5 AES-256 encrypted files.
+	Password string
 }
 
 // LinkType classifies filesystem links stored as archive entries.
@@ -53,6 +55,7 @@ var (
 	ErrArchiveEncrypted      = errors.New("rar: archive headers are encrypted, password required")
 	ErrArchivedFileEncrypted = errors.New("rar: archived file is encrypted, password required")
 	ErrBadPassword           = errors.New("rar: bad password")
+	ErrWrongPassword         = ErrBadPassword
 	ErrCorruptEncryptData    = errors.New("rar: corrupt encryption data")
 	ErrNotFirstVolume        = errors.New("rar: not the first volume of a multi-volume archive")
 	ErrUnsupported           = errors.New("rar: unsupported compression variant")
@@ -105,6 +108,13 @@ type blockHeader struct {
 	encrypted    bool
 	solid        bool
 	arcSolid     bool
+	hasCrypt     bool
+	cryptFlags   byte
+	kdfCount     byte
+	salt         [16]byte
+	iv           [16]byte
+	check        [12]byte
+	hasCheck     bool
 	hasCRC       bool
 	crc          uint32
 	packedSize   int64
@@ -237,6 +247,9 @@ func newRarReader(src io.Reader, size int64, vs *volumeSet, opts Options) (*Read
 		r.parser = &archive3{}
 	case 1:
 		r.parser = &archive5{}
+		if a5, ok := r.parser.(*archive5); ok {
+			a5.password = r.opt.Password
+		}
 	default:
 		return nil, ErrNoSignature
 	}
@@ -415,6 +428,8 @@ type entryReader struct {
 	limited   bool
 	remaining int64
 	checkCRC  bool
+	useMAC    bool
+	macKey    [32]byte
 	wantCRC   uint32
 	crc       hash.Hash32
 	isDir     bool
@@ -426,9 +441,15 @@ type entryReader struct {
 
 func (e *entryReader) finish() {
 	e.done = true
-	if e.checkCRC && e.crc.Sum32() != e.wantCRC {
-		e.err = ErrBadChecksum
-		return
+	if e.checkCRC {
+		got := e.crc.Sum32()
+		if e.useMAC {
+			got = rar5MAC(e.macKey, got)
+		}
+		if got != e.wantCRC {
+			e.err = ErrBadChecksum
+			return
+		}
 	}
 	e.err = io.EOF
 }
@@ -534,10 +555,31 @@ func (r *Reader) startEntry(h *blockHeader) error {
 	if h.isDir {
 		return nil
 	}
-	if h.encrypted || e.headerErr != nil {
+	if e.headerErr != nil {
 		return nil
 	}
 	var src io.Reader = r.packed
+	var byteSrc byteSource = r.packed
+	if h.encrypted {
+		if !h.hasCrypt || r.opt.Password == "" {
+			return nil
+		}
+		key, hashKey, wantCheck, err := rar5DeriveKey(r.opt.Password, h.salt[:], int(h.kdfCount))
+		if err != nil {
+			return err
+		}
+		if h.hasCheck && !ctEqualBytes(wantCheck[:], h.check[:8]) {
+			return ErrWrongPassword
+		}
+		if h.cryptFlags&0x2 != 0 {
+			e.useMAC = true
+			e.macKey = hashKey
+		}
+		e.encrypted = false
+		dec := newCBCDecryptReader(r.packed, key, h.iv)
+		src = dec
+		byteSrc = dec
+	}
 	if h.method != 0 {
 		win := h.winSize
 		if !h.solid && !h.unknownSize && win > h.unpackedSize {
@@ -550,7 +592,7 @@ func (r *Reader) startEntry(h *blockHeader) error {
 			r.wnd = &decodeWnd{}
 		}
 		p := &decParams{
-			src:          r.packed,
+			src:          byteSrc,
 			ver:          h.decVer,
 			winSize:      int(win),
 			reset:        !h.solid,

@@ -19,6 +19,7 @@ type volReader struct {
 	pos       int
 	end       int
 	off       int64
+	hdrDec    *cbcDecryptReader
 	err       error
 	ver       int // 0 = RAR 1.5-4.x, 1 = RAR 5.x
 	blockLeft int64
@@ -130,7 +131,7 @@ func (v *volReader) scanSignature() (int, error) {
 }
 
 // hdrByte reads one byte of header data (not bounded by blockLeft).
-func (v *volReader) hdrByte() (byte, error) {
+func (v *volReader) rawHdrByte() (byte, error) {
 	if v.pos == v.end {
 		if err := v.fill(); err != nil {
 			return 0, err
@@ -144,7 +145,7 @@ func (v *volReader) hdrByte() (byte, error) {
 
 // hdrFull reads len(p) bytes of header data. It returns io.EOF only when no
 // bytes at all could be read, and io.ErrUnexpectedEOF on partial reads.
-func (v *volReader) hdrFull(p []byte) error {
+func (v *volReader) rawHdrFull(p []byte) error {
 	total := 0
 	for len(p) > 0 {
 		if v.pos == v.end {

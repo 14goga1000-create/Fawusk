@@ -66,25 +66,39 @@ type r5header struct {
 }
 
 type archive5 struct {
-	multi  bool
-	solid  bool
-	volNum int
+	multi            bool
+	solid            bool
+	volNum           int
+	password         string
+	encryptedHeaders bool
+	hdrKey           [32]byte
 }
 
 func (a *archive5) useOldNaming() bool { return false }
 
 func (a *archive5) initVolume(v *volReader, volNum int) (int, error) {
-	h, err := a.readHeader(v)
-	if err != nil {
-		if err == io.EOF {
-			return -1, fmt.Errorf("%w: missing archive header", ErrCorruptHeader)
+	var h *r5header
+	for {
+		var err error
+		h, err = a.readHeader(v)
+		if err != nil {
+			if err == io.EOF {
+				return -1, fmt.Errorf("%w: missing archive header", ErrCorruptHeader)
+			}
+			return -1, err
 		}
-		return -1, err
+		if h.htype == r5BlockEncrypt {
+			if a.password == "" {
+				return -1, ErrArchiveEncrypted
+			}
+			if err := a.setupCryptHeader(h.data); err != nil {
+				return -1, err
+			}
+			continue
+		}
+		break
 	}
 	v.blockLeft = h.dataSize
-	if h.htype == r5BlockEncrypt {
-		return -1, ErrArchiveEncrypted
-	}
 	if h.htype != r5BlockMain {
 		return -1, fmt.Errorf("%w: missing archive header", ErrCorruptHeader)
 	}
@@ -108,6 +122,12 @@ func (a *archive5) initVolume(v *volReader, volNum int) (int, error) {
 }
 
 func (a *archive5) readHeader(v *volReader) (*r5header, error) {
+	if a.encryptedHeaders {
+		if err := a.beginEncryptedHeader(v); err != nil {
+			return nil, err
+		}
+		defer func() { v.hdrDec = nil }()
+	}
 	var crcBuf [4]byte
 	if err := v.hdrFull(crcBuf[:]); err != nil {
 		if err == io.EOF {
@@ -328,7 +348,7 @@ func (a *archive5) parseFileHeader(h *r5header) (*blockHeader, error) {
 		switch e.ftype {
 		case r5ExtraCrypt:
 			b.encrypted = true
-			if err := parseR5Crypt(e.data); err != nil {
+			if err := parseR5Crypt(b, e.data); err != nil {
 				b.errs = append(b.errs, err)
 			}
 		case r5ExtraHash:
@@ -354,7 +374,7 @@ func (a *archive5) parseFileHeader(h *r5header) (*blockHeader, error) {
 	return b, nil
 }
 
-func parseR5Crypt(data []byte) error {
+func parseR5Crypt(b *blockHeader, data []byte) error {
 	c := &cursor{b: data}
 	ver, ok := c.vint()
 	if !ok {
@@ -370,14 +390,26 @@ func parseR5Crypt(data []byte) error {
 	if c.rem() < 33 {
 		return fmt.Errorf("%w: short encryption record", ErrCorruptEncryptData)
 	}
-	c.take(1)  // KDF count
-	c.take(16) // salt
-	c.take(16) // IV
+	kdfByte, _ := c.u8()
+	salt := c.take(16)
+	iv := c.take(16)
+	var chk []byte
 	if flags&0x1 != 0 {
 		if c.rem() < 12 {
 			return fmt.Errorf("%w: short encryption record", ErrCorruptEncryptData)
 		}
-		c.take(12) // password check value
+		chk = c.take(12)
+	}
+	if b != nil {
+		b.hasCrypt = true
+		b.cryptFlags = byte(flags)
+		b.kdfCount = kdfByte
+		copy(b.salt[:], salt)
+		copy(b.iv[:], iv)
+		if flags&0x1 != 0 {
+			b.hasCheck = true
+			copy(b.check[:], chk)
+		}
 	}
 	return nil
 }
