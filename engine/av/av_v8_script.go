@@ -2,8 +2,8 @@ package av
 
 func avV8AnalyzeScript(a *avRun, name, lang string, b []byte) {
 	low := avV6Lower(b)
-	if avV5Any(low, "set-mppreference", "add-mppreference", "windefend", "disablespyware") &&
-		avV5Any(low, "disable", "exclusion", "stop-service", "sc stop", "advfirewall") {
+	if avV5Any(low, "windefend", "disablespyware", "sc stop windefend", "stop-service windefend") ||
+		(avV5Any(low, "set-mppreference", "add-mppreference") && avV5Any(low, "disable", "exclusion") && !avV5Any(low, "$false")) {
 		a.addWithMeta("high", "DEFENDER_TAMPER", name, "Script disables or weakens antivirus/firewall protection", "malware", 50, avFindingMeta{Confidence: "high", Tags: []string{"v8", "script", "evasion", "defender"}})
 	}
 	if avV5Any(low, "fodhelper", "computerdefaults", "sdclt", "eventvwr", "wsreset") &&
