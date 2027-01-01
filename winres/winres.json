@@ -14,7 +14,7 @@
           "name": "Fawusk.Archiver",
           "version": "4.4.0.0"
         },
-        "description": "Fawusk RC 1",
+        "description": "Fawusk 1.0",
         "minimum-os": "win10",
         "execution-level": "as invoker",
         "ui-access": false,
@@ -41,11 +41,11 @@
         },
         "info": {
           "0409": {
-            "FileDescription": "Fawusk RC 1 - portable archiver",
-            "FileVersion": "4.4.0.0 (rc 1)",
+            "FileDescription": "Fawusk 1.0 - portable archiver",
+            "FileVersion": "4.4.0.0 (1.0)",
             "ProductName": "Fawusk",
-            "ProductVersion": "rc 1",
-            "OriginalFilename": "Fawusk-rc1.exe",
+            "ProductVersion": "1.0",
+            "OriginalFilename": "Fawusk-1.0.exe",
             "InternalName": "Fawusk",
             "Comments": "Engine 4.4.0: lightweight console CLI (FAW 5 and ZIP fast mode), in-app update download and installer launch, FAW 5 recovery records and multi-volume .faw.001 archives, browser FAW 5 editor, faster startup, What's new dialog, PE folder viewer, FAW 5/4/ZIP/7z/RAR readers and CustomAV v7."
           }

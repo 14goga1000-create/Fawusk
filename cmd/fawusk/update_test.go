@@ -21,7 +21,8 @@ func TestUpdateVersionParseAndChannel(t *testing.T) {
 		{"alpha0.15", true, 0, 15},
 		{"alpha-0.16-main", true, 0, 16},
 		{"Alpha0.9.2", true, 0, 9},
-		{"v1.0", false, 0, 0},
+		{"v1.0", true, 3001, 0},
+		{"v1.1", true, 3001, 1},
 	}
 	for _, c := range cases {
 		maj, min, ok := parseUpdateVersion(c.in)
@@ -44,7 +45,10 @@ func TestUpdateCheckAgainstMockAPI(t *testing.T) {
 	curMaj, curMin := currentUpdateVersion()
 	next := fmt.Sprintf("alpha-0.%d", curMin+1)
 	nextLabel := fmt.Sprintf("alpha 0.%d", curMin+1)
-	if curMaj >= 2000 {
+	if curMaj >= 3000 {
+		next = fmt.Sprintf("%d.%d", curMaj-3000, curMin+1)
+		nextLabel = next
+	} else if curMaj >= 2000 {
 		next = fmt.Sprintf("rc-%d.%d", curMaj-2000, curMin+1)
 		nextLabel = fmt.Sprintf("RC %d.%d", curMaj-2000, curMin+1)
 	} else if curMaj >= 1000 {
@@ -102,7 +106,7 @@ func TestUpdateSnoozeAndNewerVersion(t *testing.T) {
 	if !shouldPromptUpdate(now.Add(72*time.Hour), info, st) {
 		t.Fatal("prompt expected after 3 days")
 	}
-	newer := updateInfo{Tag: "alpha-0.17", Label: "alpha 0.17", Major: 0, Minor: 17}
+	newer := updateInfo{Tag: "1.1", Label: "1.1", Major: 3001, Minor: 1}
 	if !shouldPromptUpdate(now.Add(time.Hour), newer, st) {
 		t.Fatal("newer release should prompt immediately")
 	}

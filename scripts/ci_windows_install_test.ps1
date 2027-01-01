@@ -1,4 +1,4 @@
-# Windows CI install/integration test for the Fawusk RC 1 NSIS installer.
+# Windows CI install/integration test for the Fawusk 1.0 NSIS installer.
 # Expects a clean runner (or -AllowExistingUninstall): installs silently, verifies
 # files/registry/icons/shortcuts, runs the installed CLI (pack/list/verify/unpack/repair
 # plus corrupt+repair), reinstalls over the existing install, then silently uninstalls
@@ -24,7 +24,7 @@ $desktopShortcut = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Fawusk.l
 $startMenuDir = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Fawusk'
 $startMenuShortcut = Join-Path $startMenuDir 'Fawusk.lnk'
 
-$mainExe = Join-Path $InstallDir 'Fawusk-rc1.exe'
+$mainExe = Join-Path $InstallDir 'Fawusk-1.0.exe'
 $launcherExe = Join-Path $InstallDir 'Fawusk.exe'
 $uninstaller = Join-Path $InstallDir 'Uninstall.exe'
 
@@ -39,10 +39,10 @@ if (-not [IO.Path]::IsPathRooted($ArtifactsDir)) {
 if (-not (Test-Path -LiteralPath $ArtifactsDir)) {
     throw "Artifacts directory not found: $ArtifactsDir"
 }
-$setup = Get-ChildItem -LiteralPath $ArtifactsDir -Recurse -File -Filter 'Fawusk-rc1-setup.exe' |
+$setup = Get-ChildItem -LiteralPath $ArtifactsDir -Recurse -File -Filter 'Fawusk-1.0-setup.exe' |
     Select-Object -First 1
 if (-not $setup) {
-    throw "Fawusk-rc1-setup.exe not found under $ArtifactsDir"
+    throw "Fawusk-1.0-setup.exe not found under $ArtifactsDir"
 }
 $setupPath = $setup.FullName
 
@@ -182,14 +182,14 @@ try {
     }
     Assert-True $installed 'installed files exist'
     Assert-True (Test-Path -LiteralPath $InstallDir) 'install directory exists'
-    Assert-True (Test-Path -LiteralPath $mainExe) 'Fawusk-rc1.exe exists'
+    Assert-True (Test-Path -LiteralPath $mainExe) 'Fawusk-1.0.exe exists'
     Assert-True (Test-Path -LiteralPath $launcherExe) 'Fawusk.exe launcher exists'
     Assert-True (Test-Path -LiteralPath $uninstaller) 'Uninstall.exe exists'
-    Assert-True (Test-ExeHasIcon $mainExe) 'Fawusk-rc1.exe has embedded icon resource'
+    Assert-True (Test-ExeHasIcon $mainExe) 'Fawusk-1.0.exe has embedded icon resource'
 
     $mainVi = (Get-Item -LiteralPath $mainExe).VersionInfo
-    Assert-True ($mainVi.FileVersion -like '4.4.0*') "Fawusk-rc1.exe FileVersion is $($mainVi.FileVersion)"
-    Assert-True ($mainVi.FileDescription -match 'Fawusk') "Fawusk-rc1.exe FileDescription is $($mainVi.FileDescription)"
+    Assert-True ($mainVi.FileVersion -like '4.4.0*') "Fawusk-1.0.exe FileVersion is $($mainVi.FileVersion)"
+    Assert-True ($mainVi.FileDescription -match 'Fawusk') "Fawusk-1.0.exe FileDescription is $($mainVi.FileDescription)"
 
     Write-Host '== Registry and shortcuts =='
     Assert-True (Test-Path -LiteralPath $dotFawKey) 'HKCU .faw key exists'
@@ -204,7 +204,7 @@ try {
     Assert-True ((Get-RegValue -Path $hkcrProgIdKey -Name '') -eq 'Fawusk archive') 'HKCR Fawusk.FAW default value'
 
     Assert-True (Test-Path -LiteralPath $uninstKey) 'Uninstall key exists'
-    Assert-True ((Get-RegValue -Path $uninstKey -Name 'DisplayName') -eq 'Fawusk rc 1') 'Uninstall DisplayName'
+    Assert-True ((Get-RegValue -Path $uninstKey -Name 'DisplayName') -eq 'Fawusk 1.0') 'Uninstall DisplayName'
     Assert-True ((Get-RegValue -Path $uninstKey -Name 'DisplayVersion') -eq '4.4.0') 'Uninstall DisplayVersion'
     Assert-True ((Get-RegValue -Path $uninstKey -Name 'InstallLocation') -eq $InstallDir) 'Uninstall InstallLocation'
     Assert-True (Test-Path -LiteralPath $appPathsKey) 'App Paths key exists'
@@ -215,7 +215,7 @@ try {
 
     Write-Host '== Installed CLI smoke: version, pack, list, verify, unpack, repair =='
     $ver = Invoke-Cli -Exe $mainExe -CliArgs @('version') -Label 'version'
-    Assert-True ($ver.StdOut -match 'Fawusk rc 1') "version output: $($ver.StdOut)"
+    Assert-True ($ver.StdOut -match 'Fawusk 1.0') "version output: $($ver.StdOut)"
     Assert-True ($ver.StdOut -match 'engine 4\.4\.0') "version engine: $($ver.StdOut)"
 
     $srcDir = Join-Path $work 'src'
@@ -287,7 +287,7 @@ try {
     Assert-True $stillThere 'files exist after reinstall'
     Assert-True ((Get-FileHash -LiteralPath $mainExe -Algorithm SHA256).Hash -eq $hashBefore) 'installed exe hash unchanged after reinstall'
     $ver2 = Invoke-Cli -Exe $mainExe -CliArgs @('version') -Label 'version after reinstall'
-    Assert-True ($ver2.StdOut -match 'Fawusk rc 1') "version after reinstall: $($ver2.StdOut)"
+    Assert-True ($ver2.StdOut -match 'Fawusk 1.0') "version after reinstall: $($ver2.StdOut)"
     Assert-True (Test-Path -LiteralPath $progIdKey) 'ProgID still exists after reinstall'
 
     Write-Host '== Silent uninstall (Uninstall.exe /S) =='
@@ -300,7 +300,7 @@ try {
         (-not (Test-Path -LiteralPath $progIdKey))
     }
     Assert-True $removed 'install dir and registry keys removed'
-    Assert-True (-not (Test-Path -LiteralPath $mainExe)) 'Fawusk-rc1.exe removed'
+    Assert-True (-not (Test-Path -LiteralPath $mainExe)) 'Fawusk-1.0.exe removed'
     Assert-True (-not (Test-Path -LiteralPath $launcherExe)) 'Fawusk.exe removed'
     Assert-True (-not (Test-Path -LiteralPath $uninstaller)) 'Uninstall.exe removed'
     Assert-True (-not (Test-Path -LiteralPath $desktopShortcut)) 'desktop shortcut removed'

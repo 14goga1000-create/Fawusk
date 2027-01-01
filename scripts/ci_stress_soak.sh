@@ -46,7 +46,7 @@ echo "== Build CLI =="
 
 mkdir -p "$WORK/data" "$WORK/vol-data" "$WORK/interrupt-src"
 head -c 6291456 /dev/urandom > "$WORK/data/large.bin"
-printf 'rc1 stress small file\n' > "$WORK/data/note.txt"
+printf '1.0 stress small file\n' > "$WORK/data/note.txt"
 head -c 2621440 /dev/urandom > "$WORK/vol-data/vol.bin"
 truncate -s 268435456 "$WORK/interrupt-src/big.bin"
 

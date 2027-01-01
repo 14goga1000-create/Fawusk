@@ -129,11 +129,11 @@ func TestDownloadUpdateInstallerRejectsChecksumMismatch(t *testing.T) {
 func TestCheckLatestUpdateSelectsInstallerAndChecksum(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`[{"tag_name":"rc2","name":"Fawusk RC 2","html_url":"https://example.invalid/release","draft":false,"prerelease":true,"assets":[` +
-			`{"name":"Fawusk-rc2.exe","browser_download_url":"https://example.invalid/Fawusk-rc2.exe","size":100},` +
-			`{"name":"Fawusk-rc2-setup.exe","browser_download_url":"https://example.invalid/Fawusk-rc2-setup.exe","size":321},` +
-			`{"name":"Fawusk-rc2-linux-x64-installer.run","browser_download_url":"https://example.invalid/Fawusk-rc2-linux-x64-installer.run","size":654},` +
-			`{"name":"Fawusk-cli-rc2.exe","browser_download_url":"https://example.invalid/Fawusk-cli-rc2.exe","size":111},` +
+		_, _ = w.Write([]byte(`[{"tag_name":"1.1","name":"Fawusk 1.1","html_url":"https://example.invalid/release","draft":false,"prerelease":true,"assets":[` +
+			`{"name":"Fawusk-1.1.exe","browser_download_url":"https://example.invalid/Fawusk-1.1.exe","size":100},` +
+			`{"name":"Fawusk-1.1-setup.exe","browser_download_url":"https://example.invalid/Fawusk-1.1-setup.exe","size":321},` +
+			`{"name":"Fawusk-1.1-linux-x64-installer.run","browser_download_url":"https://example.invalid/Fawusk-1.1-linux-x64-installer.run","size":654},` +
+			`{"name":"Fawusk-cli-1.1.exe","browser_download_url":"https://example.invalid/Fawusk-cli-1.1.exe","size":111},` +
 			`{"name":"SHA256SUMS.txt","browser_download_url":"https://example.invalid/SHA256SUMS.txt","size":371}` +
 			`]}]`))
 	}))
@@ -145,15 +145,15 @@ func TestCheckLatestUpdateSelectsInstallerAndChecksum(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("checkLatestUpdate ok=%v err=%v", ok, err)
 	}
-	if info.Tag != "rc2" || info.Label != "RC 2" {
+	if info.Tag != "1.1" || info.Label != "1.1" {
 		t.Fatalf("unexpected info %+v", info)
 	}
 	if runtime.GOOS == "windows" {
-		if info.AssetName != "Fawusk-rc2-setup.exe" || info.AssetSize != 321 {
+		if info.AssetName != "Fawusk-1.1-setup.exe" || info.AssetSize != 321 {
 			t.Fatalf("windows asset %+v", info)
 		}
 	} else {
-		if info.AssetName != "Fawusk-rc2-linux-x64-installer.run" || info.AssetSize != 654 {
+		if info.AssetName != "Fawusk-1.1-linux-x64-installer.run" || info.AssetSize != 654 {
 			t.Fatalf("linux asset %+v", info)
 		}
 	}

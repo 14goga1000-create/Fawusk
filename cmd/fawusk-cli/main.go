@@ -16,7 +16,7 @@ import (
 	fmt "fawusk/cmd/fawusk-cli/litefmt"
 )
 
-const versionText = "Fawusk CLI rc 1 (Engine 4.4.0)"
+const versionText = "Fawusk CLI 1.0 (Engine 4.4.0)"
 
 const (
 	maxEntries    = 1_000_000

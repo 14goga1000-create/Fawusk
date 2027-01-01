@@ -70,8 +70,8 @@ trap 'rm -rf "$WORK"' EXIT
 echo "== Versions =="
 /usr/bin/fawusk --version | tee "$WORK/fawusk-version.txt"
 /usr/bin/fawusk-cli --version | tee "$WORK/fawusk-cli-version.txt"
-grep -q 'Fawusk rc 1' "$WORK/fawusk-version.txt"
-grep -q 'Fawusk CLI rc 1' "$WORK/fawusk-cli-version.txt"
+grep -q 'Fawusk 1.0' "$WORK/fawusk-version.txt"
+grep -q 'Fawusk CLI 1.0' "$WORK/fawusk-cli-version.txt"
 rpm -q fawusk
 
 mkdir -p "$WORK/src/sub"
@@ -108,7 +108,7 @@ echo "== Reinstall/update =="
 test -x /usr/bin/fawusk
 test -x /usr/bin/fawusk-cli
 /usr/bin/fawusk-cli --version > "$WORK/fawusk-cli-version-2.txt"
-grep -q 'Fawusk CLI rc 1' "$WORK/fawusk-cli-version-2.txt"
+grep -q 'Fawusk CLI 1.0' "$WORK/fawusk-cli-version-2.txt"
 
 echo "== Remove =="
 "${DNF[@]}" remove fawusk
