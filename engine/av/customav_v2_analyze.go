@@ -40,6 +40,7 @@ func (a *avRun) runV2Analyzers(name string, b []byte, full bool, ext, kind strin
 			avV8AnalyzeScript(a, name, lang, b)
 			avV8AnalyzeScript2(a, name, lang, b)
 			avV8AnalyzeScript3(a, name, lang, b)
+			avV8AnalyzeScript4(a, name, lang, b)
 		}
 		if kind == "pe" {
 			avAnalyzePEv2(a, name, b, an)
