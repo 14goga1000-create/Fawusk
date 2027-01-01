@@ -43,6 +43,9 @@ func openUpdateURL(url string) {
 }
 
 func handleStartupUpdatePrompt() {
+	if modalWindowOpen() {
+		return
+	}
 	pendingUpdateMu.Lock()
 	info := pendingUpdate
 	ok := hasPending

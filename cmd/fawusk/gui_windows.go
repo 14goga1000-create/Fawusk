@@ -845,8 +845,14 @@ func resumePendingUpdates() {
 	mu.Lock()
 	has := pendingProgress != nil || len(statusUpdates) > 0
 	mu.Unlock()
+	pendingUpdateMu.Lock()
+	hasUpdate := hasPending
+	pendingUpdateMu.Unlock()
 	if has {
 		post.Call(mainWindow, wmUpdate, 0, 0)
+	}
+	if hasUpdate {
+		post.Call(mainWindow, wmUpdateCheck, 0, 0)
 	}
 }
 

@@ -21,7 +21,8 @@ func TestUpdateVersionParseAndChannel(t *testing.T) {
 		{"alpha0.15", true, 0, 15},
 		{"alpha-0.16-main", true, 0, 16},
 		{"Alpha0.9.2", true, 0, 9},
-		{"v1.0", false, 0, 0},
+		{"v1.0", true, 3001, 0},
+		{"v1.1", true, 3001, 1},
 	}
 	for _, c := range cases {
 		maj, min, ok := parseUpdateVersion(c.in)

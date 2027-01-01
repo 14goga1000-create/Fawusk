@@ -25,6 +25,7 @@ var updateAPIURL = "https://api.github.com/repos/14goga1000-create/Fawusk/releas
 var updateHTTPClient = &http.Client{Timeout: 12 * time.Second}
 
 var updateVersionRE = regexp.MustCompile(`(?i)(alpha|beta|rc)[\s._-]*(\d+)(?:\.(\d+))?`)
+var updateStableVersionRE = regexp.MustCompile(`(?i)^v?(\d+)\.(\d+)(?:-main)?$`)
 
 type updateInfo struct {
 	Tag         string
@@ -59,6 +60,16 @@ type updateState struct {
 var updateStateMu sync.Mutex
 
 func parseUpdateVersion(s string) (major, minor int, ok bool) {
+	if m := updateStableVersionRE.FindStringSubmatch(s); len(m) == 3 {
+		a, e1 := strconv.Atoi(m[1])
+		b, e2 := strconv.Atoi(m[2])
+		if e1 == nil && e2 == nil {
+			if a == 0 || a >= 1000 {
+				return a, b, true
+			}
+			return 3000 + a, b, true
+		}
+	}
 	m := updateVersionRE.FindStringSubmatch(s)
 	if len(m) < 3 || m[2] == "" {
 		return 0, 0, false
@@ -100,6 +111,9 @@ func parseUpdateVersion(s string) (major, minor int, ok bool) {
 }
 
 func formatUpdateLabel(major, minor int) string {
+	if major >= 3000 {
+		return fmt.Sprintf("%d.%d", major-3000, minor)
+	}
 	if major >= 2000 {
 		if minor > 0 {
 			return fmt.Sprintf("RC %d.%d", major-2000, minor)
@@ -220,10 +234,20 @@ func shouldPromptUpdate(now time.Time, info updateInfo, st updateState) bool {
 	return false
 }
 
+func updateSnoozeKey(info updateInfo) string {
+	if info.Major >= 3000 {
+		if info.Label != "" {
+			return info.Label
+		}
+		return formatUpdateLabel(info.Major, info.Minor)
+	}
+	return fmt.Sprintf("%d.%d", info.Major, info.Minor)
+}
+
 func snoozeUpdate(now time.Time, info updateInfo) error {
 	return saveUpdateState(updateState{
 		SnoozedUntil:   now.Add(72 * time.Hour).Unix(),
-		SnoozedVersion: fmt.Sprintf("%d.%d", info.Major, info.Minor),
+		SnoozedVersion: updateSnoozeKey(info),
 	})
 }
 
