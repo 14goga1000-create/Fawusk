@@ -187,3 +187,10 @@ Delivered in 0.4.0 (working tree):
 - **Pinned golden fixtures:** faw5/testdata/golden_plain.faw5 (602 B, sha256 965baa6f557b92286c793f864821349b3fe346434129d4d0297141a41b82af44) and faw5/testdata/golden_encrypted.faw5 (1455 B, sha256 d7d6b8c8e82e7f6222bbfeb9ee3e88d3f4d1c31fd17a80cc271d2ef39e5fbe2d, encrypted + recovery). faw5/golden_test.go opens/verifies/reads/extracts both and pins wrong/missing-password errors and recovery flags.
 - Any future FAW 5 change requires a new format version and new golden fixtures; v5 is closed for 1.0/RC.
 
+
+## Engine 4.5.0 / v1.2 notes
+- Engine/lawo-av/faweng version 4.5.0; FAW 5 format version stays 5.
+- Read-only encrypted foreign archives: ZIP ZipCrypto + WinZip AES-128/192/256 (engine/internal/zip, zipfast additive password API, CLI/Web UI/preview); RAR5 AES payload + encrypted headers (rar.Options.Password, CRC32 MAC, PswCheck, per-header IV); 7z AES data + encrypted headers (7zAES coder, SHA-256 KDF, sevenzip.Options.Password). Tests on real fixtures: rar5_aes.rar, rar5_aes_headers.rar, 7z_aes.7z, 7z_aes_headers.7z, ZIP fixtures.
+- CustomAV v8 waves 1-6: script/PE detectors DEFENDER_TAMPER, UAC_BYPASS_CHAIN, TELEGRAM_BOT_EXFIL, BROWSER_MULTI_STEAL, CLIPBOARD_KEYLOG_CHAIN, REVERSE_SHELL_CHAIN, CRYPTOMINER_MARKER, SSH_KEY_STEAL_OR_PERSIST, LINUX_PERSIST_DOWNLOAD, PE_KEYLOGGER_CHAIN, PE_CREDENTIAL_DUMP; env-gated corpus/evidence tests (FAW_V8_CORPUS=1), FP audit 1200 clean files = 0, EICAR 100.
+- Leak/soak tests: faw5/mem_stress_test.go, av/mem_stress_test.go (FAW_MEM_STRESS=1); no confirmed leak fixes yet.
+- Engine 4.4.0 freeze spec v5 remains unchanged (additive read APIs only).

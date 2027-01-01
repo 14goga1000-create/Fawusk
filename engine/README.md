@@ -233,3 +233,10 @@ See `ROADMAP.md`. Current milestone: **Engine 2.1.0 / lawo-av/2.1.0 / Fawusk Bet
 - zipfast: additive OpenWithPassword(path,password), OpenReaderAtPassword, Reader.OpenPassword(name,password), Entry.Encrypted, ErrPassword; existing API unchanged.
 - Tests: internal/zip crypto_read_test.go + zipenc_test.go (ZipCrypto, AES-128/192/256, wrong/missing password, binary payloads). 7z/RAR encrypted read not yet implemented.
 
+
+## Engine 4.5.0 / v1.2 notes
+- Engine/lawo-av/faweng version 4.5.0; FAW 5 format version stays 5.
+- Read-only encrypted foreign archives: ZIP ZipCrypto + WinZip AES-128/192/256 (engine/internal/zip, zipfast additive password API, CLI/Web UI/preview); RAR5 AES payload + encrypted headers (rar.Options.Password, CRC32 MAC, PswCheck, per-header IV); 7z AES data + encrypted headers (7zAES coder, SHA-256 KDF, sevenzip.Options.Password). Tests on real fixtures: rar5_aes.rar, rar5_aes_headers.rar, 7z_aes.7z, 7z_aes_headers.7z, ZIP fixtures.
+- CustomAV v8 waves 1-6: script/PE detectors DEFENDER_TAMPER, UAC_BYPASS_CHAIN, TELEGRAM_BOT_EXFIL, BROWSER_MULTI_STEAL, CLIPBOARD_KEYLOG_CHAIN, REVERSE_SHELL_CHAIN, CRYPTOMINER_MARKER, SSH_KEY_STEAL_OR_PERSIST, LINUX_PERSIST_DOWNLOAD, PE_KEYLOGGER_CHAIN, PE_CREDENTIAL_DUMP; env-gated corpus/evidence tests (FAW_V8_CORPUS=1), FP audit 1200 clean files = 0, EICAR 100.
+- Leak/soak tests: faw5/mem_stress_test.go, av/mem_stress_test.go (FAW_MEM_STRESS=1); no confirmed leak fixes yet.
+- Engine 4.4.0 freeze spec v5 remains unchanged (additive read APIs only).
