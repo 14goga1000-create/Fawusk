@@ -45,7 +45,10 @@ func TestUpdateCheckAgainstMockAPI(t *testing.T) {
 	curMaj, curMin := currentUpdateVersion()
 	next := fmt.Sprintf("alpha-0.%d", curMin+1)
 	nextLabel := fmt.Sprintf("alpha 0.%d", curMin+1)
-	if curMaj >= 2000 {
+	if curMaj >= 3000 {
+		next = fmt.Sprintf("%d.%d", curMaj-3000, curMin+1)
+		nextLabel = next
+	} else if curMaj >= 2000 {
 		next = fmt.Sprintf("rc-%d.%d", curMaj-2000, curMin+1)
 		nextLabel = fmt.Sprintf("RC %d.%d", curMaj-2000, curMin+1)
 	} else if curMaj >= 1000 {
@@ -103,7 +106,7 @@ func TestUpdateSnoozeAndNewerVersion(t *testing.T) {
 	if !shouldPromptUpdate(now.Add(72*time.Hour), info, st) {
 		t.Fatal("prompt expected after 3 days")
 	}
-	newer := updateInfo{Tag: "alpha-0.17", Label: "alpha 0.17", Major: 0, Minor: 17}
+	newer := updateInfo{Tag: "1.3", Label: "1.3", Major: 3001, Minor: 3}
 	if !shouldPromptUpdate(now.Add(time.Hour), newer, st) {
 		t.Fatal("newer release should prompt immediately")
 	}

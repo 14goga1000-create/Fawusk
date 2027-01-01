@@ -27,6 +27,9 @@ func TestUpdateVersionBetaParsing(t *testing.T) {
 		{"rc-1", 2001, 0, true, "RC 1"},
 		{"beta1.1", 1001, 1, true, "Beta 1.1"},
 		{"v1.0.0", 0, 0, false, ""},
+		{"v1.0", 3001, 0, true, "1.0"},
+		{"v1.1", 3001, 1, true, "1.1"},
+		{"1.2", 3001, 2, true, "1.2"},
 	}
 	for _, c := range cases {
 		maj, min, ok := parseUpdateVersion(c.in)
@@ -46,7 +49,7 @@ func TestUpdateVersionBetaParsing(t *testing.T) {
 		t.Fatal("alpha 0.27 must not be newer than beta 1")
 	}
 	curMaj, curMin := currentUpdateVersion()
-	if curMaj != 2001 || curMin != 0 {
-		t.Fatalf("current appVersion %q should parse as RC 1, got %d.%d", appVersion, curMaj, curMin)
+	if curMaj != 3001 || curMin != 2 {
+		t.Fatalf("current appVersion %q should parse as 1.2, got %d.%d", appVersion, curMaj, curMin)
 	}
 }
