@@ -41,10 +41,10 @@ func reviewProc(h uintptr, m uint32, w, l uintptr) uintptr {
 		switch int(w & 0xffff) {
 		case packReviewCancel, 2:
 			proc(user, "DestroyWindow").Call(h)
-		case packReviewSave:
+		case packReviewSave, 1:
 			skip, _, _ := send.Call(packReviewControls[packReviewSkip], 0xf0, 0, 0)
 			if skip == 1 {
-				answer, _, _ := proc(user, "MessageBoxW").Call(h, ptr(u(tr("Создать архив без антивирусной проверки на свой риск?\n\nЭто не означает, что содержимое безопасно. Проверки путей и целостности остаются включёнными."))), ptr(u("CustomAV")), 0x134)
+				answer := messageBox(h, "CustomAV", tr("Создать архив без антивирусной проверки на свой риск?\n\nЭто не означает, что содержимое безопасно. Проверки путей и целостности остаются включёнными."), 0x134)
 				if answer != 6 {
 					return 0
 				}

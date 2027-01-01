@@ -1503,7 +1503,7 @@ function showWeakOffer() {
     openModal(weakText('Режим слабого ПК', 'Weak PC mode'), body, [
         { label: weakText('Не сейчас', 'Not now'), cls: 'ghost', id: 'weakNo', act: function () { closeModal(); postWeakChoice(false); } },
         { label: weakText('Включить', 'Enable'), cls: 'primary', id: 'weakYes', act: function () { closeModal(); postWeakChoice(true); } }
-    ], false, { opener: null });
+    ], false, { opener: null, onDismiss: function () { closeModal(); postWeakChoice(false); } });
 }
 
 function renderAll() {

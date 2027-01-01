@@ -45,7 +45,7 @@ func encControl(parent uintptr, id int, class, caption string, style uintptr, x,
 }
 
 func encMessage(parent uintptr, body string) {
-	proc(user, "MessageBoxW").Call(parent, ptr(u(body)), ptr(u(tr("Зашифрованный отчёт"))), 0x30)
+	messageBox(parent, tr("Зашифрованный отчёт"), body, 0x30)
 }
 
 // encDialogAccept validates the fields and closes the dialog with the password.

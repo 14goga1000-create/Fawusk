@@ -106,7 +106,7 @@ func TestUpdateSnoozeAndNewerVersion(t *testing.T) {
 	if !shouldPromptUpdate(now.Add(72*time.Hour), info, st) {
 		t.Fatal("prompt expected after 3 days")
 	}
-	newer := updateInfo{Tag: "1.3", Label: "1.3", Major: 3001, Minor: 3}
+	newer := updateInfo{Tag: "1.4", Label: "1.4", Major: 3001, Minor: 4}
 	if !shouldPromptUpdate(now.Add(time.Hour), newer, st) {
 		t.Fatal("newer release should prompt immediately")
 	}

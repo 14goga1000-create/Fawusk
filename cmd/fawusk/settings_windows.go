@@ -143,7 +143,7 @@ func cfgProc(h uintptr, m uint32, w, l uintptr) uintptr {
 	case 0x111:
 		id := int(w & 0xffff)
 		switch id {
-		case int(cfgSave):
+		case int(cfgSave), 1:
 			c, _, _ := send.Call(cfgControls[int(cfgCPU)], 0x147, 0, 0)
 			m, _, _ := send.Call(cfgControls[int(cfgMemory)], 0x147, 0, 0)
 			if c > 3 || m > 3 {
@@ -158,7 +158,7 @@ func cfgProc(h uintptr, m uint32, w, l uintptr) uintptr {
 				cur.WeakPrompted = true
 			}
 			if e := commitSettings(cur); e != nil {
-				proc(user, "MessageBoxW").Call(h, ptr(u(tr("Не удалось сохранить настройки. Изменения не применены.")+"\n\n"+e.Error())), ptr(u(tr("Настройки"))), 0x10)
+				messageBox(h, tr("Настройки"), tr("Не удалось сохранить настройки. Изменения не применены.")+"\n\n"+e.Error(), 0x10)
 				return 0
 			}
 			proc(user, "DestroyWindow").Call(h)
@@ -258,7 +258,7 @@ func cfgProc(h uintptr, m uint32, w, l uintptr) uintptr {
 // "Check for updates" tab. Updates are checked silently at startup; the tab
 // only reports results when the user presses the check button.
 func showSettings() {
-	if busy {
+	if busy || modalWindowOpen() {
 		return
 	}
 	if !cfgRegistered {

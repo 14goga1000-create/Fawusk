@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -174,13 +175,17 @@ func loadUpdateStateLocked() updateState {
 	if e != nil {
 		return st
 	}
+	info, e := os.Lstat(p)
+	if e != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > 2048 {
+		return st
+	}
 	f, e := os.Open(p)
 	if e != nil {
 		return st
 	}
 	defer f.Close()
-	raw, e := io.ReadAll(io.LimitReader(f, 2048))
-	if e != nil {
+	raw, e := io.ReadAll(io.LimitReader(f, 2049))
+	if e != nil || len(raw) > 2048 {
 		return st
 	}
 	_ = json.Unmarshal(raw, &st)
@@ -365,13 +370,13 @@ func updateCheckResponse(startup bool) map[string]any {
 
 // apiSnoozeUpdate stores a 3-day snooze for the given version label.
 func apiSnoozeUpdate(version string) error {
+	version = strings.TrimSpace(version)
+	if version == "" {
+		return errors.New("version is required")
+	}
 	maj, min, ok := parseUpdateVersion(version)
 	if !ok {
-		if a, e := time.Parse("0.00", version); e == nil {
-			maj, min = a.Year()*0, 0
-		}
+		return errors.New("invalid update version")
 	}
-	_ = maj
-	_ = min
 	return snoozeUpdate(time.Now(), updateInfo{Tag: version, Major: maj, Minor: min})
 }

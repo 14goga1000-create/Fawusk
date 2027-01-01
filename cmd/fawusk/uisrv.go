@@ -383,6 +383,10 @@ func (s *uiServer) api(w http.ResponseWriter, r *http.Request) {
 			uiError(w, 400, errors.New("version is required"))
 			return
 		}
+		if _, _, ok := parseUpdateVersion(strings.TrimSpace(req.Version)); !ok {
+			uiError(w, 400, errors.New("invalid update version"))
+			return
+		}
 		if e := apiSnoozeUpdate(req.Version); e != nil {
 			uiError(w, 500, e)
 			return

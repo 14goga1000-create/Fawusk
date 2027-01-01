@@ -137,7 +137,7 @@ func downloadUpdateInstaller(ctx context.Context, info updateInfo, progress upda
 		return "", err
 	}
 	req.Header.Set("User-Agent", "Fawusk-Updater")
-	resp, err := updateHTTPClient.Do(req)
+	resp, err := updateDownloadClient.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("download SHA256SUMS.txt: %w", err)
 	}

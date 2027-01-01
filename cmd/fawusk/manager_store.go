@@ -81,11 +81,17 @@ func managerValidTitle(s string) (string, error) {
 func loadArchiveManagerAt(path string) *archiveManager {
 	m := &archiveManager{storePath: path, passwords: map[string]string{}}
 	m.data.Version = managerStoreVersion
-	raw, err := os.ReadFile(path)
+	st, err := os.Lstat(path)
+	if err != nil || !st.Mode().IsRegular() || st.Size() <= 0 || st.Size() > managerStoreMaxBytes {
+		return m
+	}
+	f, err := os.Open(path)
 	if err != nil {
 		return m
 	}
-	if len(raw) == 0 || len(raw) > managerStoreMaxBytes {
+	defer f.Close()
+	raw, err := io.ReadAll(io.LimitReader(f, managerStoreMaxBytes+1))
+	if err != nil || len(raw) == 0 || len(raw) > managerStoreMaxBytes {
 		return m
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))

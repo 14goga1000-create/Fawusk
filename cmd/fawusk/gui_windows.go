@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -158,9 +159,14 @@ func text(h uintptr) string {
 	return syscall.UTF16ToString(b)
 }
 func status(s string) { setText.Call(controls[idStatus], ptr(u(s))) }
-func message(title, body string, flags uintptr) uintptr {
-	r, _, _ := proc(user, "MessageBoxW").Call(mainWindow, ptr(u(body)), ptr(u(title)), flags)
+func messageBox(owner uintptr, title, body string, flags uintptr) uintptr {
+	end := beginNativeModal()
+	defer end()
+	r, _, _ := proc(user, "MessageBoxW").Call(owner, ptr(u(body)), ptr(u(title)), flags)
 	return r
+}
+func message(title, body string, flags uintptr) uintptr {
+	return messageBox(mainWindow, title, body, flags)
 }
 func control(id int, class, caption string, style uintptr) uintptr {
 	h, _, _ := createWindow.Call(0, ptr(u(class)), ptr(u(caption)), 0x40000000|0x10000000|style, 0, 0, 0, 0, mainWindow, uintptr(id), instance, 0)
@@ -792,7 +798,7 @@ func popup(id int, opening bool) {
 	case 1014:
 		showSettings()
 	case 1009:
-		message("Fawusk "+appVersion, "Fawusk "+appVersion+tr("\n\nАрхиватор для Windows и Linux на собственном Engine 4.5.0.\nFAW 5: контентные блоки с дедупликацией, FE1/Zstd/Store и AES-256-GCM.\nFAW 5: восстановление записей, многотомные архивы .faw.001… и редактор в браузере.\nBeta 6: встроенное обновление с загрузкой установщика и лёгкий консольный CLI (FAW 5 и ZIP, быстрый режим).\nBeta 7: лёгкий консольный CLI стал компактнее, движок ускорен, исправлены установщик и окно настроек.\nBeta 7.1: исправлены уведомление об обновлении поверх других окон, безопасность и обработка ошибок в лёгком CLI, баги движка.\n1.2: финальная бета — Engine 4.5.0 и формат FAW 5 v5 заморожены, финальные багфиксы и подготовка к RC/v1.\nBeta 9: MegaPatch I — исправлены папки FAW 5 на Linux, RAR-даты UTC, golden-фикстуры, обязательный CI, исходники в cmd/fawusk и добавлен RPM для Red OS.\nBeta 8.1: окно обновления подбирает размер по содержимому — кнопки всегда видны; установщик ставит версионированный exe, поэтому Task Manager показывает актуальное имя процесса.\nBeta 8: ускорен запуск, добавлено окно «Что нового», просмотр EXE как папки, исправлены окно обновления и разворот на весь экран.\nFAW 4 v1: Zstd/LZMA2/автовыбор, AES-256-GCM, восстановление 1–5% и многотомные архивы.\nСоздание: FAW 1–5 и ZIP.\nЧтение: FAW 1–5, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ и ZST.\n\nМенеджер архивов: названия, пароли в памяти и действия в меню «⋮».\nЛимиты распаковки защищают от бомб и слишком глубоких архивов.\nCustomAV показывает правило, доказательства и фрагмент находки.\nФормат FAW 4 совместим с Beta 1/1.1. Внешние архиваторы и облачные сервисы не требуются.\nCustomAV выполняет ограниченный статический анализ и не заменяет полноценный антивирус.\nBeta-версия: храните резервные копии важных данных."), 0x40)
+		message("Fawusk "+appVersion, "Fawusk "+appVersion+tr("\n\nАрхиватор для Windows и Linux на собственном Engine 4.5.0.\nFAW 5: контентные блоки с дедупликацией, FE1/Zstd/Store и AES-256-GCM.\nFAW 5: восстановление записей, многотомные архивы .faw.001… и редактор в браузере.\nBeta 6: встроенное обновление с загрузкой установщика и лёгкий консольный CLI (FAW 5 и ZIP, быстрый режим).\nBeta 7: лёгкий консольный CLI стал компактнее, движок ускорен, исправлены установщик и окно настроек.\nBeta 7.1: исправлены уведомление об обновлении поверх других окон, безопасность и обработка ошибок в лёгком CLI, баги движка.\n1.3: финальная бета — Engine 4.5.0 и формат FAW 5 v5 заморожены, финальные багфиксы и подготовка к RC/v1.\nBeta 9: MegaPatch I — исправлены папки FAW 5 на Linux, RAR-даты UTC, golden-фикстуры, обязательный CI, исходники в cmd/fawusk и добавлен RPM для Red OS.\nBeta 8.1: окно обновления подбирает размер по содержимому — кнопки всегда видны; установщик ставит версионированный exe, поэтому Task Manager показывает актуальное имя процесса.\nBeta 8: ускорен запуск, добавлено окно «Что нового», просмотр EXE как папки, исправлены окно обновления и разворот на весь экран.\nFAW 4 v1: Zstd/LZMA2/автовыбор, AES-256-GCM, восстановление 1–5% и многотомные архивы.\nСоздание: FAW 1–5 и ZIP.\nЧтение: FAW 1–5, ZIP, RAR, 7z, ISO, TAR, GZ, BZ2, XZ и ZST.\n\nМенеджер архивов: названия, пароли в памяти и действия в меню «⋮».\nЛимиты распаковки защищают от бомб и слишком глубоких архивов.\nCustomAV показывает правило, доказательства и фрагмент находки.\nФормат FAW 4 совместим с Beta 1/1.1. Внешние архиваторы и облачные сервисы не требуются.\nCustomAV выполняет ограниченный статический анализ и не заменяет полноценный антивирус.\nBeta-версия: храните резервные копии важных данных."), 0x40)
 	}
 }
 func pathProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
@@ -836,6 +842,20 @@ func finishModalLoop(r int32, exitCode, hwnd uintptr) {
 	}
 }
 
+var nativeModalDepth atomic.Int32
+
+func beginNativeModal() func() {
+	nativeModalDepth.Add(1)
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			if nativeModalDepth.Add(-1) == 0 {
+				resumePendingUpdates()
+			}
+		})
+	}
+}
+
 // resumePendingUpdates re-posts wmUpdate after a modal window closes so
 // updates deferred by wmUpdate are not lost.
 func resumePendingUpdates() {
@@ -847,16 +867,44 @@ func resumePendingUpdates() {
 	mu.Unlock()
 	pendingUpdateMu.Lock()
 	hasUpdate := hasPending
+	updPendingMu.Lock()
+	hasInstall := updPendingOK
+	updPendingMu.Unlock()
+	deferredUiMu.Lock()
+	whatsNew := deferredWhatsNew
+	weakOffer := deferredWeakOffer
+	deferredWhatsNew = false
+	deferredWeakOffer = false
+	deferredUiMu.Unlock()
 	pendingUpdateMu.Unlock()
 	if has {
-		post.Call(mainWindow, wmUpdate, 0, 0)
+		modalPostMessage(wmUpdate)
 	}
 	if hasUpdate {
-		post.Call(mainWindow, wmUpdateCheck, 0, 0)
+		modalPostMessage(wmUpdateCheck)
+	}
+	if hasInstall {
+		modalPostMessage(wmStartUpdateInstall)
+	}
+	if whatsNew {
+		modalPostMessage(wmWhatsNew)
+	}
+	if weakOffer {
+		modalPostMessage(wmWeakOffer)
 	}
 }
 
+var (
+	deferredUiMu      sync.Mutex
+	deferredWhatsNew  bool
+	deferredWeakOffer bool
+	modalPostMessage  = func(msg uint32) { post.Call(mainWindow, uintptr(msg), 0, 0) }
+)
+
 func modalWindowOpen() bool {
+	if nativeModalDepth.Load() > 0 {
+		return true
+	}
 	for _, h := range []uintptr{f4Hwnd, cfgWindow, managerHwnd, updWindow, packReviewWindow, updInstHwnd, peChoiceHwnd, wsnHwnd, encDialogWindow} {
 		if h == 0 {
 			continue
@@ -883,12 +931,20 @@ func wndProc(hwnd uintptr, messageID uint32, wparam, lparam uintptr) uintptr {
 	case wmWhatsNew:
 		if !modalWindowOpen() {
 			showWhatsNewIfNeeded()
+			return 0
 		}
+		deferredUiMu.Lock()
+		deferredWhatsNew = true
+		deferredUiMu.Unlock()
 		return 0
 	case wmWeakOffer:
 		if !modalWindowOpen() {
 			showWeakPCOfferIfNeeded()
+			return 0
 		}
+		deferredUiMu.Lock()
+		deferredWeakOffer = true
+		deferredUiMu.Unlock()
 		return 0
 	case 0x4e:
 		return tableNotification(lparam)
@@ -1271,7 +1327,7 @@ func main() {
 	}
 	go startupUpdateCheck()
 	if os.Getenv("FAWUSK_UPDATE_PREVIEW") == "1" {
-		queueWindowsUpdateInstall(updateInfo{Label: "1.2", URL: "https://github.com/14goga1000-create/Fawusk/releases/latest"})
+		queueWindowsUpdateInstall(updateInfo{Label: "1.3", URL: "https://github.com/14goga1000-create/Fawusk/releases/latest"})
 	}
 	var m msg
 	for {

@@ -57,8 +57,11 @@ def artifact_names(out, prefix=None):
 
 
 def write_sums(out, prefix=None):
+    names = artifact_names(out, prefix)
+    if not names:
+        raise SystemExit('update_sums: no release artifacts found in %s (prefix=%r)' % (out, prefix))
     lines = []
-    for name in artifact_names(out, prefix):
+    for name in names:
         h = hashlib.sha256()
         with open(os.path.join(out, name), 'rb') as artifact:
             for chunk in iter(lambda: artifact.read(1 << 20), b''):

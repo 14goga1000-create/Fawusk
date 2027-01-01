@@ -329,7 +329,7 @@ func managerProc(h uintptr, m uint32, w, l uintptr) uintptr {
 }
 
 func showArchiveManager() {
-	if busy || mainWindow == 0 {
+	if busy || mainWindow == 0 || modalWindowOpen() {
 		return
 	}
 	if !managerRegistered {
@@ -364,6 +364,9 @@ func showArchiveManager() {
 	proc(user, "ShowWindow").Call(hwnd, 5)
 	var m msg
 	for {
+		if r, _, _ := proc(user, "IsWindow").Call(hwnd); r == 0 {
+			break
+		}
 		r, _, _ := proc(user, "GetMessageW").Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
 		if int32(r) <= 0 {
 			finishModalLoop(int32(r), m.Wparam, hwnd)

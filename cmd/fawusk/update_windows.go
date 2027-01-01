@@ -106,7 +106,7 @@ func updProc(h uintptr, m uint32, w, l uintptr) uintptr {
 		return 0
 	case 0x111:
 		switch int(w & 0xffff) {
-		case updBtnGo:
+		case updBtnGo, 1:
 			updAction = 1
 			proc(user, "DestroyWindow").Call(h)
 		case updBtnLate, 2:

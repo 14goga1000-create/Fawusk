@@ -59,7 +59,7 @@ func peChoiceProc(h, m, w, l uintptr) uintptr {
 		return 0
 	case 0x111:
 		switch int(w & 0xffff) {
-		case peChoiceView:
+		case peChoiceView, 1:
 			peChoiceResult = exeChoiceView
 			proc(user, "DestroyWindow").Call(h)
 		case peChoiceRun:
@@ -82,7 +82,7 @@ func peChoiceProc(h, m, w, l uintptr) uintptr {
 }
 
 func askExeAction(inArchive bool) int {
-	if busy || mainWindow == 0 || peChoiceHwnd != 0 {
+	if busy || mainWindow == 0 || modalWindowOpen() {
 		return 0
 	}
 	if !peChoiceRegistered {
@@ -125,6 +125,9 @@ func askExeAction(inArchive bool) int {
 	proc(user, "ShowWindow").Call(hwnd, 5)
 	var msg msg
 	for {
+		if w, _, _ := proc(user, "IsWindow").Call(hwnd); w == 0 {
+			break
+		}
 		r, _, _ := proc(user, "GetMessageW").Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
 		if int32(r) <= 0 {
 			finishModalLoop(int32(r), msg.Wparam, hwnd)

@@ -399,7 +399,7 @@ func runCLIPack(args []string, stdout, stderr io.Writer) int {
 		case "zip":
 			format = "zip"
 		default:
-			return usage(fmt.Sprintf("unsupported --format %q (use faw4, faw3, faw2, faw1 or zip)", p.value("format")))
+			return usage(fmt.Sprintf("unsupported --format %q (use faw5, faw4, faw3, faw2, faw1 or zip)", p.value("format")))
 		}
 	}
 
@@ -1001,15 +1001,22 @@ func cliParseExtractLimits(p *cliParsed) (extractLimits, error) {
 	} else if ok {
 		lim.MaxFiles = n
 	}
+	totalSet := false
 	if n, ok, err := parseInt("max-total-mb", 1, 1048576); err != nil {
 		return lim, err
 	} else if ok {
 		lim.MaxTotalBytes = uint64(n) << 20
+		totalSet = true
 	}
+	entrySet := false
 	if n, ok, err := parseInt("max-entry-mb", 1, 1048576); err != nil {
 		return lim, err
 	} else if ok {
 		lim.MaxEntryBytes = uint64(n) << 20
+		entrySet = true
+	}
+	if totalSet && !entrySet && lim.MaxEntryBytes > lim.MaxTotalBytes {
+		lim.MaxEntryBytes = lim.MaxTotalBytes
 	}
 	if n, ok, err := parseInt("max-depth", 1, 1024); err != nil {
 		return lim, err
@@ -1088,14 +1095,20 @@ func runCLIUpdate(args []string, stdout, stderr io.Writer) int {
 	}
 	var req faw5UpdateRequest
 	for _, raw := range p.values["add"] {
-		path, source, hasEq := cliSplitPair(raw)
-		if hasEq {
-			if path == "" || source == "" {
-				return usage("--add expects <archive-path>=<source> or <source>")
-			}
+		var path, source string
+		hasEq := false
+		if _, err := os.Lstat(raw); err == nil {
+			source = raw
 		} else {
-			source = path
-			path = ""
+			path, source, hasEq = cliSplitPair(raw)
+			if hasEq {
+				if path == "" || source == "" {
+					return usage("--add expects <archive-path>=<source> or <source>")
+				}
+			} else {
+				source = path
+				path = ""
+			}
 		}
 		absSource, e := filepath.Abs(source)
 		if e != nil {
@@ -1226,16 +1239,19 @@ func runCLIConvert(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return cliOpErrorf(stderr, "%v", err)
 	}
-	chosen := p.value("to")
-	if chosen == "" {
-		chosen = p.value("format")
-	}
-	if chosen != "" && (p.has("to") || p.has("format")) && p.value("to") == "" && p.value("format") == "" {
+	if (p.has("to") && strings.TrimSpace(p.value("to")) == "") || (p.has("format") && strings.TrimSpace(p.value("format")) == "") {
 		return usage("--to requires a format")
+	}
+	chosen := strings.TrimSpace(p.value("to"))
+	if chosen == "" {
+		chosen = strings.TrimSpace(p.value("format"))
 	}
 	target, err := normalizeConvertTarget(chosen, dstAbs)
 	if err != nil {
 		return usage(err.Error())
+	}
+	if p.has("output-password") && target != "faw4" && target != "faw5" {
+		return usage("--output-password is supported only with --to faw4 or faw5")
 	}
 	opts := facade.ConvertOptions{
 		Format:         target,

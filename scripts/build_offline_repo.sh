@@ -2,7 +2,7 @@
 # Builds an offline dnf/yum repository for the Fawusk RPM (school/Red OS style install).
 #
 # Usage:
-#   scripts/build_offline_repo.sh [options] <Fawusk-1.2-linux-x64.rpm> <SHA256SUMS.txt>
+#   scripts/build_offline_repo.sh [options] <Fawusk-1.3-linux-x64.rpm> <SHA256SUMS.txt>
 #
 # Options:
 #   --out DIR          Output root directory (default: offline-repo)
@@ -46,6 +46,10 @@ while [ "$#" -gt 0 ]; do
       DISTRO_DIR="$2"
       shift 2
       ;;
+    --distro-dir=*)
+      DISTRO_DIR="${1#*=}"
+      shift
+      ;;
     --repo-path)
       [ "$#" -ge 2 ] || fail "--repo-path requires a value"
       REPO_PATH="$2"
@@ -87,6 +91,13 @@ if [ "${#POSITIONAL[@]}" -ne 2 ]; then
   exit 2
 fi
 
+[ -n "$OUT_ROOT" ] || fail "--out must not be empty"
+case "$DISTRO_DIR" in
+  ""|"."|".."|*/*|*\\*)
+    fail "invalid --distro-dir: $DISTRO_DIR"
+    ;;
+esac
+
 RPM_FILE="${POSITIONAL[0]}"
 SUMS_FILE="${POSITIONAL[1]}"
 [ -f "$RPM_FILE" ] || fail "RPM not found: $RPM_FILE"
@@ -109,6 +120,9 @@ command -v tar >/dev/null 2>&1 || fail "tar is required"
 RPM_NAME="$(basename "$RPM_FILE")"
 RPM_DIR="$(cd "$(dirname "$RPM_FILE")" && pwd)"
 RPM_FILE="$RPM_DIR/$RPM_NAME"
+SUMS_NAME="$(basename "$SUMS_FILE")"
+SUMS_DIR="$(cd "$(dirname "$SUMS_FILE")" && pwd)"
+SUMS_FILE="$SUMS_DIR/$SUMS_NAME"
 
 SUM_LINE="$(awk -v n="$RPM_NAME" '{ f=$2; sub(/^\*/, "", f); if (f == n) { print; exit } }' "$SUMS_FILE")"
 [ -n "$SUM_LINE" ] || fail "no SHA-256 entry for $RPM_NAME in $SUMS_FILE"
@@ -131,6 +145,12 @@ fi
 mkdir -p "$OUT_ROOT"
 OUT_ROOT="$(cd "$OUT_ROOT" && pwd)"
 REPO_DIR="$OUT_ROOT/$DISTRO_DIR"
+case "$RPM_FILE" in
+  "$REPO_DIR"/*) fail "RPM file must not be inside the output repository directory: $REPO_DIR" ;;
+esac
+case "$SUMS_FILE" in
+  "$REPO_DIR"/*) fail "SHA256SUMS file must not be inside the output repository directory: $REPO_DIR" ;;
+esac
 rm -rf "$REPO_DIR"
 mkdir -p "$REPO_DIR"
 

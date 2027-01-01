@@ -3,7 +3,7 @@ package main
 import "strconv"
 
 func showWeakPCOfferIfNeeded() {
-	if mainWindow == 0 || busy {
+	if mainWindow == 0 || busy || modalWindowOpen() {
 		return
 	}
 	cur := currentSettings()

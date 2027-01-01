@@ -68,7 +68,7 @@ if (-not $signtool) {
     throw 'signtool.exe not found; install the Windows SDK or set SIGNTOOL_PATH.'
 }
 
-$required = @('Fawusk-1.2.exe', 'Fawusk-1.2-setup.exe', 'Fawusk-cli-1.2.exe')
+$required = @('Fawusk-1.3.exe', 'Fawusk-1.3-setup.exe', 'Fawusk-cli-1.3.exe')
 $optional = @('Fawusk-launcher.exe')
 $targets = @()
 foreach ($name in $required) {

@@ -43,7 +43,7 @@ func wsnProc(h uintptr, m uint32, w, l uintptr) uintptr {
 		return 0
 	case 0x111:
 		switch int(w & 0xffff) {
-		case wsnIDOK, 2:
+		case wsnIDOK, 2, 1:
 			proc(user, "DestroyWindow").Call(h)
 		}
 		return 0
@@ -59,11 +59,10 @@ func wsnProc(h uintptr, m uint32, w, l uintptr) uintptr {
 }
 
 func showWhatsNewIfNeeded() {
-	if !shouldShowWhatsNew() || mainWindow == 0 || busy {
+	if !shouldShowWhatsNew() || mainWindow == 0 || busy || modalWindowOpen() {
 		return
 	}
 	title, body := whatsNewNotes(appVersion, currentSettings().Language)
-	_ = markWhatsNewSeen()
 	if !wsnRegistered {
 		cl := wc{Size: uint32(unsafe.Sizeof(wc{})), WndProc: syscall.NewCallback(wsnProc), Instance: instance, Background: bg, Class: u("FawuskWhatsNewWindow")}
 		if r, _, _ := proc(user, "RegisterClassExW").Call(uintptr(unsafe.Pointer(&cl))); r == 0 {
@@ -86,6 +85,7 @@ func showWhatsNewIfNeeded() {
 	if hwnd == 0 {
 		return
 	}
+	_ = markWhatsNewSeen()
 	applyWindowChrome(hwnd)
 	defer resumePendingUpdates()
 	ed, _, _ := proc(user, "GetDlgItem").Call(hwnd, wsnIDText)
@@ -100,6 +100,9 @@ func showWhatsNewIfNeeded() {
 	forceForegroundWindow(hwnd)
 	var msg msg
 	for hwnd != 0 {
+		if isWin, _, _ := proc(user, "IsWindow").Call(hwnd); isWin == 0 {
+			break
+		}
 		r, _, _ := proc(user, "GetMessageW").Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
 		if int32(r) <= 0 {
 			finishModalLoop(int32(r), msg.Wparam, hwnd)

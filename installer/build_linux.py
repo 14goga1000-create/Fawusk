@@ -5,9 +5,9 @@ Usage (from the repository root, works on Windows and Linux):
     python installer/build_linux.py [--binary dist/fawusk-linux-amd64] [--skip-build] [--out dist]
 
 Outputs:
-    dist/Fawusk-1.2-linux-x64.tar.gz            portable (extract and run ./fawusk)
-    dist/Fawusk-1.2-linux-x64-installer.run     self-extracting installer (sh)
-    dist/Fawusk-cli-1.2-linux-x64               lightweight console CLI (FAW 5 and ZIP, fast)
+    dist/Fawusk-1.3-linux-x64.tar.gz            portable (extract and run ./fawusk)
+    dist/Fawusk-1.3-linux-x64-installer.run     self-extracting installer (sh)
+    dist/Fawusk-cli-1.3-linux-x64               lightweight console CLI (FAW 5 and ZIP, fast)
 """
 import argparse
 import hashlib
@@ -21,8 +21,8 @@ import tarfile
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-VERSION = '1.2'
-VERSION_FULL = '1.2'
+VERSION = '1.3'
+VERSION_FULL = '1.3'
 BASE = 'Fawusk-%s-linux-x64' % VERSION
 
 README = """Fawusk %(vf)s for Linux x64 (portable)
@@ -302,7 +302,7 @@ rm -f "\$PREFIX/fawusk" "\$PREFIX/README.txt" "\$PREFIX/uninstall.sh"
 rmdir "\$PREFIX" 2>/dev/null || true
 rm -f "\$DESKTOP_FILE" "\$ICON_FILE"
 if [ -n "$DESKTOP_LINK" ]; then rm -f "$DESKTOP_LINK"; fi
-if [ -L "\$LINK" ] || [ -f "\$LINK" ]; then rm -f "\$LINK"; fi
+if [ -L "\$LINK" ] && [ "\$(readlink "\$LINK")" = "$PREFIX/fawusk" ]; then rm -f "\$LINK"; fi
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
 command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t "${ICON_DIR%/256x256/apps}" >/dev/null 2>&1 || true
 echo "Fawusk удалён / removed."
@@ -456,7 +456,7 @@ if __name__ == '__main__':
             sys.executable,
             os.path.join(ROOT, 'installer', 'update_sums.py'),
             built_out_dir,
-            'Fawusk-1.2',
+            'Fawusk-1.3',
         ],
         cwd=ROOT,
         check=True,

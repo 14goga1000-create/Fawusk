@@ -79,7 +79,7 @@ func f4Proc(h uintptr, m uint32, w, l uintptr) uintptr {
 		return 0
 	case 0x111:
 		switch int(w & 0xffff) {
-		case f4IDOK:
+		case f4IDOK, 1:
 			f4ResultPassword = f4Text(f4CtrlPass)
 			f4ResultRecovery = 0
 			f4ResultVolumeMB = 0
@@ -119,7 +119,7 @@ func f4Proc(h uintptr, m uint32, w, l uintptr) uintptr {
 // faw4OptionsDialog shows the modal FAW 4 options dialog (password, recovery
 // percent, volume size). ok is false when the user cancels.
 func faw4OptionsDialog() (pw string, recovery, volumeMB int, ok bool) {
-	if busy {
+	if busy || modalWindowOpen() {
 		return "", 0, 0, false
 	}
 	if !f4Registered {
@@ -166,12 +166,14 @@ func faw4OptionsDialog() (pw string, recovery, volumeMB int, ok bool) {
 		proc(user, "TranslateMessage").Call(uintptr(unsafe.Pointer(&m)))
 		proc(user, "DispatchMessageW").Call(uintptr(unsafe.Pointer(&m)))
 	}
-	return f4ResultPassword, f4ResultRecovery, f4ResultVolumeMB, f4OK
+	pw = f4ResultPassword
+	f4ResultPassword = ""
+	return pw, f4ResultRecovery, f4ResultVolumeMB, f4OK
 }
 
 // askArchivePassword prompts for a single password (modal).
 func askArchivePassword() (string, bool) {
-	if busy {
+	if busy || modalWindowOpen() {
 		return "", false
 	}
 	if !f4Registered {
@@ -221,5 +223,7 @@ func askArchivePassword() (string, bool) {
 	if !f4OK {
 		return "", false
 	}
-	return f4ResultPassword, true
+	pw := f4ResultPassword
+	f4ResultPassword = ""
+	return pw, true
 }

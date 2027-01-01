@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -40,6 +41,7 @@ var (
 	updInstTotalBytes int64
 	updInstRunning    bool
 	updInstInstall    bool
+	updInstGen        int64
 	updPendingInfo    updateInfo
 	updPendingOK      bool
 	updPendingMu      sync.Mutex
@@ -130,7 +132,9 @@ func updInstProc(h uintptr, m uint32, w, l uintptr) uintptr {
 		return 0
 	case 0x2:
 		updInstMu.Lock()
+		updInstGen++
 		cancel := updInstCancel
+		updInstCancel = nil
 		updInstRunning = false
 		updInstMu.Unlock()
 		if cancel != nil {
@@ -146,7 +150,10 @@ func updInstProc(h uintptr, m uint32, w, l uintptr) uintptr {
 func startWindowsUpdateDownload(h uintptr, info updateInfo) {
 	ctx, cancel := context.WithCancel(context.Background())
 	updInstMu.Lock()
+	prevCancel := updInstCancel
 	updInstCancel = cancel
+	updInstGen++
+	gen := updInstGen
 	updInstRunning = true
 	updInstErr = nil
 	updInstPath = ""
@@ -156,6 +163,9 @@ func startWindowsUpdateDownload(h uintptr, info updateInfo) {
 	updInstTotalBytes = 0
 	updInstInstall = false
 	updInstMu.Unlock()
+	if prevCancel != nil {
+		prevCancel()
+	}
 	go func() {
 		path, err := downloadUpdateInstaller(ctx, info, func(done, total int64) {
 			pct := 0
@@ -166,21 +176,27 @@ func startWindowsUpdateDownload(h uintptr, info updateInfo) {
 				}
 			}
 			updInstMu.Lock()
+			defer updInstMu.Unlock()
+			if updInstGen != gen {
+				return
+			}
 			updInstDoneBytes = done
 			updInstTotalBytes = total
 			updInstPercent = pct
-			updInstMu.Unlock()
 			proc(user, "PostMessageW").Call(h, wmUpdateDlStatus, uintptr(pct), 0)
 		})
 		cancel()
 		updInstMu.Lock()
+		defer updInstMu.Unlock()
+		if updInstGen != gen {
+			return
+		}
 		updInstRunning = false
 		updInstErr = err
 		updInstPath = path
 		if err == nil {
 			updInstPercent = 100
 		}
-		updInstMu.Unlock()
 		proc(user, "PostMessageW").Call(h, wmUpdateDlDone, 0, 0)
 	}()
 }
@@ -190,7 +206,7 @@ func launchWindowsUpdateInstaller(path string) error {
 	scriptPath := filepath.Join(dir, "install-update.cmd")
 	script := "@echo off\r\n" +
 		"ping -n 3 127.0.0.1 >NUL\r\n" +
-		"\"" + path + "\" /S\r\n" +
+		"\"" + strings.ReplaceAll(path, "%", "%%") + "\" /S\r\n" +
 		"if exist \"%LOCALAPPDATA%\\Programs\\Fawusk\\Fawusk.exe\" start \"\" \"%LOCALAPPDATA%\\Programs\\Fawusk\\Fawusk.exe\"\r\n" +
 		"del \"%~f0\" >NUL 2>&1\r\n"
 	if err := os.WriteFile(scriptPath, []byte(script), 0600); err != nil {
@@ -199,6 +215,7 @@ func launchWindowsUpdateInstaller(path string) error {
 	cmd := exec.Command("cmd.exe", "/D", "/C", scriptPath)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 	if err := cmd.Start(); err != nil {
+		_ = os.Remove(scriptPath)
 		return err
 	}
 	_ = cmd.Process.Release()
