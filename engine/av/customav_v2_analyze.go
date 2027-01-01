@@ -37,12 +37,15 @@ func (a *avRun) runV2Analyzers(name string, b []byte, full bool, ext, kind strin
 			avV52AnalyzeScript(a, name, lang, b)
 			avV6AnalyzeScript(a, name, lang, b)
 			avV6AnalyzeScript2(a, name, lang, b)
+			avV8AnalyzeScript(a, name, lang, b)
+			avV8AnalyzeScript2(a, name, lang, b)
 		}
 		if kind == "pe" {
 			avAnalyzePEv2(a, name, b, an)
 			if an.PE != nil && !an.PE.Signed {
 				avV6AnalyzePE(a, name, b)
 				avV6AnalyzePE2(a, name, b)
+				avV8AnalyzePE(a, name, b)
 			}
 		}
 		if kind == "elf" {
