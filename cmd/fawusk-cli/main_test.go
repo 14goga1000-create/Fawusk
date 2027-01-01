@@ -714,7 +714,7 @@ func TestHelpVersionAndParseFlags(t *testing.T) {
 		if code != 0 || errOut != "" || out != versionText+"\n" {
 			t.Fatalf("%s code=%d out=%q err=%q", arg, code, out, errOut)
 		}
-		if !strings.Contains(out, "Fawusk CLI rc 1 (Engine 4.4.0)") {
+		if !strings.Contains(out, "Fawusk CLI 1.1 (Engine 4.4.0)") {
 			t.Fatalf("version text=%q", out)
 		}
 	}

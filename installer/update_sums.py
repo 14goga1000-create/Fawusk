@@ -10,7 +10,7 @@ import os
 import re
 import sys
 
-_VERSION_GROUP_RE = re.compile(r'^Fawusk-(?:cli-)?((?:alpha-\d+(?:\.\d+)?)|(?:beta\d+(?:\.\d+)?)|(?:rc\d+(?:\.\d+)?))(?=[-.]|$)')
+_VERSION_GROUP_RE = re.compile(r'^Fawusk-(?:cli-)?((?:alpha-\d+(?:\.\d+)?)|(?:beta\d+(?:\.\d+)?)|(?:rc\d+(?:\.\d+)?)|(?:\d+\.\d+))(?=[-.]|$)')
 
 
 def version_group(name):
