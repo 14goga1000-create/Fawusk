@@ -291,8 +291,9 @@ type headerData struct {
 }
 
 type parseContext struct {
-	ra   io.ReaderAt
-	size int64
+	ra       io.ReaderAt
+	size     int64
+	password string
 }
 
 func parsePackInfo(c *cursor) (*packInfo, error) {
@@ -1072,10 +1073,10 @@ func parseHeader(ctx *parseContext, data []byte, depth int) (*headerData, error)
 		if f.unpackSize > maxHeaderSize {
 			return nil, fmt.Errorf("%w: encoded header too large", ErrCorrupt)
 		}
-		if f.encrypted {
+		if f.encrypted && ctx.password == "" {
 			return nil, &ReadError{Encrypted: true, Err: ErrEncrypted}
 		}
-		decoded, err := decodeFolderWith(ctx.ra, ctx.size, si, 0, maxHeaderSize)
+		decoded, err := decodeFolderWithPassword(ctx.ra, ctx.size, si, 0, maxHeaderSize, ctx.password)
 		if err != nil {
 			return nil, err
 		}

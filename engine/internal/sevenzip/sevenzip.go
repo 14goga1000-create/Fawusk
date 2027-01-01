@@ -92,6 +92,7 @@ type File struct {
 type Reader struct {
 	File []*File
 
+	password  string
 	ra        io.ReaderAt
 	size      int64
 	streams   *streamsInfo
@@ -138,12 +139,20 @@ func (r *Reader) Close() error {
 // example "backup.7z.001") the subsequent volumes .002, .003, ... are opened
 // and treated as one contiguous archive. Passing an unsuffixed ".7z" name
 // that only exists as split volumes is handled the same way.
+type Options struct {
+	Password string
+}
+
 func OpenReader(path string) (*ReadCloser, error) {
+	return OpenReaderOptions(path, Options{})
+}
+
+func OpenReaderOptions(path string, opts Options) (*ReadCloser, error) {
 	ra, size, closer, err := openArchivePath(path)
 	if err != nil {
 		return nil, err
 	}
-	r, err := NewReader(ra, size)
+	r, err := NewReaderOptions(ra, size, opts)
 	if err != nil {
 		_ = closer.Close()
 		return nil, err
@@ -155,6 +164,10 @@ func OpenReader(path string) (*ReadCloser, error) {
 // NewReader opens a 7z archive from random access data of the given size.
 // The Reader does not take ownership of ra and does not close it.
 func NewReader(ra io.ReaderAt, size int64) (*Reader, error) {
+	return NewReaderOptions(ra, size, Options{})
+}
+
+func NewReaderOptions(ra io.ReaderAt, size int64, opts Options) (*Reader, error) {
 	if ra == nil {
 		return nil, fmt.Errorf("%w: nil reader", ErrFormat)
 	}
@@ -182,7 +195,7 @@ func NewReader(ra io.ReaderAt, size int64) (*Reader, error) {
 	if nextOff > usz-32 || nextSize > usz-32-nextOff {
 		return nil, fmt.Errorf("%w: header lies outside the archive", ErrCorrupt)
 	}
-	r := &Reader{ra: ra, size: size}
+	r := &Reader{ra: ra, size: size, password: opts.Password}
 	if nextSize == 0 {
 		r.File = []*File{}
 		r.streams = &streamsInfo{}
@@ -198,7 +211,7 @@ func NewReader(ra io.ReaderAt, size int64) (*Reader, error) {
 	if crc32.ChecksumIEEE(hb) != nextCRC {
 		return nil, fmt.Errorf("%w: next header CRC mismatch", ErrCorrupt)
 	}
-	ctx := &parseContext{ra: ra, size: size}
+	ctx := &parseContext{ra: ra, size: size, password: opts.Password}
 	hd, err := parseHeader(ctx, hb, 0)
 	if err != nil {
 		return nil, err
@@ -353,7 +366,7 @@ func (r *Reader) loadFolder(idx int) ([]byte, error) {
 			return b, nil
 		}
 	}
-	b, err := decodeFolderWith(r.ra, r.size, r.streams, idx, maxFolderSize)
+	b, err := decodeFolderWithPassword(r.ra, r.size, r.streams, idx, maxFolderSize, r.password)
 	if err != nil {
 		return nil, err
 	}
@@ -384,7 +397,7 @@ func (f *File) Open() (io.ReadCloser, error) {
 	if f.folder >= len(r.folders) {
 		return nil, fmt.Errorf("%w: file references missing folder", ErrCorrupt)
 	}
-	if fl := r.folders[f.folder]; fl.encrypted {
+	if fl := r.folders[f.folder]; fl.encrypted && r.password == "" {
 		return nil, &ReadError{Encrypted: true, Err: fmt.Errorf("%w: folder %d uses AES", ErrEncrypted, f.folder)}
 	}
 	data, err := r.loadFolder(f.folder)

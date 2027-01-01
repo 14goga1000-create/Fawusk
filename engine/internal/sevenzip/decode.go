@@ -73,14 +73,16 @@ func unsupportedCoder(id []byte) error {
 // decodeCoder runs a single coder over its input streams producing exactly
 // outSize bytes. Every coder supported here has one output stream.
 func decodeCoder(id, props []byte, inputs [][]byte, outSize uint64) ([]byte, error) {
+	return decodeCoderWithPassword(id, props, inputs, outSize, "")
+}
+
+func decodeCoderWithPassword(id, props []byte, inputs [][]byte, outSize uint64, password string) ([]byte, error) {
 	if outSize > maxFolderSize {
 		return nil, fmt.Errorf("%w: folder output too large", ErrCorrupt)
 	}
-	// Unsupported and encrypted coders are reported as such regardless of
-	// their property bytes.
 	switch {
 	case bytes.Equal(id, coderAES):
-		return nil, unsupportedCoder(id)
+		return decodeSevenZipAES(props, inputs, outSize, password)
 	case bytes.Equal(id, coderPPMd), bytes.Equal(id, coderLZ4), bytes.Equal(id, coderBrotli):
 		return nil, unsupportedCoder(id)
 	case bytes.Equal(id, coderZstd):
@@ -208,6 +210,10 @@ func isReadError(err error) bool {
 // decodeFolderWith decodes folder idx of si into a freshly allocated byte
 // slice. outLimit bounds the allowed final output size.
 func decodeFolderWith(ra io.ReaderAt, size int64, si *streamsInfo, idx int, outLimit uint64) ([]byte, error) {
+	return decodeFolderWithPassword(ra, size, si, idx, outLimit, "")
+}
+
+func decodeFolderWithPassword(ra io.ReaderAt, size int64, si *streamsInfo, idx int, outLimit uint64, password string) ([]byte, error) {
 	if idx < 0 || idx >= len(si.folders) {
 		return nil, fmt.Errorf("%w: folder index out of range", ErrCorrupt)
 	}
@@ -215,7 +221,7 @@ func decodeFolderWith(ra io.ReaderAt, size int64, si *streamsInfo, idx int, outL
 		return nil, fmt.Errorf("%w: missing pack info", ErrCorrupt)
 	}
 	f := si.folders[idx]
-	if f.encrypted {
+	if f.encrypted && password == "" {
 		return nil, &ReadError{Encrypted: true, Err: fmt.Errorf("%w: folder %d uses AES", ErrEncrypted, idx)}
 	}
 	if f.unpackSize > outLimit {
@@ -267,6 +273,7 @@ func decodeFolderWith(ra io.ReaderAt, size int64, si *streamsInfo, idx int, outL
 		memo:        make([][]byte, f.totalOut),
 		memoDone:    make([]bool, f.totalOut),
 		visiting:    make([]bool, len(f.coders)),
+		password:    password,
 	}
 	out, err := d.decodeOut(f.finalOut)
 	if err != nil {
@@ -294,6 +301,7 @@ type folderDecoder struct {
 	memo        [][]byte
 	memoDone    []bool
 	visiting    []bool
+	password    string
 }
 
 func (d *folderDecoder) loadPacked(k uint64) ([]byte, error) {
@@ -353,7 +361,7 @@ func (d *folderDecoder) decodeOut(outIdx uint64) ([]byte, error) {
 	if d.visiting[ci] {
 		return nil, fmt.Errorf("%w: cyclic coder graph", ErrCorrupt)
 	}
-	if isAESID(cd.id) {
+	if isAESID(cd.id) && d.password == "" {
 		return nil, unsupportedCoder(cd.id)
 	}
 	d.visiting[ci] = true
@@ -390,7 +398,7 @@ func (d *folderDecoder) decodeOut(outIdx uint64) ([]byte, error) {
 		}
 	}
 	outSize := d.f.unpackSizes[outIdx]
-	out, err := decodeCoder(cd.id, cd.props, inputs, outSize)
+	out, err := decodeCoderWithPassword(cd.id, cd.props, inputs, outSize, d.password)
 	if err != nil {
 		return nil, err
 	}
