@@ -16,7 +16,7 @@
 | Windows x64 | `Fawusk-beta10-setup.exe` | NSIS-установщик для текущего пользователя (без прав администратора). |
 | Windows x64 | `Fawusk-beta10.exe` | Портативный exe (GUI + CLI). |
 | Обе ОС | `SHA256SUMS.txt` | Контрольные суммы SHA-256 всех бинарных ассетов релиза (7 строк на 8 файлов; сам файл сумм не входит). |
-| Обе ОС | `Fawusk-cli-beta10.exe`, `Fawusk-cli-beta10-linux-x64` | Лёгкий CLI (FAW 5 + ZIP, быстрый режим). |
+| Обе ОС | `Fawusk-cli-1.5.exe`, `Fawusk-cli-1.5-linux-x64` | Лёгкий CLI (FAW 5 + ZIP, быстрый режим). |
 
 RPM-пакет содержит:
 

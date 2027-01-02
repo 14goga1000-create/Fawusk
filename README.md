@@ -1,6 +1,6 @@
-# Fawusk - Beta 10 (Engine 4.4.0, final beta)
+# Fawusk 1.5 (Engine 4.5.0, FAW 5 v5, CustomAV v8)
 
-> **Финальная бета 10:** только багфиксы и стабилизация. Engine 4.4.0 и формат FAW 5 v5 заморожены. Дальше — 1–2 RC с финальными правками, затем стабильный v1.0 и GitHub Wiki. См. [WHAT_IS_NEW_BETA10](docs/WHAT_IS_NEW_BETA10.md), [RELEASE_PLAN](docs/RELEASE_PLAN.md), [Wiki draft](docs/wiki/Home.md), [Map](Map.md).
+> **Текущий релиз — Fawusk 1.5:** багфикс-релиз с обновлённым лёгким CLI (`fawusk-cli`): интерактивный режим при запуске без аргументов, понятная справка `fawusk-cli help`, алиасы `extract`/`test`, `help <команда>` и `--help` для каждой команды. Engine 4.5.0, формат FAW 5 v5 и CustomAV v8. Документация: [Wiki draft](docs/wiki_draft/Home.md), [CLI Reference](docs/wiki_draft/CLI_Reference.md), [FAQ](docs/wiki_draft/FAQ.md), [RELEASE_PLAN](docs/RELEASE_PLAN.md), [Map](Map.md). GitHub Wiki: https://github.com/14goga1000-create/Fawusk/wiki (первая страница создаётся вручную на GitHub, после чего черновики публикуются).
 
 > **MegaPatch I:** стабилизация после Beta 8.1 по независимому разбору. Исправлены каталоги FAW 5 на Linux, RAR-даты UTC, закреплены golden-фикстуры FAW 5, CI стал обязательным (core, race, Windows GUI smoke), исходники перенесены в `cmd/fawusk`, добавлен RPM-пакет для Red OS / Альт / Астра. Предыдущий релиз: [Beta 8.1](docs/WHAT_IS_NEW_BETA8_1.md), [Beta 8](docs/WHAT_IS_NEW_BETA8.md), карта проекта: [Map.md](Map.md).
 

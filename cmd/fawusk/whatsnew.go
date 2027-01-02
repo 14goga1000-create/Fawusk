@@ -91,8 +91,8 @@ func markWhatsNewSeen() error {
 
 func whatsNewNotes(version, language string) (title, body string) {
 	if strings.EqualFold(strings.TrimSpace(language), "EN") {
-		return "What's new in Fawusk 1.4", strings.Join([]string{
-			"Fawusk 1.4 · Engine 4.5.0 · Stable release",
+		return "What's new in Fawusk 1.5", strings.Join([]string{
+			"Fawusk 1.5 · Engine 4.5.0 · Stable release",
 			"",
 			"• Fixed FAW 5 archives with folders on Linux: directory size is always 0.",
 			"• RAR DOS/Unix timestamps now use UTC.",
@@ -106,8 +106,8 @@ func whatsNewNotes(version, language string) (title, body string) {
 			"Thank you for using Fawusk!",
 		}, "\r\n")
 	}
-	return "Что нового в Fawusk 1.4", strings.Join([]string{
-		"Fawusk 1.4 · Engine 4.5.0 · Stable release",
+	return "Что нового в Fawusk 1.5", strings.Join([]string{
+		"Fawusk 1.5 · Engine 4.5.0 · Stable release",
 		"",
 		"• Исправлены архивы FAW 5 с папками на Linux: размер папки всегда 0.",
 		"• RAR-даты DOS/Unix теперь используют UTC.",

@@ -2,7 +2,7 @@
 # Builds an offline dnf/yum repository for the Fawusk RPM (school/Red OS style install).
 #
 # Usage:
-#   scripts/build_offline_repo.sh [options] <Fawusk-1.4-linux-x64.rpm> <SHA256SUMS.txt>
+#   scripts/build_offline_repo.sh [options] <Fawusk-1.5-linux-x64.rpm> <SHA256SUMS.txt>
 #
 # Options:
 #   --out DIR          Output root directory (default: offline-repo)

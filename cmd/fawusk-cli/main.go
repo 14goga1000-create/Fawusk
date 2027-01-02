@@ -16,7 +16,7 @@ import (
 	fmt "fawusk/cmd/fawusk-cli/litefmt"
 )
 
-const versionText = "Fawusk CLI 1.4 (Engine 4.5.0)"
+const versionText = "Fawusk CLI 1.5 (Engine 4.5.0)"
 
 const (
 	maxEntries    = 1_000_000
@@ -25,27 +25,290 @@ const (
 	maxTotalBytes = uint64(32) << 30
 )
 
-const usageText = `Fawusk CLI — лёгкий консольный архиватор (только FAW 5 и ZIP, быстрый режим)
+const usageText = `Fawusk CLI — лёгкий консольный архиватор (FAW 5 и ZIP, быстрый режим)
+
+Подсказка: выполните "fawusk-cli help", чтобы увидеть список команд.
+Без аргументов в консоли открывается интерактивный режим (команда help работает внутри него).
 
 Использование:
   fawusk-cli pack -o <архив.faw|.zip> [--format faw5|zip] [--password <пароль>] <файлы/папки...>
   fawusk-cli unpack <архив> [-d <папка>] [--password <пароль>]
   fawusk-cli list <архив> [--password <пароль>]
   fawusk-cli verify <архив> [--password <пароль>]
-  fawusk-cli help | version
+  fawusk-cli help [команда] | version
 
-Password safety: prefer FAWUSK_PASSWORD env over --password (argv is visible in process list).
+Алиасы: extract = unpack, test = verify.
+Пароль: FAWUSK_PASSWORD в окружении надёжнее, чем --password (аргументы видны в списке процессов).
 
 Форматы:
   .faw — FAW 5 (быстрый режим, пароль поддерживается)
-  .zip — ZIP Deflate BestSpeed (пароль не поддерживается)
+  .zip — ZIP Deflate BestSpeed (создание с паролем не поддерживается; чтение зашифрованных ZIP — да)
 Формат при распаковке определяется по сигнатуре файла; существующие файлы не перезаписываются.
 Коды возврата: 0 — успех, 1 — ошибка, 2 — ошибка аргументов.
 `
 
+const packHelpText = `Использование:
+  fawusk-cli pack -o <архив.faw|.zip> [--format faw5|zip] [--password <пароль>] <файлы/папки...>
+
+Примеры:
+  fawusk-cli pack -o backup.faw --format faw5 docs
+  set FAWUSK_PASSWORD=secret && fawusk-cli pack -o backup.faw docs
+  fawusk-cli pack -o docs.zip --format zip docs
+
+Формат определяется по расширению (-o .faw или .zip) или флагом --format.
+ZIP в CLI создаётся без пароля (Deflate BestSpeed); FAW 5 поддерживает пароль.
+Существующий архив и архив внутри папки-источника не создаются.
+`
+
+const unpackHelpText = `Использование:
+  fawusk-cli unpack <архив> [-d <папка>] [--password <пароль>]
+  fawusk-cli extract <архив> [-d <папка>] [--password <пароль>]   (алиас)
+
+Без -d файлы распаковываются в папку с именем архива рядом с ним.
+Формат (FAW 5 или ZIP) определяется по сигнатуре файла.
+Папка назначения должна не существовать; файлы не перезаписываются.
+`
+
+const listHelpText = `Использование:
+  fawusk-cli list <архив> [--password <пароль>]
+
+Показывает содержимое архива FAW 5 или ZIP: размер, тип и путь записи.
+`
+
+const verifyHelpText = `Использование:
+  fawusk-cli verify <архив> [--password <пароль>]
+  fawusk-cli test <архив> [--password <пароль>]   (алиас)
+
+Проверяет целостность архива FAW 5 или ZIP без записи файлов на диск.
+`
+
+const helpHelpText = `Использование:
+  fawusk-cli help [команда]
+
+Без аргумента показывает общую справку. С именем команды — подробную:
+  fawusk-cli help pack
+  fawusk-cli help unpack
+  fawusk-cli help list
+  fawusk-cli help verify
+
+В интерактивном режиме (запуск без аргументов в консоли) доступны также:
+  cd <папка>, pwd, ls / dir, clear / cls, exit / quit
+`
+
+const versionHelpText = `Использование:
+  fawusk-cli version
+  fawusk-cli --version
+
+Показывает версию Fawusk CLI и движка.
+`
+
+const commandListText = `Команды:
+  pack     создать архив FAW 5 или ZIP
+  unpack   распаковать архив (алиас: extract)
+  list     показать содержимое архива
+  verify   проверить целостность (алиас: test)
+  version  версия CLI и движка
+  help     эта справка (help <команда> — подробнее)
+
+В интерактивном режиме: cd, pwd, ls / dir, clear / cls, exit / quit.
+`
+
 func main() {
 	initConsole()
+	if len(os.Args) == 1 && stdinIsTerminal() {
+		os.Exit(runInteractive(os.Stdin, os.Stdout, os.Stderr))
+	}
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func stdinIsTerminal() bool {
+	fi, err := os.Stdin.Stat()
+	if err != nil {
+		return false
+	}
+	return fi.Mode()&os.ModeCharDevice != 0
+}
+
+func readInteractiveLine(r io.Reader) (string, bool) {
+	var b []byte
+	buf := make([]byte, 1)
+	for {
+		n, err := r.Read(buf)
+		if n > 0 {
+			if buf[0] == '\n' {
+				return strings.TrimRight(string(b), "\r"), true
+			}
+			b = append(b, buf[0])
+		}
+		if err != nil {
+			if len(b) > 0 {
+				return strings.TrimRight(string(b), "\r"), true
+			}
+			return "", false
+		}
+	}
+}
+
+func splitCommandLine(line string) ([]string, error) {
+	var args []string
+	var cur []byte
+	inSingle, inDouble, started := false, false, false
+	flush := func() {
+		if started {
+			args = append(args, string(cur))
+			cur = cur[:0]
+			started = false
+		}
+	}
+	for i := 0; i < len(line); i++ {
+		c := line[i]
+		switch {
+		case inSingle:
+			if c == '\'' {
+				inSingle = false
+			} else {
+				cur = append(cur, c)
+			}
+		case inDouble:
+			if c == '"' {
+				inDouble = false
+			} else {
+				cur = append(cur, c)
+			}
+		default:
+			switch c {
+			case ' ', '\t', '\r', '\n':
+				flush()
+			case '\'':
+				inSingle = true
+				started = true
+			case '"':
+				inDouble = true
+				started = true
+			default:
+				cur = append(cur, c)
+				started = true
+			}
+		}
+	}
+	if inSingle || inDouble {
+		return nil, errors.New("незакрытая кавычка")
+	}
+	flush()
+	return args, nil
+}
+
+func printCommandHelp(name string, stdout, stderr io.Writer) int {
+	switch strings.ToLower(name) {
+	case "pack":
+		fmt.Fprint(stdout, packHelpText)
+	case "unpack", "extract":
+		fmt.Fprint(stdout, unpackHelpText)
+	case "list":
+		fmt.Fprint(stdout, listHelpText)
+	case "verify", "test":
+		fmt.Fprint(stdout, verifyHelpText)
+	case "help", "?", "--help", "-h":
+		fmt.Fprint(stdout, helpHelpText)
+	case "version", "--version":
+		fmt.Fprint(stdout, versionHelpText)
+	default:
+		fmt.Fprintf(stderr, "ошибка: неизвестная команда %q\n", name)
+		fmt.Fprint(stderr, commandListText)
+		return 2
+	}
+	return 0
+}
+
+func wantsHelp(args []string) bool {
+	for _, a := range args {
+		if a == "--" {
+			return false
+		}
+		if a == "-h" || a == "--help" {
+			return true
+		}
+	}
+	return false
+}
+
+func listCurrentDir(args []string, stdout, stderr io.Writer) {
+	dir := "."
+	if len(args) > 0 {
+		dir = args[0]
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		fmt.Fprintf(stderr, "ошибка: %v\n", err)
+		return
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() {
+			fmt.Fprintf(stdout, "<DIR>  %s/\n", name)
+		} else {
+			info, ierr := e.Info()
+			if ierr == nil {
+				fmt.Fprintf(stdout, "%12d  %s\n", info.Size(), name)
+			} else {
+				fmt.Fprintln(stdout, name)
+			}
+		}
+	}
+}
+
+func runInteractive(stdin io.Reader, stdout, stderr io.Writer) int {
+	fmt.Fprintln(stdout, versionText+" — интерактивный режим")
+	fmt.Fprintln(stdout, "Введите \"help\" для списка команд, \"exit\" — для выхода.")
+	fmt.Fprintln(stdout, "В командной строке справка доступна так: fawusk-cli help")
+	for {
+		fmt.Fprint(stdout, "fawusk-cli> ")
+		line, ok := readInteractiveLine(stdin)
+		if !ok {
+			fmt.Fprintln(stdout)
+			return 0
+		}
+		args, err := splitCommandLine(line)
+		if err != nil {
+			fmt.Fprintf(stderr, "ошибка: %v\n", err)
+			continue
+		}
+		if len(args) == 0 {
+			continue
+		}
+		switch args[0] {
+		case "exit", "quit":
+			return 0
+		case "clear", "cls":
+			fmt.Fprint(stdout, "\x1b[2J\x1b[H")
+		case "pwd":
+			wd, err := os.Getwd()
+			if err != nil {
+				fmt.Fprintf(stderr, "ошибка: %v\n", err)
+			} else {
+				fmt.Fprintln(stdout, wd)
+			}
+		case "cd":
+			target := args[1:]
+			if len(target) == 0 {
+				home, herr := os.UserHomeDir()
+				if herr != nil {
+					fmt.Fprintf(stderr, "ошибка: %v\n", herr)
+					continue
+				}
+				target = []string{home}
+			}
+			if err := os.Chdir(target[0]); err != nil {
+				fmt.Fprintf(stderr, "ошибка: %v\n", err)
+			}
+		case "ls", "dir":
+			listCurrentDir(args[1:], stdout, stderr)
+		case "?":
+			fmt.Fprint(stdout, usageText)
+		default:
+			run(args, stdout, stderr)
+		}
+	}
 }
 
 func cliPasswordValue(vals map[string]string, set map[string]bool) (bool, string) {
@@ -85,19 +348,22 @@ func run(args []string, stdout, stderr io.Writer) int {
 	cmd := args[0]
 	rest := args[1:]
 	switch cmd {
-	case "help", "--help", "-h":
-		fmt.Fprint(stdout, usageText)
-		return 0
+	case "help", "--help", "-h", "?":
+		if len(rest) == 0 {
+			fmt.Fprint(stdout, usageText)
+			return 0
+		}
+		return printCommandHelp(rest[0], stdout, stderr)
 	case "version", "--version":
 		fmt.Fprintln(stdout, versionText)
 		return 0
 	case "pack":
 		return cmdPack(rest, stdout, stderr)
-	case "unpack":
+	case "unpack", "extract":
 		return cmdUnpack(rest, stdout, stderr)
 	case "list":
 		return cmdList(rest, stdout, stderr)
-	case "verify":
+	case "verify", "test":
 		return cmdVerify(rest, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "ошибка: неизвестная команда %q\n\n", cmd)
@@ -157,6 +423,9 @@ func parseFlags(args []string, valueFlags map[string]string) (map[string]string,
 }
 
 func cmdPack(args []string, stdout, stderr io.Writer) int {
+	if wantsHelp(args) {
+		return printCommandHelp("pack", stdout, stderr)
+	}
 	vals, set, pos, err := parseFlags(args, map[string]string{
 		"-o":         "out",
 		"--output":   "out",
@@ -895,6 +1164,9 @@ func unpackZIP(path, dest, password string) error {
 }
 
 func cmdUnpack(args []string, stdout, stderr io.Writer) int {
+	if wantsHelp(args) {
+		return printCommandHelp("unpack", stdout, stderr)
+	}
 	vals, set, pos, err := parseFlags(args, map[string]string{
 		"-d":         "dest",
 		"--dest":     "dest",
@@ -941,6 +1213,9 @@ func cmdUnpack(args []string, stdout, stderr io.Writer) int {
 }
 
 func cmdList(args []string, stdout, stderr io.Writer) int {
+	if wantsHelp(args) {
+		return printCommandHelp("list", stdout, stderr)
+	}
 	vals, set, pos, err := parseFlags(args, map[string]string{"--password": "password"})
 	if err != nil {
 		return usageErr(stderr, "%v", err)
@@ -989,6 +1264,9 @@ func printListEntry(w io.Writer, name string, isDir bool, size uint64) {
 }
 
 func cmdVerify(args []string, stdout, stderr io.Writer) int {
+	if wantsHelp(args) {
+		return printCommandHelp("verify", stdout, stderr)
+	}
 	vals, set, pos, err := parseFlags(args, map[string]string{"--password": "password"})
 	if err != nil {
 		return usageErr(stderr, "%v", err)

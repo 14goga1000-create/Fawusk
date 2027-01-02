@@ -11,10 +11,10 @@ Windows GUI / CLI          Linux local web UI / CLI
         |                    \
         |                     cmd/fawusk-cli — лёгкий CLI (FAW 5 + ZIP, fast)
         |
-   engine (module engine/v2, Engine 4.4.0)
+   engine (module engine/v2, Engine 4.5.0)
    ├── faw5        FAW 5 v5: FastCDC, дедупликация, шифрование, recovery, тома, update
    ├── archive     архивный слой и лимиты распаковки
-   ├── av          CustomAV V7 — статический анализатор
+   ├── av          CustomAV v8 — статический анализатор
    ├── zipfast     собственный быстрый ZIP (Store/Deflate)
    └── internal/   zstd, lzma, xz, sevenzip, rar, deflate, checksum, zip, pattern, ...
 
@@ -30,7 +30,7 @@ Windows GUI / CLI          Linux local web UI / CLI
 | `cmd/fawusk/` | Полная программа: Windows GUI, CLI, Linux веб-сервер и веб-интерфейс, оркестрация архивов, интеграция CustomAV, настройки, обновления, PE-инспектор. Здесь же `cmd/fawusk/linuxui/` — статические файлы веб-интерфейса. |
 | `cmd/fawusk-cli/` | Отдельный лёгкий консольный CLI: только FAW 5 и ZIP, только быстрый режим. Содержит собственный `litefmt/`. |
 | `cmd/fawusk-launcher/` | Маленький launcher-стаб `Fawusk.exe`, который запускает версионированный `Fawusk-beta10.exe`. |
-| `engine/` | Отдельный Go-модуль `engine/v2` (Engine 4.4.0): фасад `engine`, пакеты `faw5`, `archive`, `av`, `zipfast`, `facade`, внутренние кодеки и парсеры в `engine/internal/`. |
+| `engine/` | Отдельный Go-модуль `engine/v2` (Engine 4.5.0): фасад `engine`, пакеты `faw5`, `archive`, `av`, `zipfast`, `facade`, внутренние кодеки и парсеры в `engine/internal/`. |
 | `internal/faw4/` | Подсистема FAW 4 v1: упаковка, чтение, шифрование, recovery, тома, блокировки, очистка временных файлов; здесь же golden-фикстуры FAW 4. |
 | `internal/l10n/` | Строки интерфейса RU/EN. |
 | `security/` | Общие типы `fawsecurity` и файл сигнатур CustomAV. |
@@ -40,7 +40,7 @@ Windows GUI / CLI          Linux local web UI / CLI
 | `.github/` | CI: обязательные core-тесты Ubuntu + Windows, `-race`, Windows GUI smoke, сборка релизных артефактов. |
 | `scripts/` | Smoke-скрипты (Windows GUI smoke, Linux selftest), генератор обложек. |
 
-## FAW 5 v5 (Engine 4.4.0, формат заморожен)
+## FAW 5 v5 (Engine 4.5.0, формат заморожен)
 
 FAW 5 — контейнер с блоками переменного размера (content-defined chunks) и дедупликацией внутри одного архива. Версия формата — **5**; магия — `FAWUSK\r\n`. Архивы Beta 3 читаются в Beta 10; Beta 4 добавила keyed HMAC-дедупликацию, Beta 5 — recovery и многотомность, не меняя номер версии.
 
@@ -128,7 +128,7 @@ FAW 5 — контейнер с блоками переменного разме
 - **TAR и сжатые потоки** — TAR (ustar/GNU/PAX), gzip, bzip2, xz, zstd; `.tar.gz`/`.tgz`/`.tar.xz`/`.tar.bz2`/`.tar.zst` показываются как TAR внутри. Сжатый не-TAR поток — одна запись без суффикса сжатия.
 - **Только чтение:** RAR, 7z, ISO, TAR, внешние потоки. Fawusk создаёт только FAW и ZIP.
 
-## Engine 4.4.0
+## Engine 4.5.0
 
 `engine/` — отдельный Go-модуль `engine/v2` с нулевыми сторонними зависимостями. Внутри:
 
@@ -139,9 +139,9 @@ FAW 5 — контейнер с блоками переменного разме
 - `engine/zipfast/` — быстрый ZIP-писатель/читатель без stdlib `archive/zip` и `compress/flate`;
 - `engine/internal/` — собственные `zstd`, `lzma`, `xz`, `sevenzip`, `rar`, `deflate`, `zip`, `checksum`, `pattern`, `sysrand`, `safepath`, `fslimit` и другие.
 
-Версия Engine 4.4.0 и `lawo-av/4.4.0` заморожены в Beta 10: без новых API и изменения поведения. CI прогоняет `go vet`, тесты на Ubuntu и Windows, `-race`, Windows GUI smoke и Linux-сборку.
+Версия Engine 4.5.0 и `lawo-av/4.4.0` заморожены в Fawusk 1.5: без новых API и изменения поведения. CI прогоняет `go vet`, тесты на Ubuntu и Windows, `-race`, Windows GUI smoke и Linux-сборку.
 
-## CustomAV V7
+## CustomAV v8
 
 CustomAV — встроенный **статический эвристический анализатор**, а не антивирус, не песочница и не замена Microsoft Defender.
 

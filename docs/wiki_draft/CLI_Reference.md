@@ -1,9 +1,9 @@
-# CLI Reference (Beta 10 / Engine 4.4.0)
+# CLI Reference (Fawusk 1.5 / Engine 4.5.0)
 
 У Fawusk два консольных интерфейса:
 
 1. **Полный CLI** встроен в основной бинарник (`Fawusk-beta10.exe` в Windows, `/usr/bin/fawusk` в Linux/RPM). Умеет FAW 1–5, ZIP, внешние форматы, recovery, тома, `update`, `convert`, лимиты, CustomAV и legacy-режимы.
-2. **Лёгкий `fawusk-cli`** (`Fawusk-cli-beta10.exe`, `/usr/bin/fawusk-cli` или `Fawusk-cli-beta10-linux-x64`) — только FAW 5 и ZIP в быстром режиме, без CustomAV, recovery, томов, `update` и `convert`.
+2. **Лёгкий `fawusk-cli`** (`Fawusk-cli-1.5.exe`, `/usr/bin/fawusk-cli` или `Fawusk-cli-1.5-linux-x64`) — только FAW 5 и ZIP в быстром режиме, без CustomAV, recovery, томов, `update` и `convert`.
 
 В примерах ниже `fawusk` — это `fawusk` в Linux или `.\Fawusk-beta10.exe` в Windows PowerShell. Установленная из RPM/NSIS версия может называться просто `fawusk` / `Fawusk.exe` (launcher запускает `Fawusk-beta10.exe`).
 
@@ -338,28 +338,34 @@ fawusk --decrypt-report report.fawsec
 
 ## Лёгкий CLI `fawusk-cli`
 
-Отдельный бинарник без GUI: **только FAW 5 и ZIP, только быстрый режим**. Файлы Beta 10:
+Отдельный бинарник без GUI: **только FAW 5 и ZIP, только быстрый режим**. Файлы релиза 1.5:
 
-- `Fawusk-cli-beta10.exe` — Windows x64, консольная подсистема;
-- `Fawusk-cli-beta10-linux-x64` — Linux amd64;
+- `Fawusk-cli-1.5.exe` — Windows x64, консольная подсистема;
+- `Fawusk-cli-1.5-linux-x64` — Linux amd64;
 - в RPM-пакете — `/usr/bin/fawusk-cli`.
 
 ```text
 fawusk-cli pack -o <архив.faw|архив.zip> [--format faw5|zip] [--password <пароль>] <входы...>
 fawusk-cli unpack <архив> [-d <папка>] [--password <пароль>]
+fawusk-cli extract <архив> [-d <папка>] [--password <пароль>]   # алиас unpack
 fawusk-cli list <архив> [--password <пароль>]
 fawusk-cli verify <архив> [--password <пароль>]
-fawusk-cli help | version
+fawusk-cli test <архив> [--password <пароль>]                   # алиас verify
+fawusk-cli help [команда] | version
+fawusk-cli <команда> --help
 ```
+
+При запуске **без аргументов в консоли** открывается интерактивный режим с приглашением `fawusk-cli>`: работают команды Fawusk CLI, а также `help` (список команд), `help <команда>`, `version`, `cd <папка>`, `pwd`, `ls`/`dir`, `clear`/`cls`, `exit`/`quit`. Кавычки в путях поддерживаются: `pack -o "my docs.faw" "C:\My Files"`. В обычной командной строке без аргументов выводится краткая справка с подсказкой выполнить `fawusk-cli help`.
 
 | Команда | Опции | Поведение |
 |---|---|---|
 | `pack` | `-o/--output` (обязательно), `--format faw5\|zip`, `--password` | FAW 5 всегда `LevelFast` с авто-кодеком; поддерживается `--password`. ZIP — `Deflate` `BestSpeed`; `--password` для ZIP — ошибка использования (`2`). Формат определяется по расширению `.faw`/`.zip` или `--format`; несовпадение формата и расширения — ошибка. Выходной архив не может лежать внутри входной папки или совпадать с входным файлом; существующий файл не перезаписывается. |
-| `unpack` | `-d/--dest`, `--password` | Формат определяется по сигнатуре (FAW 5 magic/version или ZIP). По умолчанию создаётся папка по имени архива без расширения; существующая папка не перезаписывается. ZIP распаковывается безопасно: отклоняются `..`, абсолютные пути, диски, symlink/специальные записи, дубликаты и превышение лимитов. |
+| `unpack` / `extract` | `-d/--dest`, `--password` | Формат определяется по сигнатуре (FAW 5 magic/version или ZIP). По умолчанию создаётся папка по имени архива без расширения; существующая папка не перезаписывается. ZIP распаковывается безопасно: отклоняются `..`, абсолютные пути, диски, symlink/специальные записи, дубликаты и превышение лимитов. |
 | `list` | `--password` | Показывает каталог FAW 5 или ZIP. |
-| `verify` | `--password` | Проверяет FAW 5 или ZIP (с ограниченной проверкой ZIP). |
-| `help`, `version` | — | Справка и версия. |
+| `verify` / `test` | `--password` | Проверяет FAW 5 или ZIP (с ограниченной проверкой ZIP). |
+| `help [команда]`, `version` | — | Общая справка, подробная справка по команде, версия. Для каждой команды также работает `--help`/`-h`. |
 
+- Пароль для FAW 5 и для чтения зашифрованных ZIP передаётся через `FAWUSK_PASSWORD` (предпочтительно) или `--password`. Создание ZIP с паролем в лёгком CLI не поддерживается.
 - Нет уровней, выбора кодека, recovery, томов, `update`, `convert` и CustomAV-сканирования — для этого нужен полный `fawusk`.
 - Других команд и флагов (включая `-q`) у лёгкого CLI нет; неизвестный параметр — ошибка использования (`2`).
 - Коды выхода: `0` — успех, `1` — ошибка операции, `2` — ошибка использования.
@@ -367,18 +373,20 @@ fawusk-cli help | version
 Примеры:
 
 ```powershell
-# Скачать Windows CLI (пример для Beta 10)
-curl.exe -L -o Fawusk-cli-beta10.exe https://github.com/14goga1000-create/Fawusk/releases/download/beta10/Fawusk-cli-beta10.exe
-.\Fawusk-cli-beta10.exe version
-.\Fawusk-cli-beta10.exe pack -o backup.faw C:\docs
-.\Fawusk-cli-beta10.exe unpack backup.faw -d C:\restore
-.\Fawusk-cli-beta10.exe verify backup.faw
+# Скачать Windows CLI (пример для 1.5)
+curl.exe -L -o Fawusk-cli-1.5.exe https://github.com/14goga1000-create/Fawusk/releases/download/v1.5/Fawusk-cli-1.5.exe
+.\Fawusk-cli-1.5.exe help
+.\Fawusk-cli-1.5.exe version
+.\Fawusk-cli-1.5.exe pack -o backup.faw C:\docs
+.\Fawusk-cli-1.5.exe unpack backup.faw -d C:\restore
+.\Fawusk-cli-1.5.exe verify backup.faw
 ```
 
 ```sh
 # Linux
-curl -L -o fawusk-cli https://github.com/14goga1000-create/Fawusk/releases/download/beta10/Fawusk-cli-beta10-linux-x64
+curl -L -o fawusk-cli https://github.com/14goga1000-create/Fawusk/releases/download/v1.5/Fawusk-cli-1.5-linux-x64
 chmod +x fawusk-cli
+./fawusk-cli help
 ./fawusk-cli version
 ./fawusk-cli pack -o backup.faw ~/docs
 ./fawusk-cli unpack backup.faw -d ~/restore

@@ -142,12 +142,12 @@ func TestDownloadUpdateInstallerRejectsChecksumMismatch(t *testing.T) {
 func TestCheckLatestUpdateSelectsInstallerAndChecksum(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`[{"tag_name":"1.5","name":"Fawusk 1.5","html_url":"https://github.com/14goga1000-create/Fawusk/releases/tag/1.5","draft":false,"prerelease":true,"assets":[` +
-			`{"name":"Fawusk-1.5.exe","browser_download_url":"https://github.com/14goga1000-create/Fawusk/releases/download/1.5/Fawusk-1.5.exe","size":100},` +
-			`{"name":"Fawusk-1.5-setup.exe","browser_download_url":"https://github.com/14goga1000-create/Fawusk/releases/download/1.5/Fawusk-1.5-setup.exe","size":321},` +
-			`{"name":"Fawusk-1.5-linux-x64-installer.run","browser_download_url":"https://github.com/14goga1000-create/Fawusk/releases/download/1.5/Fawusk-1.5-linux-x64-installer.run","size":654},` +
-			`{"name":"Fawusk-cli-1.5.exe","browser_download_url":"https://github.com/14goga1000-create/Fawusk/releases/download/1.5/Fawusk-cli-1.5.exe","size":111},` +
-			`{"name":"SHA256SUMS.txt","browser_download_url":"https://github.com/14goga1000-create/Fawusk/releases/download/1.5/SHA256SUMS.txt","size":371}` +
+		_, _ = w.Write([]byte(`[{"tag_name":"1.6","name":"Fawusk 1.6","html_url":"https://github.com/14goga1000-create/Fawusk/releases/tag/1.6","draft":false,"prerelease":true,"assets":[` +
+			`{"name":"Fawusk-1.6.exe","browser_download_url":"https://github.com/14goga1000-create/Fawusk/releases/download/1.6/Fawusk-1.6.exe","size":100},` +
+			`{"name":"Fawusk-1.6-setup.exe","browser_download_url":"https://github.com/14goga1000-create/Fawusk/releases/download/1.6/Fawusk-1.6-setup.exe","size":321},` +
+			`{"name":"Fawusk-1.6-linux-x64-installer.run","browser_download_url":"https://github.com/14goga1000-create/Fawusk/releases/download/1.6/Fawusk-1.6-linux-x64-installer.run","size":654},` +
+			`{"name":"Fawusk-cli-1.6.exe","browser_download_url":"https://github.com/14goga1000-create/Fawusk/releases/download/1.6/Fawusk-cli-1.6.exe","size":111},` +
+			`{"name":"SHA256SUMS.txt","browser_download_url":"https://github.com/14goga1000-create/Fawusk/releases/download/1.6/SHA256SUMS.txt","size":371}` +
 			`]}]`))
 	}))
 	defer srv.Close()
@@ -158,19 +158,19 @@ func TestCheckLatestUpdateSelectsInstallerAndChecksum(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("checkLatestUpdate ok=%v err=%v", ok, err)
 	}
-	if info.Tag != "1.5" || info.Label != "1.5" {
+	if info.Tag != "1.6" || info.Label != "1.6" {
 		t.Fatalf("unexpected info %+v", info)
 	}
 	if runtime.GOOS == "windows" {
-		if info.AssetName != "Fawusk-1.5-setup.exe" || info.AssetSize != 321 {
+		if info.AssetName != "Fawusk-1.6-setup.exe" || info.AssetSize != 321 {
 			t.Fatalf("windows asset %+v", info)
 		}
 	} else {
-		if info.AssetName != "Fawusk-1.5-linux-x64-installer.run" || info.AssetSize != 654 {
+		if info.AssetName != "Fawusk-1.6-linux-x64-installer.run" || info.AssetSize != 654 {
 			t.Fatalf("linux asset %+v", info)
 		}
 	}
-	if info.ChecksumURL != "https://github.com/14goga1000-create/Fawusk/releases/download/1.5/SHA256SUMS.txt" || !updateDownloadAvailable(info) {
+	if info.ChecksumURL != "https://github.com/14goga1000-create/Fawusk/releases/download/1.6/SHA256SUMS.txt" || !updateDownloadAvailable(info) {
 		t.Fatalf("checksum/download not configured: %+v", info)
 	}
 }

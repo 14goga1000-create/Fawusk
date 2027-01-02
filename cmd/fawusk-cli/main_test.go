@@ -714,7 +714,7 @@ func TestHelpVersionAndParseFlags(t *testing.T) {
 		if code != 0 || errOut != "" || out != versionText+"\n" {
 			t.Fatalf("%s code=%d out=%q err=%q", arg, code, out, errOut)
 		}
-		if !strings.Contains(out, "Fawusk CLI 1.4 (Engine 4.5.0)") {
+		if !strings.Contains(out, "Fawusk CLI 1.5 (Engine 4.5.0)") {
 			t.Fatalf("version text=%q", out)
 		}
 	}
@@ -856,5 +856,111 @@ func TestCLISafetyRegressions(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(tmpFile); string(got) != "new" {
 		t.Fatalf("finishTempPath removed tmp on failure: %q", got)
+	}
+}
+
+func TestV15InteractiveAndCommandHelp(t *testing.T) {
+	code, _, errOut := runCLI(t)
+	if code != 2 || !strings.Contains(errOut, "fawusk-cli help") || !strings.Contains(errOut, "extract") {
+		t.Fatalf("no args hint code=%d stderr=%q", code, errOut)
+	}
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"pack", "--help"}, "pack -o"},
+		{[]string{"unpack", "-h"}, "unpack <архив>"},
+		{[]string{"extract", "--help"}, "алиас"},
+		{[]string{"list", "--help"}, "list <архив>"},
+		{[]string{"verify", "--help"}, "verify <архив>"},
+		{[]string{"help", "pack"}, "FAW 5"},
+		{[]string{"help", "verify"}, "test <архив>"},
+	} {
+		code, out, errOut := runCLI(t, tc.args...)
+		if code != 0 || errOut != "" || !strings.Contains(out, tc.want) {
+			t.Fatalf("args %v code=%d out=%q err=%q", tc.args, code, out, errOut)
+		}
+	}
+	if code, _, errOut := runCLI(t, "help", "bogus"); code != 2 || !strings.Contains(errOut, "неизвестная команда") {
+		t.Fatalf("help bogus code=%d err=%q", code, errOut)
+	}
+
+	got, err := splitCommandLine(`pack -o "C:\my dir\a b.faw" 'single q' --password "p w"`)
+	want := []string{"pack", "-o", `C:\my dir\a b.faw`, "single q", "--password", "p w"}
+	if err != nil || len(got) != len(want) {
+		t.Fatalf("splitCommandLine=%v err=%v", got, err)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("splitCommandLine[%d]=%q want %q (all=%v)", i, got[i], want[i], got)
+		}
+	}
+	if _, err := splitCommandLine(`pack "unterminated`); err == nil {
+		t.Fatal("unterminated quote accepted")
+	}
+
+	tmp := t.TempDir()
+	src := filepath.Join(tmp, "src")
+	writeTestFile(t, filepath.Join(src, "a.txt"), []byte("interactive payload\n"))
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chdir(wd) }()
+	if err := os.Chdir(tmp); err != nil {
+		t.Fatal(err)
+	}
+	input := strings.Join([]string{
+		"",
+		"help",
+		"version",
+		"pack -o test.faw --format faw5 src",
+		"list test.faw",
+		"verify test.faw",
+		"test test.faw",
+		"unpack test.faw -d out",
+		"extract test.faw -d out2",
+		"pwd",
+		"ls",
+		"cd src",
+		"pwd",
+		"cd ..",
+		"exit",
+	}, "\n") + "\n"
+	var outBuf, errBuf bytes.Buffer
+	if rc := runInteractive(strings.NewReader(input), &outBuf, &errBuf); rc != 0 {
+		t.Fatalf("runInteractive rc=%d err=%q", rc, errBuf.String())
+	}
+	out := outBuf.String()
+	for _, wantSub := range []string{
+		"Fawusk CLI", "интерактивный режим", "fawusk-cli> ", "Использование:",
+		"Готово: test.faw", "OK FAW 5", "Распаковано: test.faw", "a.txt",
+	} {
+		if !strings.Contains(out, wantSub) {
+			t.Fatalf("interactive output missing %q:\n%s", wantSub, out)
+		}
+	}
+	if strings.Count(out, "OK FAW 5") != 2 {
+		t.Fatalf("verify/test aliases not both ran:\n%s", out)
+	}
+	if !strings.Contains(out, filepath.Join(tmp, "src")) {
+		t.Fatalf("cd/pwd did not reach src:\n%s", out)
+	}
+	for _, rel := range []string{filepath.Join("out", "src", "a.txt"), filepath.Join("out2", "src", "a.txt")} {
+		data, err := os.ReadFile(filepath.Join(tmp, rel))
+		if err != nil || string(data) != "interactive payload\n" {
+			t.Fatalf("unpacked %s data=%q err=%v", rel, data, err)
+		}
+	}
+	if errBuf.Len() != 0 {
+		t.Fatalf("interactive stderr=%q", errBuf.String())
+	}
+	code, out, errOut = runCLI(t, "extract", filepath.Join(tmp, "test.faw"), "-d", filepath.Join(tmp, "out3"))
+	if code != 0 || errOut != "" || !strings.Contains(out, "Распаковано") {
+		t.Fatalf("one-shot extract code=%d out=%q err=%q", code, out, errOut)
+	}
+	code, out, errOut = runCLI(t, "test", filepath.Join(tmp, "test.faw"))
+	if code != 0 || errOut != "" || !strings.Contains(out, "OK FAW 5") {
+		t.Fatalf("one-shot test code=%d out=%q err=%q", code, out, errOut)
 	}
 }
