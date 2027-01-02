@@ -37,7 +37,7 @@ func TestWhatsNewSeenStateAndLanguage(t *testing.T) {
 	}
 	ruTitle, ruBody := whatsNewNotes(appVersion, "RU")
 	enTitle, enBody := whatsNewNotes(appVersion, "EN")
-	if ruTitle == enTitle || !strings.Contains(ruTitle, "1.3") || !strings.Contains(enTitle, "What's new") {
+	if ruTitle == enTitle || !strings.Contains(ruTitle, "1.4") || !strings.Contains(enTitle, "What's new") {
 		t.Fatalf("titles wrong: %q / %q", ruTitle, enTitle)
 	}
 	if !strings.Contains(ruBody, "Engine 4.5.0") || !strings.Contains(enBody, "Engine 4.5.0") || !strings.Contains(ruBody, "FAW 5") {

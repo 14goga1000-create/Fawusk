@@ -6,7 +6,7 @@
 #                     If unset/empty, the script prints a skip notice and exits 0.
 #   GPG_PASSPHRASE    Optional passphrase for the private key.
 #   GPG_KEY_ID        Optional key id/fingerprint; default: first secret key in the imported keyring.
-#   VERSION_PREFIX    Checksum prefix passed to installer/update_sums.py (default: Fawusk-1.3).
+#   VERSION_PREFIX    Checksum prefix passed to installer/update_sums.py (default: Fawusk-1.4).
 #
 # Usage: scripts/sign_release.sh [dist-dir]
 set -euo pipefail
@@ -14,7 +14,7 @@ set -euo pipefail
 DIST_DIR="${1:-dist}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-VERSION_PREFIX="${VERSION_PREFIX:-Fawusk-1.3}"
+VERSION_PREFIX="${VERSION_PREFIX:-Fawusk-1.4}"
 
 if [ -z "${GPG_PRIVATE_KEY:-}" ]; then
   echo "sign_release: GPG_PRIVATE_KEY is not set; skipping GPG signing (artifacts remain unsigned)."

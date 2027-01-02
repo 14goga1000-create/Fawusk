@@ -19,7 +19,7 @@ import (
 	"engine/v2/zipfast"
 )
 
-const appVersion = "1.3"
+const appVersion = "1.4"
 const maxDirectory = uint64(64) << 20
 
 type item struct {
