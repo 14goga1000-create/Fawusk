@@ -285,7 +285,7 @@ func walkExternal(ctx context.Context, p string, kind int, dest string, progress
 	if sink != nil && sink.selected != "" {
 		found = false
 	}
-	buffer := make([]byte, 128*1024)
+	buffer := make([]byte, 1<<20)
 	counter := &copying{ctx: ctx, total: 0, report: progress}
 	emitWorkProgress(ctx, "read", 0, 0)
 	for {

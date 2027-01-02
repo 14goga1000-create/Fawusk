@@ -117,6 +117,10 @@ jobs:
         env:
           FAW_BENCH_FILES: '10000'
         run: go test ./cmd/fawusk -run '^$' -bench '^BenchmarkV16' -benchtime=1x -count=1 -v
+      - name: File open benchmarks (64 MiB hash)
+        env:
+          FAW_BENCH_OPEN_MB: '64'
+        run: go test ./cmd/fawusk -run '^$' -bench '^BenchmarkV17' -benchtime=3x -count=1 -v
   release-artifacts:
     needs: [core-tests, race-tests, stress-soak, folder-bench]
     runs-on: windows-latest
@@ -140,13 +144,13 @@ jobs:
         shell: pwsh
         run: |
           python installer/build_linux.py
-          python installer/update_sums.py dist Fawusk-1.6
+          python installer/update_sums.py dist Fawusk-1.7
       - name: Optional Authenticode signing (Windows)
         if: env.WINDOWS_CERT_PFX_BASE64 != ''
         shell: pwsh
         run: |
           ./scripts/sign_windows.ps1 -DistDir dist
-          python installer/update_sums.py dist Fawusk-1.6
+          python installer/update_sums.py dist Fawusk-1.7
       - name: Authenticode signing skipped notice
         if: env.WINDOWS_CERT_PFX_BASE64 == ''
         shell: pwsh
@@ -158,14 +162,14 @@ jobs:
           Get-Content dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Fawusk-1.6-windows-linux-x64
+          name: Fawusk-1.7-windows-linux-x64
           path: |
-            dist/Fawusk-1.6*.exe
-            dist/Fawusk-1.6*-linux-x64.tar.gz
-            dist/Fawusk-1.6*-linux-x64-installer.run
-            dist/Fawusk-1.6-linux-x64.rpm
-            dist/Fawusk-cli-1.6*.exe
-            dist/Fawusk-cli-1.6-linux-x64
+            dist/Fawusk-1.7*.exe
+            dist/Fawusk-1.7*-linux-x64.tar.gz
+            dist/Fawusk-1.7*-linux-x64-installer.run
+            dist/Fawusk-1.7-linux-x64.rpm
+            dist/Fawusk-cli-1.7*.exe
+            dist/Fawusk-cli-1.7-linux-x64
             dist/SHA256SUMS.txt
             README.md
             LICENSE
@@ -185,7 +189,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: Fawusk-1.6-windows-linux-x64
+          name: Fawusk-1.7-windows-linux-x64
           path: artifacts/release
       - name: Check GPG signing secret
         id: gpg_check
@@ -212,7 +216,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.gpg_check.outputs.enabled == 'true'
         with:
-          name: Fawusk-1.6-signed
+          name: Fawusk-1.7-signed
           path: |
             artifacts/release/dist/SHA256SUMS.txt
             artifacts/release/dist/SHA256SUMS.txt.asc
@@ -225,7 +229,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: Fawusk-1.6-windows-linux-x64
+          name: Fawusk-1.7-windows-linux-x64
           path: artifacts/release
       - name: Windows silent install, CLI integration, upgrade and uninstall
         shell: pwsh
@@ -240,7 +244,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: Fawusk-1.6-windows-linux-x64
+          name: Fawusk-1.7-windows-linux-x64
           path: artifacts/release
       - name: Install createrepo-c and check Docker
         run: |
@@ -252,14 +256,14 @@ jobs:
         run: |
           bash scripts/build_offline_repo.sh \
             --out offline-repo \
-            artifacts/release/dist/Fawusk-1.6-linux-x64.rpm \
+            artifacts/release/dist/Fawusk-1.7-linux-x64.rpm \
             artifacts/release/dist/SHA256SUMS.txt
           ls -la offline-repo offline-repo/redos
       - uses: actions/upload-artifact@v4
         with:
-          name: Fawusk-1.6-offline-repo
+          name: Fawusk-1.7-offline-repo
           path: |
-            offline-repo/Fawusk-1.6-redos-offline-repo.tar.gz
+            offline-repo/Fawusk-1.7-redos-offline-repo.tar.gz
             offline-repo/redos/fawusk.repo
       - name: Docker RPM install/reinstall/remove integration
         run: bash scripts/ci_linux_docker_rpm_test.sh offline-repo/redos

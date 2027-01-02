@@ -194,3 +194,8 @@ Delivered in 0.4.0 (working tree):
 - CustomAV v8 waves 1-6: script/PE detectors DEFENDER_TAMPER, UAC_BYPASS_CHAIN, TELEGRAM_BOT_EXFIL, BROWSER_MULTI_STEAL, CLIPBOARD_KEYLOG_CHAIN, REVERSE_SHELL_CHAIN, CRYPTOMINER_MARKER, SSH_KEY_STEAL_OR_PERSIST, LINUX_PERSIST_DOWNLOAD, PE_KEYLOGGER_CHAIN, PE_CREDENTIAL_DUMP; env-gated corpus/evidence tests (FAW_V8_CORPUS=1), FP audit 1200 clean files = 0, EICAR 100.
 - Leak/soak tests: faw5/mem_stress_test.go, av/mem_stress_test.go (FAW_MEM_STRESS=1); no confirmed leak fixes yet.
 - Engine 4.4.0 freeze spec v5 remains unchanged (additive read APIs only).
+
+## Engine 4.6.0 — faster archive open/preview
+- Faw5.Open now reads raw metadata and SHA-256 trailer in one ReadAt (combined tail buffer): BenchmarkFaw5OpenPreview adds 30->29 allocs/op and removes one syscall; timing is noisy under 3% cap (no stable speed claim). Benchmark command: go test -run '^$' -bench BenchmarkFaw5OpenPreview -benchmem ./faw5.
+- Versions Engine 4.6.0 / lawo-av/4.6.0 / faweng 4.6.0; FAW 5 v5 and public API unchanged.
+

@@ -279,7 +279,7 @@ func verifyFAW5(ctx context.Context, p string, progress report) (files int, tota
 		return 0, 0, err
 	}
 	entries := arc.Entries()
-	buffer := make([]byte, 128*1024)
+	buffer := make([]byte, 1<<20)
 	for _, e := range entries {
 		if e.IsDir {
 			continue
@@ -419,7 +419,7 @@ func walkFAW5(ctx context.Context, p, dest string, progress report, visit entryV
 	sink.selected = selected
 	counter := &copying{ctx: ctx, total: int64(total), report: progress}
 	emitWorkProgress(ctx, "read", 0, int64(total))
-	buffer := make([]byte, 128*1024)
+	buffer := make([]byte, 1<<20)
 	for _, meta := range entries {
 		if err := check(ctx); err != nil {
 			return err

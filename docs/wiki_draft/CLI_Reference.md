@@ -1,12 +1,12 @@
-> **Fawusk 1.6 / Engine 4.5.0 — актуальные уточнения CLI.** Лёгкий `fawusk-cli` поддерживает FAW 5 и ZIP (включая чтение зашифрованных ZIP), а также интерактивный режим `fawusk-cli>` (команды: `help`, `version`, `cd`, `pwd`, `ls`/`dir`, `pack`, `unpack`/`extract`, `list`, `verify`/`test`, `clear`/`cls`, `exit`/`quit`; `help <команда>` печатает синтаксис). `update` и `convert` есть только в полном `fawusk`. Пароли: `pack` для FAW 5; `unpack`/`list`/`verify` для FAW 5 и **read-only** ZIP (ZipCrypto, WinZip AES-128/192/256); `FAWUSK_PASSWORD` — то же для FAW 5 и ZIP; RAR5/7z AES читаются через `fawusk`/Web UI, в лёгком CLI — только FAW 5/ZIP. Запись зашифрованных ZIP/RAR/7z не поддерживается. Примеры ниже относятся к 1.5 (исторические v1.0 заменены на `Fawusk-1.6.exe`).
-# CLI Reference (Fawusk 1.6 / Engine 4.5.0)
+> **Fawusk 1.7 / Engine 4.6.0 — актуальные уточнения CLI.** Лёгкий `fawusk-cli` поддерживает FAW 5 и ZIP (включая чтение зашифрованных ZIP), а также интерактивный режим `fawusk-cli>` (команды: `help`, `version`, `cd`, `pwd`, `ls`/`dir`, `pack`, `unpack`/`extract`, `list`, `verify`/`test`, `clear`/`cls`, `exit`/`quit`; `help <команда>` печатает синтаксис). `update` и `convert` есть только в полном `fawusk`. Пароли: `pack` для FAW 5; `unpack`/`list`/`verify` для FAW 5 и **read-only** ZIP (ZipCrypto, WinZip AES-128/192/256); `FAWUSK_PASSWORD` — то же для FAW 5 и ZIP; RAR5/7z AES читаются через `fawusk`/Web UI, в лёгком CLI — только FAW 5/ZIP. Запись зашифрованных ZIP/RAR/7z не поддерживается. Примеры ниже относятся к 1.5 (исторические v1.0 заменены на `Fawusk-1.7.exe`).
+# CLI Reference (Fawusk 1.7 / Engine 4.6.0)
 
 У Fawusk два консольных интерфейса:
 
-1. **Полный CLI** встроен в основной бинарник (`Fawusk-1.6.exe` в Windows, `/usr/bin/fawusk` в Linux/RPM). Умеет FAW 1–5, ZIP, внешние форматы, recovery, тома, `update`, `convert`, лимиты, CustomAV и legacy-режимы.
-2. **Лёгкий `fawusk-cli`** (`Fawusk-cli-1.6.exe`, `/usr/bin/fawusk-cli` или `Fawusk-cli-1.6-linux-x64`) — только FAW 5 и ZIP в быстром режиме, без CustomAV, recovery, томов, `update` и `convert`.
+1. **Полный CLI** встроен в основной бинарник (`Fawusk-1.7.exe` в Windows, `/usr/bin/fawusk` в Linux/RPM). Умеет FAW 1–5, ZIP, внешние форматы, recovery, тома, `update`, `convert`, лимиты, CustomAV и legacy-режимы.
+2. **Лёгкий `fawusk-cli`** (`Fawusk-cli-1.7.exe`, `/usr/bin/fawusk-cli` или `Fawusk-cli-1.7-linux-x64`) — только FAW 5 и ZIP в быстром режиме, без CustomAV, recovery, томов, `update` и `convert`.
 
-В примерах ниже `fawusk` — это `fawusk` в Linux или `.\Fawusk-1.6.exe` в Windows PowerShell. Установленная из RPM/NSIS версия может называться просто `fawusk` / `Fawusk.exe` (launcher запускает `Fawusk-1.6.exe`).
+В примерах ниже `fawusk` — это `fawusk` в Linux или `.\Fawusk-1.7.exe` в Windows PowerShell. Установленная из RPM/NSIS версия может называться просто `fawusk` / `Fawusk.exe` (launcher запускает `Fawusk-1.7.exe`).
 
 ## Общие правила полного CLI
 
@@ -27,11 +27,11 @@ fawusk --version | version
 ### Версия
 
 ```powershell
-.\Fawusk-1.6.exe version
-.\Fawusk-1.6.exe --version
+.\Fawusk-1.7.exe version
+.\Fawusk-1.7.exe --version
 ```
 
-Строка версии имеет вид `Fawusk 1.6 (engine 4.5.0; windows/amd64)` или `linux/amd64`.
+Строка версии имеет вид `Fawusk 1.7 (engine 4.5.0; windows/amd64)` или `linux/amd64`.
 
 ### Коды выхода
 
@@ -84,15 +84,15 @@ fawusk pack -o <архив> [опции] <вход1> [<вход2> ...]
 
 ```powershell
 # Простой архив FAW 4 (формат по умолчанию)
-.\Fawusk-1.6.exe pack -o .\backup\docs.faw D:\docs
+.\Fawusk-1.7.exe pack -o .\backup\docs.faw D:\docs
 
 # FAW 5 с дедупликацией (auto/fe1, уровень 6), без предварительного скана
-.\Fawusk-1.6.exe pack --format faw5 --skip-scan -o .\backup\docs-faw5.faw D:\docs
+.\Fawusk-1.7.exe pack --format faw5 --skip-scan -o .\backup\docs-faw5.faw D:\docs
 
 # FAW 5: zstd, максимальный уровень, пароль из окружения
 $env:FAWUSK_PASSWORD = 'my-secret-pass'
 try {
-  .\Fawusk-1.6.exe pack --format faw5 --codec zstd --level 9 -o .\backup\docs-faw5.faw D:\docs
+  .\Fawusk-1.7.exe pack --format faw5 --codec zstd --level 9 -o .\backup\docs-faw5.faw D:\docs
 } finally {
   Remove-Item Env:FAWUSK_PASSWORD
 }
@@ -100,13 +100,13 @@ try {
 # FAW 4: пароль, recovery 3 %, тома по 64 МиБ, zstd, уровень 1
 $env:FAWUSK_PASSWORD = 'my-secret-pass'
 try {
-  .\Fawusk-1.6.exe pack --format faw4 --codec zstd --level 1 --recovery 3 --volume-mb 64 -o .\backup\docs.faw D:\docs
+  .\Fawusk-1.7.exe pack --format faw4 --codec zstd --level 1 --recovery 3 --volume-mb 64 -o .\backup\docs.faw D:\docs
 } finally {
   Remove-Item Env:FAWUSK_PASSWORD
 }
 
 # ZIP
-.\Fawusk-1.6.exe pack --format zip --level 6 -o .\photos.zip D:\photos
+.\Fawusk-1.7.exe pack --format zip --level 6 -o .\photos.zip D:\photos
 ```
 
 ```sh
@@ -145,8 +145,8 @@ fawusk unpack archive.faw -d out --max-files 500 --max-total-mb 256 --max-entry-
 ```powershell
 $env:FAWUSK_PASSWORD = 'my-secret-pass'
 try {
-  .\Fawusk-1.6.exe unpack -d .\restored .\docs.faw
-  .\Fawusk-1.6.exe unpack .\archive.faw -d .\out --max-files 500 --max-total-mb 256 --max-entry-mb 128 --max-depth 16
+  .\Fawusk-1.7.exe unpack -d .\restored .\docs.faw
+  .\Fawusk-1.7.exe unpack .\archive.faw -d .\out --max-files 500 --max-total-mb 256 --max-entry-mb 128 --max-depth 16
 } finally { Remove-Item Env:FAWUSK_PASSWORD }
 ```
 
@@ -247,9 +247,9 @@ fawusk update [опции] <archive.faw>
 - Для зашифрованных архивов используется ключевой HMAC-хеш дедупликации.
 
 ```powershell
-.\Fawusk-1.6.exe update archive.faw --add docs/note.txt=note.txt --replace src.txt=new-src.txt
-.\Fawusk-1.6.exe update archive.faw --rename old.txt=new.txt --delete extra.txt
-.\Fawusk-1.6.exe update archive.faw --add big.bin=big.bin --codec zstd --level 9
+.\Fawusk-1.7.exe update archive.faw --add docs/note.txt=note.txt --replace src.txt=new-src.txt
+.\Fawusk-1.7.exe update archive.faw --rename old.txt=new.txt --delete extra.txt
+.\Fawusk-1.7.exe update archive.faw --add big.bin=big.bin --codec zstd --level 9
 ```
 
 ### `convert` — преобразовать архив
@@ -280,11 +280,11 @@ fawusk convert [опции] <source> <destination>
 - Сохраняются имена, режимы и mtime (в пределах возможностей целевого формата). Преобразованный архив проверяется CustomAV до публикации.
 
 ```powershell
-.\Fawusk-1.6.exe convert source.zip out.faw --to faw5
-.\Fawusk-1.6.exe convert archive.faw out.zip --to zip
-.\Fawusk-1.6.exe convert old.faw out.faw --to faw4 --overwrite
-.\Fawusk-1.6.exe convert enc.faw plain.faw --to faw5 --password "старый" --output-password "новый"
-.\Fawusk-1.6.exe convert source.zip out.faw --to faw5 --volume-mb 64 --recovery 2
+.\Fawusk-1.7.exe convert source.zip out.faw --to faw5
+.\Fawusk-1.7.exe convert archive.faw out.zip --to zip
+.\Fawusk-1.7.exe convert old.faw out.faw --to faw4 --overwrite
+.\Fawusk-1.7.exe convert enc.faw plain.faw --to faw5 --password "старый" --output-password "новый"
+.\Fawusk-1.7.exe convert source.zip out.faw --to faw5 --volume-mb 64 --recovery 2
 ```
 
 ### `help` и `--help`
@@ -301,15 +301,15 @@ fawusk pack --help
 
 ## Windows: особенности консоли
 
-- `Fawusk-1.6.exe` — сборка с **GUI-подсистемой** (`windowsgui`), а не консольный exe. `Fawusk.exe` рядом с ним — маленький launcher, который запускает `Fawusk-1.6.exe` без ожидания и проброса вывода; **для CLI используйте `Fawusk-1.6.exe`**, чтобы получать вывод и код возврата.
+- `Fawusk-1.7.exe` — сборка с **GUI-подсистемой** (`windowsgui`), а не консольный exe. `Fawusk.exe` рядом с ним — маленький launcher, который запускает `Fawusk-1.7.exe` без ожидания и проброса вывода; **для CLI используйте `Fawusk-1.7.exe`**, чтобы получать вывод и код возврата.
 - В **PowerShell** процесс ожидается, код выхода доступен в `$LASTEXITCODE`:
 
 ```powershell
-.\Fawusk-1.6.exe pack -o .\a.faw .\src
+.\Fawusk-1.7.exe pack -o .\a.faw .\src
 if ($LASTEXITCODE -ne 0) { throw "pack failed: $LASTEXITCODE" }
 ```
 
-- В интерактивном `cmd.exe` GUI-процесс может не блокировать приглашение. Используйте `start /wait "" Fawusk-1.6.exe ...` или `.cmd`/`.bat`-файл; в batch cmd ждёт GUI-приложение.
+- В интерактивном `cmd.exe` GUI-процесс может не блокировать приглашение. Используйте `start /wait "" Fawusk-1.7.exe ...` или `.cmd`/`.bat`-файл; в batch cmd ждёт GUI-приложение.
 - Редиректы и пайпы (`> file`, `2>&1`, `|`) работают: если `stdout`/`stderr` — файл или pipe, Fawusk пишет туда и не пытается открыть новое консольное окно. Для захвата вывода в `cmd` используйте `> out.txt 2>&1`.
 - Если `stdout`/`stderr` — настоящая консоль и есть родительская консоль, Fawusk подключается к ней (`AttachConsole(ATTACH_PARENT_PROCESS)`). Без консоли и без перенаправления может быть создано новое окно, которое закроется после завершения команды.
 - Для пароля используйте `FAWUSK_PASSWORD` или временную переменную с очисткой в `finally`, чтобы не светить пароль в истории.
@@ -341,8 +341,8 @@ fawusk --decrypt-report report.fawsec
 
 Отдельный бинарник без GUI: **только FAW 5 и ZIP, только быстрый режим**. Файлы релиза 1.5:
 
-- `Fawusk-cli-1.6.exe` — Windows x64, консольная подсистема;
-- `Fawusk-cli-1.6-linux-x64` — Linux amd64;
+- `Fawusk-cli-1.7.exe` — Windows x64, консольная подсистема;
+- `Fawusk-cli-1.7-linux-x64` — Linux amd64;
 - в RPM-пакете — `/usr/bin/fawusk-cli`.
 
 ```text
@@ -375,17 +375,17 @@ fawusk-cli <команда> --help
 
 ```powershell
 # Скачать Windows CLI (пример для 1.5)
-curl.exe -L -o Fawusk-cli-1.6.exe https://github.com/14goga1000-create/Fawusk/releases/download/v1.6/Fawusk-cli-1.6.exe
-.\Fawusk-cli-1.6.exe help
-.\Fawusk-cli-1.6.exe version
-.\Fawusk-cli-1.6.exe pack -o backup.faw C:\docs
-.\Fawusk-cli-1.6.exe unpack backup.faw -d C:\restore
-.\Fawusk-cli-1.6.exe verify backup.faw
+curl.exe -L -o Fawusk-cli-1.7.exe https://github.com/14goga1000-create/Fawusk/releases/download/v1.7/Fawusk-cli-1.7.exe
+.\Fawusk-cli-1.7.exe help
+.\Fawusk-cli-1.7.exe version
+.\Fawusk-cli-1.7.exe pack -o backup.faw C:\docs
+.\Fawusk-cli-1.7.exe unpack backup.faw -d C:\restore
+.\Fawusk-cli-1.7.exe verify backup.faw
 ```
 
 ```sh
 # Linux
-curl -L -o fawusk-cli https://github.com/14goga1000-create/Fawusk/releases/download/v1.6/Fawusk-cli-1.6-linux-x64
+curl -L -o fawusk-cli https://github.com/14goga1000-create/Fawusk/releases/download/v1.7/Fawusk-cli-1.7-linux-x64
 chmod +x fawusk-cli
 ./fawusk-cli help
 ./fawusk-cli version

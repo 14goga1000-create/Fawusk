@@ -171,7 +171,7 @@ func (r avResult) label() string {
 }
 func (r avResult) summary() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, tr("%s\n\nCustomAV Faw Edition · 1.6\nSHA-256 архива: %s\nРазмер архива: %d байт\nПроверено записей файлов: %d\n\n"), r.label(), r.ArchiveSHA256, r.ArchiveSize, len(r.Files))
+	fmt.Fprintf(&b, tr("%s\n\nCustomAV Faw Edition · 1.7\nSHA-256 архива: %s\nРазмер архива: %d байт\nПроверено записей файлов: %d\n\n"), r.label(), r.ArchiveSHA256, r.ArchiveSize, len(r.Files))
 	if line := avCoverageLine(r.Coverage); line != "" {
 		b.WriteString(line)
 		b.WriteString("\n\n")
@@ -463,7 +463,7 @@ type avContextKey struct{}
 func avFromContext(ctx context.Context) *avRun { r, _ := ctx.Value(avContextKey{}).(*avRun); return r }
 func newAVRun(ctx context.Context, db []byte, progress report) *avRun {
 	a := &avRun{ctx: ctx, seen: map[string]bool{}, globalSkipped: map[string]bool{}, rowPaths: map[string]bool{}, progress: progress}
-	a.result = avResult{Engine: "CustomAV", Version: "Faw Edition / native integration 1.6", ReportVersion: avReportVersion, EngineVersion: avEngineVersion, RulesetVersion: avRulesetVersion, Complete: true, ScanScope: "all_entries", CheckedAt: time.Now().UTC().Format(time.RFC3339), Findings: []avFinding{}, Files: []avFile{}, Limitations: []string{"Static rules only; targets are never executed. Unknown threats can evade detection; heuristic false positives are possible.", "Native adapted port, not the Python reference runtime. PE/JAR/PDF/script/name rules and signature layer are bounded.", "Text and script capability rules are contextual: bare keywords, comments, source string/definition tables and ordinary URLs do not score; strong command combinations (encoded/hidden interpreters, download-and-execute chains, persistence with remote execution) or a script download command with a URL do. This is bounded static heuristic analysis, not a commercial antivirus or sandbox.", "Byte rules stream over all bytes with bounded memory; nested ZIP/FAW and external RAR/7z/ISO/TAR/gzip/bzip2/xz/zstd containers are decoded natively up to depth 3, 1 GiB decoded total and a 1 GiB raw nested-container spool limit, and encrypted, unsupported, corrupt or over-limit nested containers mark the scan incomplete; PE structure is parsed from the first 16 MiB only.", "No cloud, sandbox, commercial reputation or signature update service. Default database contains EICAR only.", "Entropy/packer, staged-script and PE/ELF/PDF/Office heuristics are bounded static signals (first 16 MiB sample), not execution or a sandbox. Minecraft manifest/allowlist reputation from the reference is not ported."}}
+	a.result = avResult{Engine: "CustomAV", Version: "Faw Edition / native integration 1.7", ReportVersion: avReportVersion, EngineVersion: avEngineVersion, RulesetVersion: avRulesetVersion, Complete: true, ScanScope: "all_entries", CheckedAt: time.Now().UTC().Format(time.RFC3339), Findings: []avFinding{}, Files: []avFile{}, Limitations: []string{"Static rules only; targets are never executed. Unknown threats can evade detection; heuristic false positives are possible.", "Native adapted port, not the Python reference runtime. PE/JAR/PDF/script/name rules and signature layer are bounded.", "Text and script capability rules are contextual: bare keywords, comments, source string/definition tables and ordinary URLs do not score; strong command combinations (encoded/hidden interpreters, download-and-execute chains, persistence with remote execution) or a script download command with a URL do. This is bounded static heuristic analysis, not a commercial antivirus or sandbox.", "Byte rules stream over all bytes with bounded memory; nested ZIP/FAW and external RAR/7z/ISO/TAR/gzip/bzip2/xz/zstd containers are decoded natively up to depth 3, 1 GiB decoded total and a 1 GiB raw nested-container spool limit, and encrypted, unsupported, corrupt or over-limit nested containers mark the scan incomplete; PE structure is parsed from the first 16 MiB only.", "No cloud, sandbox, commercial reputation or signature update service. Default database contains EICAR only.", "Entropy/packer, staged-script and PE/ELF/PDF/Office heuristics are bounded static signals (first 16 MiB sample), not execution or a sandbox. Minecraft manifest/allowlist reputation from the reference is not ported."}}
 	a.result.LawoVersion = customAVLawoVersion()
 	if e := a.loadSignatures(avBuiltinDB); e != nil {
 		a.incomplete("BUILTIN_SIGNATURE_ERROR", "[signature-db]", e.Error())
@@ -1309,7 +1309,7 @@ func hashArchive(ctx context.Context, p string) (string, int64, error) {
 	paths := faw4InputFiles(p)
 	h := sha256.New()
 	var total int64
-	buf := make([]byte, 128<<10)
+	buf := make([]byte, 1<<20)
 	for _, path := range paths {
 		lst, e := os.Lstat(path)
 		if e != nil {
@@ -1331,8 +1331,34 @@ func hashArchive(ctx context.Context, p string) (string, int64, error) {
 			f.Close()
 			return "", 0, errors.New(tr("Неподдерживаемый файл архива"))
 		}
-		c := &copying{ctx: ctx, total: total + st.Size(), report: func(int, string) {}}
-		n, ce := io.CopyBuffer(io.MultiWriter(h, c), f, buf)
+		written := int64(0)
+		remaining := st.Size()
+		var ce error
+		for remaining > 0 {
+			if ce = check(ctx); ce != nil {
+				break
+			}
+			want := len(buf)
+			if int64(want) > remaining {
+				want = int(remaining)
+			}
+			n, re := f.Read(buf[:want])
+			if n > 0 {
+				h.Write(buf[:n])
+				written += int64(n)
+				remaining -= int64(n)
+			}
+			if re != nil {
+				if re == io.EOF {
+					break
+				}
+				ce = re
+				break
+			}
+		}
+		if ce == nil && remaining != 0 {
+			ce = errors.New(tr("Архив изменён или недоступен во время проверки"))
+		}
 		after, ae := f.Stat()
 		f.Close()
 		if ce != nil {
@@ -1341,10 +1367,10 @@ func hashArchive(ctx context.Context, p string) (string, int64, error) {
 		if ae != nil {
 			return "", 0, ae
 		}
-		if n != st.Size() || after.Size() != st.Size() || !after.ModTime().Equal(st.ModTime()) || !os.SameFile(st, after) {
+		if written != st.Size() || after.Size() != st.Size() || !after.ModTime().Equal(st.ModTime()) || !os.SameFile(st, after) {
 			return "", 0, errors.New(tr("Архив изменён или недоступен во время проверки"))
 		}
-		total += n
+		total += written
 	}
 	return hex.EncodeToString(h.Sum(nil)), total, nil
 }

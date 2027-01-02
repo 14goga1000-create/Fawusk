@@ -1,27 +1,27 @@
 # Fawusk Wiki
 
-Fawusk — архиватор для Windows x64 и Linux x64 на собственном движке **Engine 4.5.0** без сторонних библиотек сжатия. Он создаёт архивы **FAW 1–5** и **ZIP**, читает **FAW 1–5, ZIP, RAR, 7z, ISO 9660, TAR, gzip, bzip2, xz и zstd**, поддерживает пароли, восстановление, многотомные архивы, полноценный CLI, встроенный статический анализатор **CustomAV v8** и чтение чужих зашифрованных архивов (ZIP ZipCrypto/AES, RAR5 AES, 7z AES). Внешние архиваторы (WinRAR, 7-Zip, UnRAR, `tar`) не запускаются и не требуются.
+Fawusk — архиватор для Windows x64 и Linux x64 на собственном движке **Engine 4.6.0** без сторонних библиотек сжатия. Он создаёт архивы **FAW 1–5** и **ZIP**, читает **FAW 1–5, ZIP, RAR, 7z, ISO 9660, TAR, gzip, bzip2, xz и zstd**, поддерживает пароли, восстановление, многотомные архивы, полноценный CLI, встроенный статический анализатор **CustomAV v8** и чтение чужих зашифрованных архивов (ZIP ZipCrypto/AES, RAR5 AES, 7z AES). Внешние архиваторы (WinRAR, 7-Zip, UnRAR, `tar`) не запускаются и не требуются.
 
 ## Статус
 
 | Параметр | Значение |
 |---|---|
-| Статус | **Стабильный релиз v1.6** (багфикс + улучшение CLI), предыдущие: v1.4 (security), v1.3 (багфикс), v1.2 (крупное обновление) |
-| Версия приложения | Fawusk 1.6 |
-| Движок | **Engine 4.5.0** |
+| Статус | **Стабильный релиз v1.7** (багфикс + улучшение CLI), предыдущие: v1.4 (security), v1.3 (багфикс), v1.2 (крупное обновление) |
+| Версия приложения | Fawusk 1.7 |
+| Движок | **Engine 4.6.0** |
 | Формат | **FAW 5 v5** (не менялся с 1.2) |
 | CustomAV | **v8** |
-| Последний релиз | [Fawusk 1.6](https://github.com/14goga1000-create/Fawusk/releases/tag/v1.6) — 10 ассетов: Windows installer/portable, Linux tar.gz/installer/rpm, CLI Windows/Linux, SHA256SUMS, офлайн-репозиторий РЕД ОС, обложка |
+| Последний релиз | [Fawusk 1.7](https://github.com/14goga1000-create/Fawusk/releases/tag/v1.7) — 10 ассетов: Windows installer/portable, Linux tar.gz/installer/rpm, CLI Windows/Linux, SHA256SUMS, офлайн-репозиторий РЕД ОС, обложка |
 | Платформы | Windows amd64, Linux amd64 |
 | Лицензия | MIT |
 
-**Заморозка:** формат **FAW 5 v5** и API Engine 4.5.0 не меняются; новые возможности подключаются аддитивно (чтение чужих архивов, CLI, документация). Изменение формата FAW 5 возможно только с новым номером версии и новыми golden-фикстурами.
+**Заморозка:** формат **FAW 5 v5** и API Engine 4.6.0 не меняются; новые возможности подключаются аддитивно (чтение чужих архивов, CLI, документация). Изменение формата FAW 5 возможно только с новым номером версии и новыми golden-фикстурами.
 
 ## Навигация по Wiki
 
 | Страница | Что внутри |
 |---|---|
-| [Architecture](Architecture) | Архитектура: FAW 5 v5, Engine 4.5.0, CustomAV v8, структура репозитория, упаковка, CLI и RPM |
+| [Architecture](Architecture) | Архитектура: FAW 5 v5, Engine 4.6.0, CustomAV v8, структура репозитория, упаковка, CLI и RPM |
 | [CLI Reference](CLI_Reference) | Справочник по CLI полной программы и лёгкому `fawusk-cli`: команды, флаги, переменные окружения, коды выхода, интерактивный режим, примеры |
 | [School Admin Guide](School_Admin_Guide) | Развёртывание у школьного администратора: офлайн RPM-репозиторий для Red OS / Альт / Астра, тихая установка Windows, проверка SHA-256/GPG, пост-проверки, ограничения |
 | [Compatibility Matrix](Compatibility_Matrix) | Совместимость версий, матрица форматов и golden-фикстур, заморозка FAW 5 v5 |
@@ -53,14 +53,14 @@ Fawusk — архиватор для Windows x64 и Linux x64 на собств�
 
 - Репозиторий: https://github.com/14goga1000-create/Fawusk
 - Релизы: https://github.com/14goga1000-create/Fawusk/releases
-- Последний релиз: https://github.com/14goga1000-create/Fawusk/releases/tag/v1.6
+- Последний релиз: https://github.com/14goga1000-create/Fawusk/releases/tag/v1.7
 - Карта проекта: `Map.md` в корне репозитория
 - План релиза: `docs/RELEASE_PLAN.md` в репозитории
-- Что нового в 1.5: `docs/WHAT_IS_NEW_1.6.md` в репозитории
+- Что нового в 1.5: `docs/WHAT_IS_NEW_1.7.md` в репозитории
 
-## Fawusk 1.6 — быстрая шпаргалка (актуально)
-- Релиз: [v1.6](https://github.com/14goga1000-create/Fawusk/releases/tag/v1.6) (Windows installer/portable, Linux tar.gz/installer/RPM, CLI Windows/Linux, SHA256SUMS).
-- Движок: **Engine 4.5.0** (`lawo-av/4.5.0`, `faweng 4.5.0`), формат **FAW 5 v5** заморожен; API additive.
+## Fawusk 1.7 — быстрая шпаргалка (актуально)
+- Релиз: [v1.7](https://github.com/14goga1000-create/Fawusk/releases/tag/v1.7) (Windows installer/portable, Linux tar.gz/installer/RPM, CLI Windows/Linux, SHA256SUMS).
+- Движок: **Engine 4.6.0** (`lawo-av/4.6.0`, `faweng 4.6.0`), формат **FAW 5 v5** заморожен; API additive.
 - Чтение чужих паролей (read-only): **ZIP** ZipCrypto и WinZip AES-128/192/256; **RAR5** AES payload + encrypted headers; **7z** AES data + encrypted headers (`-mhe=on`). Запись шифрованных ZIP/RAR/7z — нет.
 - **CustomAV v8**: многоуровневый статический движок, PE/ELF/скрипты/Office/PDF/архивы, evidence/rule_id/snippet, FP-аудит 1200 чистых файлов = 0, EICAR = 100.
 - **CLI:** лёгкий `fawusk-cli` с интерактивным режимом (`help`, `version`, `pack`, `unpack`/`extract`, `list`, `verify`/`test`, `cd`, `pwd`, `ls`, `clear`, `exit`); `update`/`convert`/recovery/тома — только в полном `fawusk`.
@@ -74,3 +74,9 @@ Fawusk — архиватор для Windows x64 и Linux x64 на собств�
 - Web UI листинг читает каталог bounded-способом (не более 100 000 + 1 записей) — огромная папка не съест память.
 - Ускорение загрузки папок (RedOS VM, 10 000 файлов, 5 прогонов): чтение папки 591.9 → 94.6 мс, листинг Web UI 336.0 → 128.4 мс, сканирование для упаковки 235.3 → 81.9 мс.
 - CI job `folder-bench` (ubuntu-latest + windows-latest, 10 000 файлов) печатает ms/op в логе Actions.
+
+## Fawusk 1.7 — скорость и Engine 4.6
+- Engine 4.6.0: открытие FAW5 стало легче — raw metadata и SHA-256 trailer читаются одним `ReadAt` (-1 syscall, -1 alloc на открытие); формат FAW 5 v5 и API не менялись.
+- Буферы хеширования, распаковки и превью увеличены до 1 МиБ (поток Web UI — 256 КиБ); проверка SHA-256 архива идёт напрямую в `sha256` без промежуточного `MultiWriter`.
+- CI job `folder-bench` дополнительно замеряет `BenchmarkV17HashArchive` (64 МиБ) на ubuntu/windows.
+- Честные ограничения: время `faw5.Open` в пределах шума (подтверждены -1 syscall и -1 alloc), подробности — `docs/WHAT_IS_NEW_1.7.md`.

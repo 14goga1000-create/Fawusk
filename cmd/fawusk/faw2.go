@@ -362,7 +362,7 @@ func walkFAW2(ctx context.Context, archivePath, dest string, progress report, vi
 		return errors.New(tr("Неверный размер FAW"))
 	}
 	digest := sha256.New()
-	base := bufio.NewReaderSize(f, 128*1024)
+	base := bufio.NewReaderSize(f, 1<<20)
 	reader := io.TeeReader(base, digest)
 	header := make([]byte, 32)
 	if _, e = io.ReadFull(reader, header); e != nil {

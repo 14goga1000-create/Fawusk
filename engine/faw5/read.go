@@ -134,14 +134,12 @@ func openArchive(ra io.ReaderAt, size int64, opts OpenOptions) (*Archive, error)
 	if h.flags&flagEncrypted != 0 && rawMetaLen < 16 {
 		return nil, ErrCorrupt
 	}
-	rawMeta := make([]byte, int(rawMetaLen))
-	if err := readAtExact(ra, metaStart, rawMeta); err != nil {
+	tail := make([]byte, int(rawMetaLen)+TrailerSize)
+	if err := readAtExact(ra, metaStart, tail); err != nil {
 		return nil, err
 	}
-	trailer := make([]byte, TrailerSize)
-	if err := readAtExact(ra, mainSize-TrailerSize, trailer); err != nil {
-		return nil, err
-	}
+	rawMeta := tail[:rawMetaLen]
+	trailer := tail[rawMetaLen:]
 	hasher := checksum.NewSHA256()
 	hasher.Write(hdrBytes)
 	if h.flags&flagEncrypted != 0 {

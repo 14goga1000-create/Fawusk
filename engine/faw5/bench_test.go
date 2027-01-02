@@ -143,3 +143,25 @@ func BenchmarkPBKDF2(b *testing.B) {
 		_ = pbkdf2SHA256([]byte("correct horse battery staple"), salt, 10000, 32)
 	}
 }
+
+func BenchmarkFaw5OpenPreview(b *testing.B) {
+	arch, _ := benchArchive(b)
+	buf := make([]byte, 64<<10)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		a, err := Open(arch, OpenOptions{})
+		if err != nil {
+			b.Fatal(err)
+		}
+		rc, err := a.Open("root/data.bin")
+		if err != nil {
+			b.Fatal(err)
+		}
+		if _, err := io.ReadFull(rc, buf); err != nil {
+			b.Fatal(err)
+		}
+		rc.Close()
+		a.Close()
+	}
+}

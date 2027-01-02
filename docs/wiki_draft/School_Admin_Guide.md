@@ -1,9 +1,9 @@
-> **Актуально для Fawusk 1.6 (Engine 4.5.0).** Имена файлов релиза 1.5: `Fawusk-1.6.exe`, `Fawusk-1.6-setup.exe`, `Fawusk-1.6-linux-x64.tar.gz`, `Fawusk-1.6-linux-x64-installer.run`, `Fawusk-1.6-linux-x64.rpm`, `Fawusk-cli-1.6.exe`, `Fawusk-cli-1.6-linux-x64`, `SHA256SUMS.txt` (проверяйте SHA-256 перед установкой). Для школы: не запускайте непроверенные setup из интернета; храните пароли FAW5 в менеджере паролей, не в командной строке/скриптах; для обмена используйте FAW5 v5 с recovery/volume или ZIP. CLI: `Fawusk-cli-1.6.exe` и `Fawusk-1.6.exe list|verify|unpack archive.zip --password ...` читают чужие зашифрованные ZIP (ZipCrypto/AES); RAR5/7z AES — read-only через полный `Fawusk-1.6.exe`/Web UI. Интерактивный режим `fawusk-cli>`: `help`, `pack`, `unpack`, `verify`, `cd`, `ls`, `exit`. CustomAV v8 — статическая проверка, не заменяет антивирус; отключение Defender/обхода UAC в скриптах детектируются как malware/evasion. Устаревшие упоминания v1.0 / 4.4.0 ниже — исторический контекст.
+> **Актуально для Fawusk 1.7 (Engine 4.6.0).** Имена файлов релиза 1.5: `Fawusk-1.7.exe`, `Fawusk-1.7-setup.exe`, `Fawusk-1.7-linux-x64.tar.gz`, `Fawusk-1.7-linux-x64-installer.run`, `Fawusk-1.7-linux-x64.rpm`, `Fawusk-cli-1.7.exe`, `Fawusk-cli-1.7-linux-x64`, `SHA256SUMS.txt` (проверяйте SHA-256 перед установкой). Для школы: не запускайте непроверенные setup из интернета; храните пароли FAW5 в менеджере паролей, не в командной строке/скриптах; для обмена используйте FAW5 v5 с recovery/volume или ZIP. CLI: `Fawusk-cli-1.7.exe` и `Fawusk-1.7.exe list|verify|unpack archive.zip --password ...` читают чужие зашифрованные ZIP (ZipCrypto/AES); RAR5/7z AES — read-only через полный `Fawusk-1.7.exe`/Web UI. Интерактивный режим `fawusk-cli>`: `help`, `pack`, `unpack`, `verify`, `cd`, `ls`, `exit`. CustomAV v8 — статическая проверка, не заменяет антивирус; отключение Defender/обхода UAC в скриптах детектируются как malware/evasion. Устаревшие упоминания v1.0 / 4.4.0 ниже — исторический контекст.
 # Руководство администратора школы: развёртывание Fawusk
 
 Это практическое руководство для системного администратора школы: как поставить Fawusk на парк ПК с Windows и на Linux-машины (Red OS / Альт / Астра) через офлайн RPM-репозиторий, как проверять целостность и обновлять, какие есть ограничения.
 
-> **Важно, честно о статусе:** RPM-пакет `Fawusk-1.6-linux-x64.rpm` **не подписан** и **не проверялся на реальной Red OS / Альт / Астра VM и в `dnf`**. Проверена только структура RPM (заголовки, теги, cpio). Windows-установщик не подписан Authenticode. Перед массовым развёртыванием обязательно проверьте пакет на тестовой VM и держите резервные копии.
+> **Важно, честно о статусе:** RPM-пакет `Fawusk-1.7-linux-x64.rpm` **не подписан** и **не проверялся на реальной Red OS / Альт / Астра VM и в `dnf`**. Проверена только структура RPM (заголовки, теги, cpio). Windows-установщик не подписан Authenticode. Перед массовым развёртыванием обязательно проверьте пакет на тестовой VM и держите резервные копии.
 
 ## Что разворачиваем
 
@@ -11,13 +11,13 @@
 
 | Платформа | Файл | Назначение |
 |---|---|---|
-| Linux x64 | `Fawusk-1.6-linux-x64.rpm` | RPM-пакет для Red OS / Альт / Астра (и других RPM-дистрибутивов с `dnf`). |
-| Linux x64 | `Fawusk-1.6-linux-x64.tar.gz` | Портативная распаковка без установки. |
-| Linux x64 | `Fawusk-1.6-linux-x64-installer.run` | Самораспаковывающийся установщик (per-user или `--system`). |
-| Windows x64 | `Fawusk-1.6-setup.exe` | NSIS-установщик для текущего пользователя (без прав администратора). |
-| Windows x64 | `Fawusk-1.6.exe` | Портативный exe (GUI + CLI). |
+| Linux x64 | `Fawusk-1.7-linux-x64.rpm` | RPM-пакет для Red OS / Альт / Астра (и других RPM-дистрибутивов с `dnf`). |
+| Linux x64 | `Fawusk-1.7-linux-x64.tar.gz` | Портативная распаковка без установки. |
+| Linux x64 | `Fawusk-1.7-linux-x64-installer.run` | Самораспаковывающийся установщик (per-user или `--system`). |
+| Windows x64 | `Fawusk-1.7-setup.exe` | NSIS-установщик для текущего пользователя (без прав администратора). |
+| Windows x64 | `Fawusk-1.7.exe` | Портативный exe (GUI + CLI). |
 | Обе ОС | `SHA256SUMS.txt` | Контрольные суммы SHA-256 всех бинарных ассетов релиза (7 строк на 8 файлов; сам файл сумм не входит). |
-| Обе ОС | `Fawusk-cli-1.6.exe`, `Fawusk-cli-1.6-linux-x64` | Лёгкий CLI (FAW 5 + ZIP, быстрый режим). |
+| Обе ОС | `Fawusk-cli-1.7.exe`, `Fawusk-cli-1.7-linux-x64` | Лёгкий CLI (FAW 5 + ZIP, быстрый режим). |
 
 RPM-пакет содержит:
 
@@ -39,8 +39,8 @@ RPM-пакет содержит:
 
 ```bash
 cd /srv/fawusk-dist
-sha256sum Fawusk-1.6-linux-x64.rpm
-grep 'Fawusk-1.6-linux-x64.rpm' SHA256SUMS.txt
+sha256sum Fawusk-1.7-linux-x64.rpm
+grep 'Fawusk-1.7-linux-x64.rpm' SHA256SUMS.txt
 ```
 
 Если в каталоге лежат все файлы релиза, можно проверить сразу все суммы:
@@ -63,7 +63,7 @@ sudo dnf install -y createrepo_c
 
 ```bash
 sudo mkdir -p /srv/fawusk-repo
-sudo cp /srv/fawusk-dist/Fawusk-1.6-linux-x64.rpm /srv/fawusk-repo/
+sudo cp /srv/fawusk-dist/Fawusk-1.7-linux-x64.rpm /srv/fawusk-repo/
 sudo createrepo_c /srv/fawusk-repo
 ```
 
@@ -111,19 +111,19 @@ sudo dnf install -y fawusk
 Либо установка напрямую из файла RPM (без создания репозитория):
 
 ```bash
-sudo dnf install -y ./Fawusk-1.6-linux-x64.rpm
+sudo dnf install -y ./Fawusk-1.7-linux-x64.rpm
 ```
 
 Если `dnf` требует отключить GPG-проверку для неподписанного локального файла:
 
 ```bash
-sudo dnf install -y --nogpgcheck ./Fawusk-1.6-linux-x64.rpm
+sudo dnf install -y --nogpgcheck ./Fawusk-1.7-linux-x64.rpm
 ```
 
 Обновление: положите новый RPM в `/srv/fawusk-repo/`, пересоздайте метаданные и обновите пакет:
 
 ```bash
-sudo cp /srv/fawusk-dist/Fawusk-1.6-linux-x64.rpm /srv/fawusk-repo/   # или новый файл версии
+sudo cp /srv/fawusk-dist/Fawusk-1.7-linux-x64.rpm /srv/fawusk-repo/   # или новый файл версии
 sudo createrepo_c /srv/fawusk-repo
 sudo dnf clean all
 sudo dnf upgrade -y fawusk
@@ -156,13 +156,13 @@ sudo dnf remove -y fawusk
    ```bash
    sha256sum -c SHA256SUMS.txt
    # или точечно:
-   sha256sum Fawusk-1.6-linux-x64.rpm
+   sha256sum Fawusk-1.7-linux-x64.rpm
    ```
 
    На Windows:
 
    ```powershell
-   Get-FileHash .\Fawusk-1.6-setup.exe -Algorithm SHA256
+   Get-FileHash .\Fawusk-1.7-setup.exe -Algorithm SHA256
    Get-Content .\SHA256SUMS.txt
    ```
 
@@ -179,14 +179,14 @@ sudo dnf remove -y fawusk
 
    ```bash
    sudo rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-fawusk
-   rpm --checksig Fawusk-1.6-linux-x64.rpm
+   rpm --checksig Fawusk-1.7-linux-x64.rpm
    ```
 
    В `.repo` тогда указывают `gpgcheck=1`, `repo_gpgcheck=1` и `gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-fawusk`. **Не включайте `gpgcheck=1` для текущего неподписанного RPM — установка сломается.**
 
 ## Часть 2. Windows: тихая установка, обновление, удаление
 
-Установщик `Fawusk-1.6-setup.exe` собран на NSIS 3 (Modern UI 2), работает **для текущего пользователя** (`RequestExecutionLevel user`), без запроса прав администратора. Каталог по умолчанию: `%LOCALAPPDATA%\Programs\Fawusk`.
+Установщик `Fawusk-1.7-setup.exe` собран на NSIS 3 (Modern UI 2), работает **для текущего пользователя** (`RequestExecutionLevel user`), без запроса прав администратора. Каталог по умолчанию: `%LOCALAPPDATA%\Programs\Fawusk`.
 
 ### 2.1. Тихая установка
 
@@ -194,23 +194,23 @@ sudo dnf remove -y fawusk
 
 ```powershell
 # Тихая установка в каталог по умолчанию для текущего пользователя
-Start-Process -FilePath .\Fawusk-1.6-setup.exe -ArgumentList '/S' -Wait
+Start-Process -FilePath .\Fawusk-1.7-setup.exe -ArgumentList '/S' -Wait
 
 # Если нужен другой каталог: /D=... должен быть последним аргументом,
 # без кавычек даже при пробелах в пути (правило NSIS)
-Start-Process -FilePath .\Fawusk-1.6-setup.exe -ArgumentList '/S', '/D=C:\Apps\Fawusk' -Wait
+Start-Process -FilePath .\Fawusk-1.7-setup.exe -ArgumentList '/S', '/D=C:\Apps\Fawusk' -Wait
 ```
 
 В `cmd.exe`:
 
 ```bat
-Fawusk-1.6-setup.exe /S
-Fawusk-1.6-setup.exe /S /D=C:\Apps\Fawusk
+Fawusk-1.7-setup.exe /S
+Fawusk-1.7-setup.exe /S /D=C:\Apps\Fawusk
 ```
 
 Что делает установщик:
 
-- копирует `Fawusk-1.6.exe` (реальная программа) и `Fawusk.exe` (маленький launcher-стаб для совместимости со старыми ярлыками и обновлениями);
+- копирует `Fawusk-1.7.exe` (реальная программа) и `Fawusk.exe` (маленький launcher-стаб для совместимости со старыми ярлыками и обновлениями);
 - создаёт `Uninstall.exe`, ярлыки в меню «Пуск», запись в `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Fawusk` и `App Paths\Fawusk.exe`;
 - секция `SecMain` обязательна; дополнительные секции `SecDesktop` (ярлык на рабочем столе) и `SecAssoc` (добавление Fawusk в «Открыть с помощью» для `.faw`, без смены приложения по умолчанию) можно снять в интерактивном режиме. В тихом режиме `/S` NSIS выполняет выбранные по умолчанию секции; отдельного ключа для их отключения в скрипте нет — после установки проверьте ярлыки/ассоциацию на тестовом ПК.
 
@@ -221,9 +221,9 @@ Fawusk-1.6-setup.exe /S /D=C:\Apps\Fawusk
 Если нужно развернуть под конкретным пользователем (например, через вход пользователя или программный запуск от его имени):
 
 ```powershell
-$setup = '\\fileserver\distr\Fawusk-1.6-setup.exe'
+$setup = '\\fileserver\distr\Fawusk-1.7-setup.exe'
 Start-Process -FilePath $setup -ArgumentList '/S' -Wait
-$exe = Join-Path $env:LOCALAPPDATA 'Programs\Fawusk\Fawusk-1.6.exe'
+$exe = Join-Path $env:LOCALAPPDATA 'Programs\Fawusk\Fawusk-1.7.exe'
 if (-not (Test-Path $exe)) { throw 'Fawusk install failed' }
 & $exe --version
 ```
@@ -237,13 +237,13 @@ if (-not (Test-Path $exe)) { throw 'Fawusk install failed' }
 
 ```powershell
 Get-Process -Name 'Fawusk*' -ErrorAction SilentlyContinue | Stop-Process -Force
-Start-Process -FilePath .\Fawusk-1.6-setup.exe -ArgumentList '/S' -Wait
-& "$env:LOCALAPPDATA\Programs\Fawusk\Fawusk-1.6.exe" --version
+Start-Process -FilePath .\Fawusk-1.7-setup.exe -ArgumentList '/S' -Wait
+& "$env:LOCALAPPDATA\Programs\Fawusk\Fawusk-1.7.exe" --version
 ```
 
 Установщик кладёт новый версионированный exe и launcher `Fawusk.exe`, удаляет известные старые exe (beta7, beta7.1, beta8, beta8.1, beta9 по списку в `fawusk.nsi`), обновляет ярлыки и записи HKCU. Настройки пользователя в `%APPDATA%\Fawusk\` сохраняются.
 
-Если в школе изолированная сеть без доступа к GitHub, встроенное обновление не сработает (оно просто не найдёт релиз); обновляйте централизованно новым `Fawusk-1.6-setup.exe` или через локальный репозиторий для Linux.
+Если в школе изолированная сеть без доступа к GitHub, встроенное обновление не сработает (оно просто не найдёт релиз); обновляйте централизованно новым `Fawusk-1.7-setup.exe` или через локальный репозиторий для Linux.
 
 ### 2.4. Тихая деинсталляция
 
@@ -263,7 +263,7 @@ Start-Process -FilePath .\Fawusk-1.6-setup.exe -ArgumentList '/S' -Wait
 "%LOCALAPPDATA%\Programs\Fawusk\Uninstall.exe" /S
 ```
 
-Удаляются ярлыки, ключи HKCU (`Uninstall\Fawusk`, `App Paths\Fawusk.exe`, `Classes\Fawusk.FAW`, запись в `OpenWithProgids`), `Fawusk-1.6.exe`, `Fawusk.exe` и `Uninstall.exe`; каталог установки удаляется, если пуст. Пользовательские архивы и настройки в `%APPDATA%\Fawusk\` не удаляются. Перед удалением закройте Fawusk.
+Удаляются ярлыки, ключи HKCU (`Uninstall\Fawusk`, `App Paths\Fawusk.exe`, `Classes\Fawusk.FAW`, запись в `OpenWithProgids`), `Fawusk-1.7.exe`, `Fawusk.exe` и `Uninstall.exe`; каталог установки удаляется, если пуст. Пользовательские архивы и настройки в `%APPDATA%\Fawusk\` не удаляются. Перед удалением закройте Fawusk.
 
 ## Часть 3. Проверка после установки
 
@@ -278,7 +278,7 @@ fawusk-cli version
 fawusk --help >/dev/null && echo "CLI help OK"
 ```
 
-Ожидаемо: `rpm -q` показывает `fawusk-1.5-1.x86_64` (или близкий формат версии пакета), `fawusk --version` — `Fawusk 1.6 (engine 4.5.0; linux/amd64)`, `fawusk-cli version` — версию лёгкого CLI 1.5. `fawusk --help` не требует графического окружения и не запускает веб-сервер.
+Ожидаемо: `rpm -q` показывает `fawusk-1.5-1.x86_64` (или близкий формат версии пакета), `fawusk --version` — `Fawusk 1.7 (engine 4.5.0; linux/amd64)`, `fawusk-cli version` — версию лёгкого CLI 1.5. `fawusk --help` не требует графического окружения и не запускает веб-сервер.
 
 Короткий смоук на временном каталоге (не обязателен, но полезен на пилоте):
 
@@ -296,16 +296,16 @@ rm -rf "$tmp"
 
 ```powershell
 $dir = Join-Path $env:LOCALAPPDATA 'Programs\Fawusk'
-Test-Path (Join-Path $dir 'Fawusk-1.6.exe')
+Test-Path (Join-Path $dir 'Fawusk-1.7.exe')
 Test-Path (Join-Path $dir 'Fawusk.exe')
 Test-Path (Join-Path $dir 'Uninstall.exe')
-& (Join-Path $dir 'Fawusk-1.6.exe') --version
+& (Join-Path $dir 'Fawusk-1.7.exe') --version
 Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Fawusk' |
   Select-Object DisplayName, DisplayVersion, InstallLocation, QuietUninstallString
-Get-FileHash (Join-Path $dir 'Fawusk-1.6.exe') -Algorithm SHA256
+Get-FileHash (Join-Path $dir 'Fawusk-1.7.exe') -Algorithm SHA256
 ```
 
-Для проверки суммы сверьте `Get-FileHash` с `SHA256SUMS.txt` для `Fawusk-1.6.exe` (портативная версия и установленная версия — один и тот же бинарник). Запустите GUI один раз и убедитесь, что окно открывается; ярлык в меню «Пуск» присутствует.
+Для проверки суммы сверьте `Get-FileHash` с `SHA256SUMS.txt` для `Fawusk-1.7.exe` (портативная версия и установленная версия — один и тот же бинарник). Запустите GUI один раз и убедитесь, что окно открывается; ярлык в меню «Пуск» присутствует.
 
 ## Часть 4. Что важно знать и какие ограничения
 

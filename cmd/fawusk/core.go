@@ -21,7 +21,7 @@ import (
 	"engine/v2/zipfast"
 )
 
-const appVersion = "1.6"
+const appVersion = "1.7"
 const maxDirectory = uint64(64) << 20
 
 type item struct {
@@ -325,7 +325,7 @@ func packLegacy(ctx context.Context, inputs []string, output, format string, lev
 	zw.RegisterCompressor(zip.Deflate, func(w io.Writer) (io.WriteCloser, error) { return flate.NewWriter(w, level) })
 	counter := &copying{ctx: ctx, total: total, report: progress}
 	emitWorkProgress(ctx, "pack", 0, total)
-	buffer := make([]byte, 128*1024)
+	buffer := make([]byte, 1<<20)
 	for _, it := range entries {
 		if e = check(ctx); e != nil {
 			zw.Close()
@@ -396,7 +396,7 @@ func packLegacy(ctx context.Context, inputs []string, output, format string, lev
 		progress(99, tr("Проверка целостности FAW…"))
 		hash := sha256.New()
 		c := &copying{ctx: ctx, total: int64(payload), report: func(int, string) {}}
-		if _, e = io.CopyBuffer(io.MultiWriter(hash, c), io.NewSectionReader(tmp, 32, int64(payload)), make([]byte, 128*1024)); e != nil {
+		if _, e = io.CopyBuffer(io.MultiWriter(hash, c), io.NewSectionReader(tmp, 32, int64(payload)), make([]byte, 1<<20)); e != nil {
 			return e
 		}
 		if _, e = tmp.Write(hash.Sum(nil)); e != nil {
@@ -518,7 +518,7 @@ func archive(ctx context.Context, path string, progress report) (*os.File, *zip.
 		progress(0, tr("Проверка SHA-256…"))
 		hash := sha256.New()
 		c := &copying{ctx: ctx, total: int64(length), report: func(int, string) {}}
-		if _, e = io.CopyBuffer(io.MultiWriter(hash, c), io.NewSectionReader(f, 32, int64(length)), make([]byte, 128*1024)); e != nil {
+		if _, e = io.CopyBuffer(io.MultiWriter(hash, c), io.NewSectionReader(f, 32, int64(length)), make([]byte, 1<<20)); e != nil {
 			return fail(e)
 		}
 		stored := make([]byte, 32)
@@ -647,7 +647,7 @@ func walkLegacy(ctx context.Context, path, dest string, progress report, visit e
 	defer sink.cleanup()
 	counter := &copying{ctx: ctx, total: int64(total), report: progress}
 	emitWorkProgress(ctx, "read", 0, int64(total))
-	buffer := make([]byte, 128*1024)
+	buffer := make([]byte, 1<<20)
 	for _, record := range records {
 		z := record
 		meta := record.entry

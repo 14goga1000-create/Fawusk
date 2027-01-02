@@ -65,7 +65,7 @@ func packFAW3Legacy(ctx context.Context, inputs []string, output string, level i
 	}
 	temp := tmp.Name()
 	defer func() { tmp.Close(); os.Remove(temp) }()
-	buffered := bufio.NewWriterSize(tmp, 128*1024)
+	buffered := bufio.NewWriterSize(tmp, 1<<20)
 	digest := sha256.New()
 	compressed := io.MultiWriter(buffered, digest)
 	if _, e = compressed.Write(faw3Header(uint64(total), len(entries))); e != nil {
@@ -83,7 +83,7 @@ func packFAW3Legacy(ctx context.Context, inputs []string, output string, level i
 		return e
 	}
 	defer enc.Close()
-	raw := make([]byte, 128*1024)
+	raw := make([]byte, 1<<20)
 	counter := &copying{ctx: ctx, total: total, report: progress}
 	emitWorkProgress(ctx, "pack", 0, total)
 	for _, it := range entries {
@@ -229,7 +229,7 @@ func walkFAW3(ctx context.Context, p, dest string, progress report, visit entryV
 	}
 	defer decoder.Close()
 	limit := int64(totalExpected) + fawMaxNames + int64(countExpected)*35 + 1
-	reader := bufio.NewReaderSize(io.LimitReader(decoder, limit), 128*1024)
+	reader := bufio.NewReaderSize(io.LimitReader(decoder, limit), 1<<20)
 	sink, e := newExtractionSink(ctx, dest)
 	if e != nil {
 		return e
@@ -239,7 +239,7 @@ func walkFAW3(ctx context.Context, p, dest string, progress report, visit entryV
 	guard := newNameGuard()
 	var total uint64
 	count := uint32(0)
-	buffer := make([]byte, 128*1024)
+	buffer := make([]byte, 1<<20)
 	counter := &copying{ctx: ctx, total: int64(totalExpected), report: progress}
 	emitWorkProgress(ctx, "read", 0, int64(totalExpected))
 	progress(0, tr("Чтение FAW 3…"))

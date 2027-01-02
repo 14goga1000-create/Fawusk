@@ -1,15 +1,15 @@
-> **Актуально на Fawusk 1.6 (Engine 4.5.0, FAW 5 v5, CustomAV v8).** Ниже исторические упоминания v1.0 / RC1 относятся к пути к v1.0/v1.3; текущий релиз — **Fawusk 1.6** (см. `docs/WHAT_IS_NEW_1.6.md` и release v1.6).
+> **Актуально на Fawusk 1.7 (Engine 4.6.0, FAW 5 v5, CustomAV v8).** Ниже исторические упоминания v1.0 / RC1 относятся к пути к v1.0/v1.3; текущий релиз — **Fawusk 1.7** (см. `docs/WHAT_IS_NEW_1.7.md` и release v1.7).
 >
-> Частые ответы для 1.5: движок Engine 4.5.0 (`lawo-av/4.5.0`, `faweng 4.5.0`), формат FAW 5 v5 заморожен; CustomAV v8 — 15+ эвристик, FP-аудит 1200 чистых файлов = 0, EICAR = 100; чтение чужих паролей — ZIP (ZipCrypto, WinZip AES-128/192/256), RAR5 (AES payload + encrypted headers) и 7z (AES data + encrypted headers) только read-only; запись шифрованных ZIP/RAR/7z пока не поддерживается. Лёгкий CLI умеет интерактивный режим `fawusk-cli>` (help, version, cd, pwd, ls, pack, unpack/extract, list, verify/test, clear, exit); `update` и `convert` есть только в полном `fawusk`. В v1.4 закрыт обход checksum RAR5 encrypted headers (CVE-подобный фикс + регресс-тест).
+> Частые ответы для 1.5: движок Engine 4.6.0 (`lawo-av/4.6.0`, `faweng 4.6.0`), формат FAW 5 v5 заморожен; CustomAV v8 — 15+ эвристик, FP-аудит 1200 чистых файлов = 0, EICAR = 100; чтение чужих паролей — ZIP (ZipCrypto, WinZip AES-128/192/256), RAR5 (AES payload + encrypted headers) и 7z (AES data + encrypted headers) только read-only; запись шифрованных ZIP/RAR/7z пока не поддерживается. Лёгкий CLI умеет интерактивный режим `fawusk-cli>` (help, version, cd, pwd, ls, pack, unpack/extract, list, verify/test, clear, exit); `update` и `convert` есть только в полном `fawusk`. В v1.4 закрыт обход checksum RAR5 encrypted headers (CVE-подобный фикс + регресс-тест).
 # FAQ — частые вопросы
 
-Ответы на момент **v1.0 / подготовки RC1** (Engine 4.5.0, FAW 5 v5, CustomAV v8). Если коротко: Fawusk — бесплатный архиватор с MIT-лицензией для Windows x64 и Linux x64, собственный движок без сторонних библиотек, FAW 5/4 и ZIP для создания, чтение RAR/7z/ISO/TAR/сжатых потоков, статическая проверка CustomAV и CLI.
+Ответы на момент **v1.0 / подготовки RC1** (Engine 4.6.0, FAW 5 v5, CustomAV v8). Если коротко: Fawusk — бесплатный архиватор с MIT-лицензией для Windows x64 и Linux x64, собственный движок без сторонних библиотек, FAW 5/4 и ZIP для создания, чтение RAR/7z/ISO/TAR/сжатых потоков, статическая проверка CustomAV и CLI.
 
 ## Заморозка и версии
 
 ### Что именно заморожено в v1.0?
 
-- **Engine 4.5.0** — версия `lawo-av/4.5.0` / `faweng 4.5.0`. В v1.0 не добавлялись новые API и не менялось поведение движка; только стабилизация и исправления.
+- **Engine 4.6.0** — версия `lawo-av/4.6.0` / `faweng 4.6.0`. В v1.0 не добавлялись новые API и не менялось поведение движка; только стабилизация и исправления.
 - **FAW 5 v5** — номер версии формата остаётся 5, заголовок и раскладка не меняются, golden-фикстуры `golden_plain.faw5` и `golden_encrypted.faw5` закреплены и проверяются тестами.
 - **CustomAV v8** — версия статического анализатора с полями `rule_id`, `evidence`, `snippet`.
 
@@ -131,8 +131,8 @@ v1.0 — **финальная бета**, выпущенная 30.12.2026 (8 а�
 
 ### Как развернуть Fawusk в школе?
 
-- **Linux (Red OS / Альт / Астра):** RPM-пакет `Fawusk-1.6-linux-x64.rpm` через офлайн-репозиторий (`createrepo_c` + `.repo` + `dnf install/upgrade/remove`) либо напрямую `dnf install ./Fawusk-1.6-linux-x64.rpm`. RPM **не подписан** и пока не проверялся на реальной Red OS VM.
-- **Windows:** per-user установщик NSIS без прав администратора: `Fawusk-1.6-setup.exe /S`, каталог по умолчанию `%LOCALAPPDATA%\Programs\Fawusk`; удаление `Uninstall.exe /S`. Установщик не подписан. Массового MSI/GPO-развёртывания нет.
+- **Linux (Red OS / Альт / Астра):** RPM-пакет `Fawusk-1.7-linux-x64.rpm` через офлайн-репозиторий (`createrepo_c` + `.repo` + `dnf install/upgrade/remove`) либо напрямую `dnf install ./Fawusk-1.7-linux-x64.rpm`. RPM **не подписан** и пока не проверялся на реальной Red OS VM.
+- **Windows:** per-user установщик NSIS без прав администратора: `Fawusk-1.7-setup.exe /S`, каталог по умолчанию `%LOCALAPPDATA%\Programs\Fawusk`; удаление `Uninstall.exe /S`. Установщик не подписан. Массового MSI/GPO-развёртывания нет.
 - **Проверка:** сверяйте SHA-256 с `SHA256SUMS.txt`; GPG/minisign-подпись и подписанный RPM — в планах RC1/v1.0. Подробные команды — в [School Admin Guide](School_Admin_Guide).
 
 ### Есть ли телеметрия и куда Fawusk ходит по сети?

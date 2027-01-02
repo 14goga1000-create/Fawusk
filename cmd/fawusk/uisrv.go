@@ -956,7 +956,7 @@ func (s *uiServer) endHeavy() {
 
 func writePreviewStream(w http.ResponseWriter, r *http.Request, f *os.File, limit int64) {
 	rc := http.NewResponseController(w)
-	buf := make([]byte, 64*1024)
+	buf := make([]byte, 256<<10)
 	var sent int64
 	for {
 		if r.Context().Err() != nil {
