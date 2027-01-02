@@ -35,6 +35,7 @@ var (
 	updInstMu         sync.Mutex
 	updInstErr        error
 	updInstPath       string
+	updInstSHA        string
 	updInstLabel      string
 	updInstPercent    int
 	updInstDoneBytes  int64
@@ -157,6 +158,7 @@ func startWindowsUpdateDownload(h uintptr, info updateInfo) {
 	updInstRunning = true
 	updInstErr = nil
 	updInstPath = ""
+	updInstSHA = ""
 	updInstLabel = info.Label
 	updInstPercent = 0
 	updInstDoneBytes = 0
@@ -167,7 +169,7 @@ func startWindowsUpdateDownload(h uintptr, info updateInfo) {
 		prevCancel()
 	}
 	go func() {
-		path, err := downloadUpdateInstaller(ctx, info, func(done, total int64) {
+		path, sha, err := downloadUpdateInstallerWithHash(ctx, info, func(done, total int64) {
 			pct := 0
 			if total > 0 {
 				pct = int(done * 100 / total)
@@ -194,6 +196,7 @@ func startWindowsUpdateDownload(h uintptr, info updateInfo) {
 		updInstRunning = false
 		updInstErr = err
 		updInstPath = path
+		updInstSHA = sha
 		if err == nil {
 			updInstPercent = 100
 		}
@@ -203,16 +206,28 @@ func startWindowsUpdateDownload(h uintptr, info updateInfo) {
 
 func launchWindowsUpdateInstaller(path string) error {
 	dir := filepath.Dir(path)
-	scriptPath := filepath.Join(dir, "install-update.cmd")
+	tmp, err := os.CreateTemp(dir, ".fawusk-update-*.cmd")
+	if err != nil {
+		return err
+	}
+	scriptPath := tmp.Name()
 	script := "@echo off\r\n" +
 		"ping -n 3 127.0.0.1 >NUL\r\n" +
 		"\"" + strings.ReplaceAll(path, "%", "%%") + "\" /S\r\n" +
 		"if exist \"%LOCALAPPDATA%\\Programs\\Fawusk\\Fawusk.exe\" start \"\" \"%LOCALAPPDATA%\\Programs\\Fawusk\\Fawusk.exe\"\r\n" +
 		"del \"%~f0\" >NUL 2>&1\r\n"
-	if err := os.WriteFile(scriptPath, []byte(script), 0600); err != nil {
+	if _, err = tmp.WriteString(script); err == nil {
+		err = tmp.Sync()
+	}
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = os.Remove(scriptPath)
 		return err
 	}
-	cmd := exec.Command("cmd.exe", "/D", "/C", scriptPath)
+	cmd := exec.Command("cmd.exe", "/D", "/V:OFF", "/C", scriptPath)
+	cmd.Env = childEnvWithoutSecrets()
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 	if err := cmd.Start(); err != nil {
 		_ = os.Remove(scriptPath)
@@ -272,6 +287,7 @@ func runWindowsUpdateInstall(info updateInfo) bool {
 		updInstLabel = info.Label
 		updInstErr = nil
 		updInstPath = ""
+		updInstSHA = ""
 		updInstMu.Unlock()
 		time.AfterFunc(250*time.Millisecond, func() {
 			proc(user, "PostMessageW").Call(hwnd, wmUpdateDlDone, 0, 0)
@@ -300,9 +316,14 @@ func runWindowsUpdateInstall(info updateInfo) bool {
 	updInstMu.Lock()
 	install := updInstInstall
 	path := updInstPath
+	sha := updInstSHA
 	dlErr := updInstErr
 	updInstMu.Unlock()
 	if install && dlErr == nil && path != "" {
+		if err := verifyUpdateInstallerHash(path, sha); err != nil {
+			message(tr("Обновление Fawusk"), tr("Установщик не найден"), 0x10)
+			return false
+		}
 		if err := launchWindowsUpdateInstaller(path); err != nil {
 			message(tr("Обновление Fawusk"), fmt.Sprintf("%s\r\n%s", tr("Не удалось запустить установщик:"), err.Error()), 0x10)
 		}

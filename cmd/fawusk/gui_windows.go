@@ -201,6 +201,7 @@ func newWindow(p string) {
 		args = append(args, p)
 	}
 	cmd := exec.Command(programPath(), args...)
+	cmd.Env = childEnvWithoutSecrets()
 	if e := cmd.Start(); e != nil {
 		message(tr("Новое окно"), e.Error(), 0x10)
 	} else {
@@ -1437,6 +1438,7 @@ func shutdownPreviews() {
 	if len(locked) > 0 {
 		args := append([]string{"--cleanup-preview"}, locked...)
 		cmd := exec.Command(programPath(), args...)
+		cmd.Env = childEnvWithoutSecrets()
 		if e := cmd.Start(); e == nil {
 			cmd.Process.Release()
 		}

@@ -58,7 +58,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "Fawusk:", e)
 		os.Exit(1)
 	}
-	link := "http://" + ln.Addr().String() + "/?t=" + s.token
+	link := "http://" + ln.Addr().String() + "/#t=" + s.token
 	if startPath != "" {
 		link += "&p=" + url.QueryEscape(startPath)
 	}
@@ -90,6 +90,7 @@ func openBrowser(url string) {
 			continue
 		}
 		c := exec.Command(path, cmd[1:]...)
+		c.Env = childEnvWithoutSecrets()
 		if e := c.Start(); e == nil {
 			_ = c.Process.Release()
 			return

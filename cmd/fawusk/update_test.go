@@ -59,10 +59,10 @@ func TestUpdateCheckAgainstMockAPI(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprintf(w, `[
-			{"tag_name": %q, "name": "next main", "html_url": "https://example.invalid/main", "draft": false, "prerelease": true},
-			{"tag_name": %q, "name": "next engine", "html_url": "https://example.invalid/engine", "draft": false, "prerelease": true},
-			{"tag_name": "alpha0.%d", "name": "old", "html_url": "https://example.invalid/old", "draft": false, "prerelease": true},
-			{"tag_name": %q, "name": "draft", "html_url": "https://example.invalid/draft", "draft": true, "prerelease": true}
+			{"tag_name": %q, "name": "next main", "html_url": "https://github.com/14goga1000-create/Fawusk/releases/tag/main", "draft": false, "prerelease": true},
+			{"tag_name": %q, "name": "next engine", "html_url": "https://github.com/14goga1000-create/Fawusk/releases/tag/engine", "draft": false, "prerelease": true},
+			{"tag_name": "alpha0.%d", "name": "old", "html_url": "https://github.com/14goga1000-create/Fawusk/releases/tag/old", "draft": false, "prerelease": true},
+			{"tag_name": %q, "name": "draft", "html_url": "https://github.com/14goga1000-create/Fawusk/releases/tag/draft", "draft": true, "prerelease": true}
 		]`, nextMain, next, curMin, nextMain)
 	}))
 	defer srv.Close()
@@ -75,7 +75,7 @@ func TestUpdateCheckAgainstMockAPI(t *testing.T) {
 	defer func() { updateChannel = oldCh }()
 	updateChannel = "new-engine"
 	info, ok, err := checkLatestUpdate(context.Background())
-	if err != nil || !ok || info.Tag != next || info.URL != "https://example.invalid/engine" {
+	if err != nil || !ok || info.Tag != next || info.URL != "https://github.com/14goga1000-create/Fawusk/releases/tag/engine" {
 		t.Fatalf("new-engine check: %+v ok=%v err=%v", info, ok, err)
 	}
 	if info.Label != nextLabel {
@@ -83,7 +83,7 @@ func TestUpdateCheckAgainstMockAPI(t *testing.T) {
 	}
 	updateChannel = "main"
 	info, ok, err = checkLatestUpdate(context.Background())
-	if err != nil || !ok || info.Tag != nextMain || info.URL != "https://example.invalid/main" {
+	if err != nil || !ok || info.Tag != nextMain || info.URL != "https://github.com/14goga1000-create/Fawusk/releases/tag/main" {
 		t.Fatalf("main check: %+v ok=%v err=%v", info, ok, err)
 	}
 	_ = curMaj

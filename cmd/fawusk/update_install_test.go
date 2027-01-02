@@ -39,14 +39,26 @@ func TestValidUpdateAssetName(t *testing.T) {
 			t.Fatalf("%q should be valid", good)
 		}
 	}
-	for _, bad := range []string{"", ".", "..", "../x.exe", `a\b.exe`, "a/b.exe", "x:y.exe", "a\x00b"} {
+	for _, bad := range []string{"", ".", "..", "../x.exe", `a\b.exe`, "a/b.exe", "x:y.exe", "a\x00b", ".hidden", `a"b.exe`, "a%b.exe", "a&b.exe", "a b.exe"} {
 		if validUpdateAssetName(bad) {
 			t.Fatalf("%q should be invalid", bad)
 		}
 	}
 }
 
+func allowTestUpdateHosts(t *testing.T, hosts ...string) {
+	t.Helper()
+	old := updatePolicy
+	pol := updateURLPolicy{requireHTTPS: false, allowedHosts: map[string]bool{}}
+	for _, h := range hosts {
+		pol.allowedHosts[h] = true
+	}
+	updatePolicy = pol
+	t.Cleanup(func() { updatePolicy = old })
+}
+
 func TestDownloadUpdateInstaller(t *testing.T) {
+	allowTestUpdateHosts(t, "127.0.0.1")
 	cache := t.TempDir()
 	t.Setenv("LOCALAPPDATA", cache)
 	t.Setenv("XDG_CACHE_HOME", cache)
@@ -105,6 +117,7 @@ func TestDownloadUpdateInstaller(t *testing.T) {
 }
 
 func TestDownloadUpdateInstallerRejectsChecksumMismatch(t *testing.T) {
+	allowTestUpdateHosts(t, "127.0.0.1")
 	cache := t.TempDir()
 	t.Setenv("LOCALAPPDATA", cache)
 	t.Setenv("XDG_CACHE_HOME", cache)
@@ -129,12 +142,12 @@ func TestDownloadUpdateInstallerRejectsChecksumMismatch(t *testing.T) {
 func TestCheckLatestUpdateSelectsInstallerAndChecksum(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`[{"tag_name":"1.4","name":"Fawusk 1.4","html_url":"https://example.invalid/release","draft":false,"prerelease":true,"assets":[` +
-			`{"name":"Fawusk-1.4.exe","browser_download_url":"https://example.invalid/Fawusk-1.4.exe","size":100},` +
-			`{"name":"Fawusk-1.4-setup.exe","browser_download_url":"https://example.invalid/Fawusk-1.4-setup.exe","size":321},` +
-			`{"name":"Fawusk-1.4-linux-x64-installer.run","browser_download_url":"https://example.invalid/Fawusk-1.4-linux-x64-installer.run","size":654},` +
-			`{"name":"Fawusk-cli-1.4.exe","browser_download_url":"https://example.invalid/Fawusk-cli-1.4.exe","size":111},` +
-			`{"name":"SHA256SUMS.txt","browser_download_url":"https://example.invalid/SHA256SUMS.txt","size":371}` +
+		_, _ = w.Write([]byte(`[{"tag_name":"1.4","name":"Fawusk 1.4","html_url":"https://github.com/14goga1000-create/Fawusk/releases/tag/1.4","draft":false,"prerelease":true,"assets":[` +
+			`{"name":"Fawusk-1.4.exe","browser_download_url":"https://github.com/14goga1000-create/Fawusk/releases/download/1.4/Fawusk-1.4.exe","size":100},` +
+			`{"name":"Fawusk-1.4-setup.exe","browser_download_url":"https://github.com/14goga1000-create/Fawusk/releases/download/1.4/Fawusk-1.4-setup.exe","size":321},` +
+			`{"name":"Fawusk-1.4-linux-x64-installer.run","browser_download_url":"https://github.com/14goga1000-create/Fawusk/releases/download/1.4/Fawusk-1.4-linux-x64-installer.run","size":654},` +
+			`{"name":"Fawusk-cli-1.4.exe","browser_download_url":"https://github.com/14goga1000-create/Fawusk/releases/download/1.4/Fawusk-cli-1.4.exe","size":111},` +
+			`{"name":"SHA256SUMS.txt","browser_download_url":"https://github.com/14goga1000-create/Fawusk/releases/download/1.4/SHA256SUMS.txt","size":371}` +
 			`]}]`))
 	}))
 	defer srv.Close()
@@ -157,7 +170,7 @@ func TestCheckLatestUpdateSelectsInstallerAndChecksum(t *testing.T) {
 			t.Fatalf("linux asset %+v", info)
 		}
 	}
-	if info.ChecksumURL != "https://example.invalid/SHA256SUMS.txt" || !updateDownloadAvailable(info) {
+	if info.ChecksumURL != "https://github.com/14goga1000-create/Fawusk/releases/download/1.4/SHA256SUMS.txt" || !updateDownloadAvailable(info) {
 		t.Fatalf("checksum/download not configured: %+v", info)
 	}
 }
@@ -174,9 +187,12 @@ func TestUIUpdateInstallRequiresReadyState(t *testing.T) {
 func TestUIUpdateInstallLaunchesInstaller(t *testing.T) {
 	s := &uiServer{}
 	installer := filepath.Join(t.TempDir(), "Fawusk-beta6-linux-x64-installer.run")
-	if err := os.WriteFile(installer, []byte("#!/bin/sh\n"), 0700); err != nil {
+	payload := []byte("#!/bin/sh\n")
+	if err := os.WriteFile(installer, payload, 0700); err != nil {
 		t.Fatal(err)
 	}
+	sha := sha256.Sum256(payload)
+	installerSHA := hex.EncodeToString(sha[:])
 	oldLaunch := launchUpdateForServer
 	var launched string
 	launchUpdateForServer = func(p string) error {
@@ -191,6 +207,7 @@ func TestUIUpdateInstallLaunchesInstaller(t *testing.T) {
 	s.upd.phase = "ready"
 	s.upd.label = "Beta 6"
 	s.upd.path = installer
+	s.upd.sha = installerSHA
 	s.upd.percent = 100
 	s.upd.mu.Unlock()
 

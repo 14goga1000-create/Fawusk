@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -23,7 +24,77 @@ var updateChannel = "new-engine"
 
 var updateAPIURL = "https://api.github.com/repos/14goga1000-create/Fawusk/releases?per_page=30"
 
-var updateHTTPClient = &http.Client{Timeout: 12 * time.Second}
+// updateURLPolicy restricts release-provided download/redirect URLs to HTTPS
+// on GitHub hosts. Tests replace it with a loopback-only policy.
+type updateURLPolicy struct {
+	requireHTTPS bool
+	allowedHosts map[string]bool
+}
+
+var updatePolicy = updateURLPolicy{
+	requireHTTPS: true,
+	allowedHosts: map[string]bool{
+		"api.github.com":                       true,
+		"github.com":                           true,
+		"objects.githubusercontent.com":        true,
+		"release-assets.githubusercontent.com": true,
+		"raw.githubusercontent.com":            true,
+	},
+}
+
+func validateUpdateURL(raw string) error {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return errors.New("empty update URL")
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Opaque != "" || u.Host == "" {
+		return errors.New("invalid update URL")
+	}
+	if u.User != nil {
+		return errors.New("update URL must not contain credentials")
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if updatePolicy.requireHTTPS {
+		if scheme != "https" {
+			return errors.New("update URL must use HTTPS")
+		}
+	} else if scheme != "https" && scheme != "http" {
+		return errors.New("invalid update URL scheme")
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "" || !updatePolicy.allowedHosts[host] {
+		return fmt.Errorf("update URL host not allowed: %s", host)
+	}
+	return nil
+}
+
+func validateUpdateWebURL(raw string) error {
+	if err := validateUpdateURL(raw); err != nil {
+		return err
+	}
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || !strings.EqualFold(u.Hostname(), "github.com") {
+		return errors.New("update page URL must be on github.com")
+	}
+	return nil
+}
+
+func updateCheckRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 6 {
+		return errors.New("too many update redirects")
+	}
+	if req.URL == nil {
+		return errors.New("invalid update redirect")
+	}
+	return validateUpdateURL(req.URL.String())
+}
+
+func newUpdateHTTPClient(timeout time.Duration) *http.Client {
+	return &http.Client{Timeout: timeout, CheckRedirect: updateCheckRedirect}
+}
+
+var updateHTTPClient = newUpdateHTTPClient(12 * time.Second)
 
 var updateVersionRE = regexp.MustCompile(`(?i)(alpha|beta|rc)[\s._-]*(\d+)(?:\.(\d+))?`)
 var updateStableVersionRE = regexp.MustCompile(`(?i)^v?(\d+)\.(\d+)(?:-main)?$`)
@@ -202,15 +273,42 @@ func saveUpdateState(st updateState) error {
 	if e = os.MkdirAll(filepath.Dir(p), 0700); e != nil {
 		return e
 	}
+	if info, lerr := os.Lstat(p); lerr == nil && !info.Mode().IsRegular() {
+		return errors.New("update state path is not a regular file")
+	}
 	raw, e := json.Marshal(st)
 	if e != nil {
 		return e
 	}
-	tmp := p + ".tmp"
-	if e = os.WriteFile(tmp, raw, 0600); e != nil {
+	f, e := os.CreateTemp(filepath.Dir(p), ".update-state-*.tmp")
+	if e != nil {
 		return e
 	}
-	return os.Rename(tmp, p)
+	tmp := f.Name()
+	keep := false
+	defer func() {
+		_ = f.Close()
+		if !keep {
+			_ = os.Remove(tmp)
+		}
+	}()
+	if e = f.Chmod(0600); e != nil {
+		return e
+	}
+	if _, e = f.Write(raw); e != nil {
+		return e
+	}
+	if e = f.Sync(); e != nil {
+		return e
+	}
+	if e = f.Close(); e != nil {
+		return e
+	}
+	if e = os.Rename(tmp, p); e != nil {
+		return e
+	}
+	keep = true
+	return nil
 }
 
 // shouldPromptUpdate reports whether the update prompt should be shown now.
@@ -305,6 +403,9 @@ func checkLatestUpdate(ctx context.Context) (info updateInfo, ok bool, err error
 		if !versionNewer(maj, min, curMaj, curMin) {
 			continue
 		}
+		if validateUpdateWebURL(r.HTMLURL) != nil {
+			continue
+		}
 		if best.Tag == "" || versionNewer(maj, min, best.Major, best.Minor) {
 			best = updateInfo{
 				Tag:   r.TagName,
@@ -314,6 +415,9 @@ func checkLatestUpdate(ctx context.Context) (info updateInfo, ok bool, err error
 				URL:   r.HTMLURL,
 			}
 			for _, a := range r.Assets {
+				if validateUpdateURL(a.BrowserDownloadURL) != nil {
+					continue
+				}
 				lname := strings.ToLower(a.Name)
 				if lname == "sha256sums.txt" {
 					best.ChecksumURL = a.BrowserDownloadURL
@@ -328,7 +432,7 @@ func checkLatestUpdate(ctx context.Context) (info updateInfo, ok bool, err error
 				} else {
 					pick = strings.HasSuffix(lname, "-installer.run")
 				}
-				if pick {
+				if pick && validUpdateAssetName(a.Name) {
 					best.AssetURL = a.BrowserDownloadURL
 					best.AssetName = a.Name
 					best.AssetSize = a.Size

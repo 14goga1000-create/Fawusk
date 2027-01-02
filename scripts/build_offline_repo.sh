@@ -93,7 +93,7 @@ fi
 
 [ -n "$OUT_ROOT" ] || fail "--out must not be empty"
 case "$DISTRO_DIR" in
-  ""|"."|".."|*/*|*\\*)
+  ""|"."|".."|*/*|*\\*|*$'\n'*|*$'\r'*)
     fail "invalid --distro-dir: $DISTRO_DIR"
     ;;
 esac
@@ -118,6 +118,9 @@ command -v sha256sum >/dev/null 2>&1 || fail "sha256sum is required"
 command -v tar >/dev/null 2>&1 || fail "tar is required"
 
 RPM_NAME="$(basename "$RPM_FILE")"
+case "$RPM_NAME" in
+  *$'\n'*|*$'\r'*) fail "invalid RPM file name" ;;
+esac
 RPM_DIR="$(cd "$(dirname "$RPM_FILE")" && pwd)"
 RPM_FILE="$RPM_DIR/$RPM_NAME"
 SUMS_NAME="$(basename "$SUMS_FILE")"
@@ -135,6 +138,9 @@ case "$REPO_PATH" in
   /*) ;;
   *) fail "--repo-path must be an absolute path: $REPO_PATH" ;;
 esac
+case "$REPO_PATH" in
+  *$'\n'*|*$'\r'*) fail "--repo-path contains control characters" ;;
+esac
 REPO_PATH="${REPO_PATH%/}"
 [ -n "$REPO_PATH" ] || REPO_PATH="/"
 
@@ -144,14 +150,17 @@ fi
 
 mkdir -p "$OUT_ROOT"
 OUT_ROOT="$(cd "$OUT_ROOT" && pwd)"
+[ "$OUT_ROOT" != "/" ] || fail "--out must not be the filesystem root"
 REPO_DIR="$OUT_ROOT/$DISTRO_DIR"
+[ -n "$REPO_DIR" ] && [ "$REPO_DIR" != "/" ] && [ "$REPO_DIR" != "$OUT_ROOT" ] || fail "invalid repository directory: $REPO_DIR"
 case "$RPM_FILE" in
   "$REPO_DIR"/*) fail "RPM file must not be inside the output repository directory: $REPO_DIR" ;;
 esac
 case "$SUMS_FILE" in
   "$REPO_DIR"/*) fail "SHA256SUMS file must not be inside the output repository directory: $REPO_DIR" ;;
 esac
-rm -rf "$REPO_DIR"
+if [ -L "$REPO_DIR" ]; then fail "refusing to replace symlinked repository directory: $REPO_DIR"; fi
+rm -rf -- "$REPO_DIR"
 mkdir -p "$REPO_DIR"
 
 cp -f "$RPM_FILE" "$REPO_DIR/$RPM_NAME"

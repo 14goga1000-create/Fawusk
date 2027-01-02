@@ -36,7 +36,7 @@ var (
 )
 
 func openUpdateURL(url string) {
-	if url == "" {
+	if validateUpdateWebURL(url) != nil {
 		return
 	}
 	proc(shell, "ShellExecuteW").Call(mainWindow, ptr(u("open")), ptr(u(url)), 0, 0, 1)

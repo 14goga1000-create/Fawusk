@@ -17,6 +17,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -240,10 +241,70 @@ func makeUIReport(r avResult) *uiReport {
 
 // ServeHTTP implements token auth for /api/, static embedded assets and the
 // JSON API. The server must only be bound to loopback.
+func uiHostnameLoopback(hostport string) bool {
+	h := strings.TrimSpace(hostport)
+	if h == "" {
+		return false
+	}
+	if strings.HasPrefix(h, "[") {
+		end := strings.LastIndex(h, "]")
+		if end <= 1 {
+			return false
+		}
+		if end+1 < len(h) {
+			if h[end+1] != ':' {
+				return false
+			}
+		}
+		h = h[1:end]
+	} else if strings.Count(h, ":") == 1 {
+		i := strings.LastIndex(h, ":")
+		if i <= 0 {
+			return false
+		}
+		h = h[:i]
+	} else if strings.Contains(h, ":") {
+		return false
+	}
+	if strings.EqualFold(h, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
+}
+
+func uiOriginAllowed(origin, host string) bool {
+	origin = strings.TrimSpace(origin)
+	if origin == "" {
+		return true
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Host == "" || u.User != nil {
+		return false
+	}
+	if !strings.EqualFold(u.Scheme, "http") {
+		return false
+	}
+	if !strings.EqualFold(u.Host, host) {
+		return false
+	}
+	return uiHostnameLoopback(u.Host)
+}
+
 func (s *uiServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Frame-Options", "DENY")
+	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+	// Reject DNS-rebinding Host headers and cross-origin browser requests.
+	if !uiHostnameLoopback(r.Host) {
+		http.Error(w, "misdirected request", http.StatusMisdirectedRequest)
+		return
+	}
+	if !uiOriginAllowed(r.Header.Get("Origin"), r.Host) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
 	p := r.URL.Path
 	if strings.HasPrefix(p, "/api/") {
 		got := r.Header.Get("X-Fawusk-Token")
@@ -254,7 +315,7 @@ func (s *uiServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.api(w, r)
 		return
 	}
-	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'")
 	switch p {
 	case "/", "/index.html":
 		s.serveAsset(w, "linuxui/index.html", "text/html; charset=utf-8")
@@ -843,7 +904,9 @@ func (s *uiServer) serve(ln net.Listener) error {
 	srv := &http.Server{
 		Handler:           s,
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       60 * time.Second,
 		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    64 << 10,
 		BaseContext:       func(net.Listener) context.Context { return s.baseCtx },
 	}
 	s.mu.Lock()

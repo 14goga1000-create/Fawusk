@@ -78,9 +78,10 @@ if [ -n "${GPG_PASSPHRASE:-}" ]; then
   WRAP_DIR="$WORK/bin"
   mkdir -p "$WRAP_DIR"
   REAL_GPG="$(command -v gpg)"
-  cat > "$WRAP_DIR/gpg" <<EOF
+  export FAWUSK_GPG_BIN="$REAL_GPG" FAWUSK_GPG_PASS_FILE="$PASS_FILE"
+  cat > "$WRAP_DIR/gpg" <<'EOF'
 #!/bin/sh
-exec "$REAL_GPG" --batch --yes --pinentry-mode loopback --passphrase-file "$PASS_FILE" "\$@"
+exec "$FAWUSK_GPG_BIN" --batch --yes --pinentry-mode loopback --passphrase-file "$FAWUSK_GPG_PASS_FILE" "$@"
 EOF
   chmod 755 "$WRAP_DIR/gpg"
   export PATH="$WRAP_DIR:$PATH"

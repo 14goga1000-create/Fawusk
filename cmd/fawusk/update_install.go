@@ -19,7 +19,7 @@ const (
 	updateMaxInstallerBytes = 256 << 20
 )
 
-var updateDownloadClient = &http.Client{Timeout: 15 * time.Minute}
+var updateDownloadClient = newUpdateHTTPClient(15 * time.Minute)
 
 type updateProgressFunc func(done, total int64)
 
@@ -35,14 +35,14 @@ func updateURLBaseName(raw string) string {
 }
 
 func validUpdateAssetName(name string) bool {
-	if name == "" || len(name) > 200 || name == "." || name == ".." {
-		return false
-	}
-	if strings.ContainsAny(name, `/\:`+"\x00") {
+	if name == "" || len(name) > 200 || name == "." || name == ".." || strings.HasPrefix(name, ".") {
 		return false
 	}
 	for _, r := range name {
-		if r < 0x20 || r == 0x7f {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		case r == '.' || r == '-' || r == '_' || r == '+':
+		default:
 			return false
 		}
 	}
@@ -73,12 +73,13 @@ func parseUpdateChecksums(data []byte, assetName string) (string, error) {
 	return "", fmt.Errorf("checksum for %s not found in SHA256SUMS.txt", assetName)
 }
 
-func updateDownloadDir() string {
+func updateDownloadDir() (string, error) {
 	base, err := os.UserCacheDir()
 	if err != nil || base == "" {
-		base = os.TempDir()
+		// Never fall back to a shared world-writable temp directory.
+		return "", errors.New("user cache directory is unavailable")
 	}
-	return filepath.Join(base, "Fawusk", "updates")
+	return filepath.Join(base, "Fawusk", "updates"), nil
 }
 
 func updateTagDirName(tag string) string {
@@ -116,73 +117,96 @@ func encodeHexBytes(sum []byte) string {
 // downloadUpdateInstaller downloads the platform installer for info and verifies
 // it against SHA256SUMS.txt from the same GitHub release.
 func downloadUpdateInstaller(ctx context.Context, info updateInfo, progress updateProgressFunc) (string, error) {
-	if info.AssetURL == "" || info.ChecksumURL == "" {
-		return "", errors.New("release has no installer or checksum asset")
+	path, _, err := downloadUpdateInstallerWithHash(ctx, info, progress)
+	return path, err
+}
+
+// downloadUpdateInstallerWithHash is downloadUpdateInstaller plus the verified
+// SHA-256 hex digest, so callers can re-verify the file right before launching.
+func downloadUpdateInstallerWithHash(ctx context.Context, info updateInfo, progress updateProgressFunc) (string, string, error) {
+	if err := validateUpdateURL(info.ChecksumURL); err != nil {
+		return "", "", fmt.Errorf("invalid checksum URL: %w", err)
+	}
+	if err := validateUpdateURL(info.AssetURL); err != nil {
+		return "", "", fmt.Errorf("invalid installer URL: %w", err)
 	}
 	assetName := info.AssetName
 	if assetName == "" {
 		assetName = updateURLBaseName(info.AssetURL)
 	}
 	if !validUpdateAssetName(assetName) {
-		return "", errors.New("invalid installer file name")
+		return "", "", errors.New("invalid installer file name")
 	}
-	dir := filepath.Join(updateDownloadDir(), updateTagDirName(info.Tag))
+	baseDir, err := updateDownloadDir()
+	if err != nil {
+		return "", "", err
+	}
+	dir := filepath.Join(baseDir, updateTagDirName(info.Tag))
 	if err := os.MkdirAll(dir, 0700); err != nil {
-		return "", fmt.Errorf("create update directory: %w", err)
+		return "", "", fmt.Errorf("create update directory: %w", err)
 	}
+	if di, lerr := os.Lstat(dir); lerr != nil || !di.IsDir() || di.Mode()&os.ModeSymlink != 0 {
+		return "", "", errors.New("update directory is not a real directory")
+	}
+	_ = os.Chmod(dir, 0700)
 	finalPath := filepath.Join(dir, assetName)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, info.ChecksumURL, nil)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	req.Header.Set("User-Agent", "Fawusk-Updater")
 	resp, err := updateDownloadClient.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("download SHA256SUMS.txt: %w", err)
+		return "", "", fmt.Errorf("download SHA256SUMS.txt: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("download SHA256SUMS.txt: HTTP %d", resp.StatusCode)
+		return "", "", fmt.Errorf("download SHA256SUMS.txt: HTTP %d", resp.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, updateMaxChecksumBytes+1))
 	if err != nil {
-		return "", fmt.Errorf("read SHA256SUMS.txt: %w", err)
+		return "", "", fmt.Errorf("read SHA256SUMS.txt: %w", err)
+	}
+	if len(data) > updateMaxChecksumBytes {
+		return "", "", errors.New("SHA256SUMS.txt is too large")
 	}
 	wantHash, err := parseUpdateChecksums(data, assetName)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 
-	if st, err := os.Stat(finalPath); err == nil && st.Mode().IsRegular() {
+	if st, err := os.Lstat(finalPath); err == nil && st.Mode().IsRegular() && st.Mode()&os.ModeSymlink == 0 {
 		if sum, size, herr := sha256FileHex(finalPath); herr == nil && strings.EqualFold(sum, wantHash) {
 			if progress != nil {
 				progress(size, size)
 			}
-			return finalPath, nil
+			return finalPath, wantHash, nil
 		}
+		_ = os.Remove(finalPath)
+	} else if err == nil {
 		_ = os.Remove(finalPath)
 	}
 
 	req, err = http.NewRequestWithContext(ctx, http.MethodGet, info.AssetURL, nil)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	req.Header.Set("User-Agent", "Fawusk-Updater")
 	resp2, err := updateDownloadClient.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("download installer: %w", err)
+		return "", "", fmt.Errorf("download installer: %w", err)
 	}
 	defer resp2.Body.Close()
 	if resp2.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("download installer: HTTP %d", resp2.StatusCode)
+		return "", "", fmt.Errorf("download installer: HTTP %d", resp2.StatusCode)
 	}
 	if resp2.ContentLength > updateMaxInstallerBytes {
-		return "", errors.New("installer is too large")
+		return "", "", errors.New("installer is too large")
 	}
 	tmp, err := os.CreateTemp(dir, ".download-*.part")
 	if err != nil {
-		return "", fmt.Errorf("create temp installer: %w", err)
+		return "", "", fmt.Errorf("create temp installer: %w", err)
 	}
 	tmpPath := tmp.Name()
 	keep := false
@@ -197,16 +221,16 @@ func downloadUpdateInstaller(ctx context.Context, info updateInfo, progress upda
 	var total int64
 	for {
 		if err := ctx.Err(); err != nil {
-			return "", err
+			return "", "", err
 		}
 		n, rerr := resp2.Body.Read(buf)
 		if n > 0 {
 			total += int64(n)
 			if total > updateMaxInstallerBytes {
-				return "", errors.New("installer is too large")
+				return "", "", errors.New("installer is too large")
 			}
 			if _, err := tmp.Write(buf[:n]); err != nil {
-				return "", fmt.Errorf("write installer: %w", err)
+				return "", "", fmt.Errorf("write installer: %w", err)
 			}
 			_, _ = h.Write(buf[:n])
 			if progress != nil {
@@ -217,39 +241,72 @@ func downloadUpdateInstaller(ctx context.Context, info updateInfo, progress upda
 			break
 		}
 		if rerr != nil {
-			return "", fmt.Errorf("download installer: %w", rerr)
+			return "", "", fmt.Errorf("download installer: %w", rerr)
 		}
 	}
 	if err := tmp.Sync(); err != nil {
-		return "", err
+		return "", "", err
 	}
 	if err := tmp.Close(); err != nil {
-		return "", err
+		return "", "", err
 	}
 	gotHash := encodeHexBytes(h.Sum(nil))
 	if !strings.EqualFold(gotHash, wantHash) {
-		return "", fmt.Errorf("installer SHA-256 mismatch: got %s", gotHash[:12])
+		return "", "", fmt.Errorf("installer SHA-256 mismatch: got %s", gotHash[:12])
 	}
 	if err := os.Chmod(tmpPath, 0700); err != nil && !os.IsPermission(err) {
 		if !strings.Contains(strings.ToLower(err.Error()), "not supported") {
-			return "", err
+			return "", "", err
 		}
 	}
 	if err := os.Remove(finalPath); err != nil && !os.IsNotExist(err) {
-		return "", err
+		return "", "", err
 	}
 	if err := os.Rename(tmpPath, finalPath); err != nil {
-		return "", fmt.Errorf("finalize installer: %w", err)
+		return "", "", fmt.Errorf("finalize installer: %w", err)
 	}
 	keep = true
 	if progress != nil {
 		progress(total, total)
 	}
-	return finalPath, nil
+	return finalPath, wantHash, nil
+}
+
+// verifyUpdateInstallerHash re-checks the downloaded installer immediately
+// before it is launched, narrowing the verify-to-execute window.
+func verifyUpdateInstallerHash(path, wantHash string) error {
+	wantHash = strings.ToLower(strings.TrimSpace(wantHash))
+	if len(wantHash) != 64 {
+		return errors.New("missing installer checksum")
+	}
+	if _, err := hex.DecodeString(wantHash); err != nil {
+		return errors.New("invalid installer checksum")
+	}
+	st, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !st.Mode().IsRegular() || st.Mode()&os.ModeSymlink != 0 {
+		return errors.New("installer is not a regular file")
+	}
+	if st.Size() <= 0 || st.Size() > updateMaxInstallerBytes {
+		return errors.New("installer size is invalid")
+	}
+	sum, _, err := sha256FileHex(path)
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(sum, wantHash) {
+		return errors.New("installer checksum changed before launch")
+	}
+	return nil
 }
 
 func updateDownloadAvailable(info updateInfo) bool {
-	return info.AssetURL != "" && info.ChecksumURL != "" && validUpdateAssetName(func() string {
+	if validateUpdateURL(info.AssetURL) != nil || validateUpdateURL(info.ChecksumURL) != nil {
+		return false
+	}
+	return validUpdateAssetName(func() string {
 		if info.AssetName != "" {
 			return info.AssetName
 		}

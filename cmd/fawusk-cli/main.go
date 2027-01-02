@@ -34,6 +34,8 @@ const usageText = `Fawusk CLI — лёгкий консольный архива
   fawusk-cli verify <архив> [--password <пароль>]
   fawusk-cli help | version
 
+Password safety: prefer FAWUSK_PASSWORD env over --password (argv is visible in process list).
+
 Форматы:
   .faw — FAW 5 (быстрый режим, пароль поддерживается)
   .zip — ZIP Deflate BestSpeed (пароль не поддерживается)
@@ -44,6 +46,16 @@ const usageText = `Fawusk CLI — лёгкий консольный архива
 func main() {
 	initConsole()
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func cliPasswordValue(vals map[string]string, set map[string]bool) (bool, string) {
+	if set["password"] {
+		return true, vals["password"]
+	}
+	if pw, ok := os.LookupEnv("FAWUSK_PASSWORD"); ok && pw != "" {
+		return true, pw
+	}
+	return false, ""
 }
 
 type archiveFormat int
@@ -183,8 +195,7 @@ func cmdPack(args []string, stdout, stderr io.Writer) int {
 	} else if format != inferred {
 		return usageErr(stderr, "формат %s не соответствует расширению файла %s", format, out)
 	}
-	passwordSet := set["password"]
-	password := vals["password"]
+	passwordSet, password := cliPasswordValue(vals, set)
 	if passwordSet && password == "" {
 		return usageErr(stderr, "пароль не может быть пустым")
 	}
@@ -900,8 +911,7 @@ func cmdUnpack(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(stderr, err)
 	}
-	passwordSet := set["password"]
-	password := vals["password"]
+	passwordSet, password := cliPasswordValue(vals, set)
 	if passwordSet && password == "" {
 		return usageErr(stderr, "пароль не может быть пустым")
 	}
@@ -942,8 +952,7 @@ func cmdList(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(stderr, err)
 	}
-	passwordSet := set["password"]
-	password := vals["password"]
+	passwordSet, password := cliPasswordValue(vals, set)
 	if passwordSet && password == "" {
 		return usageErr(stderr, "пароль не может быть пустым")
 	}
@@ -991,8 +1000,7 @@ func cmdVerify(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(stderr, err)
 	}
-	passwordSet := set["password"]
-	password := vals["password"]
+	passwordSet, password := cliPasswordValue(vals, set)
 	if passwordSet && password == "" {
 		return usageErr(stderr, "пароль не может быть пустым")
 	}

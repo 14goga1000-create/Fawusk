@@ -9,8 +9,14 @@ import hashlib
 import os
 import re
 import sys
+import tempfile
 
 _VERSION_GROUP_RE = re.compile(r'^Fawusk-(?:cli-)?((?:alpha-\d+(?:\.\d+)?)|(?:beta\d+(?:\.\d+)?)|(?:rc\d+(?:\.\d+)?)|(?:\d+\.\d+))(?=[-.]|$)')
+_SAFE_NAME_RE = re.compile(r'^[A-Za-z0-9._+-]+$')
+
+
+def safe_artifact_name(name):
+    return bool(name) and _SAFE_NAME_RE.match(name) is not None
 
 
 def version_group(name):
@@ -24,7 +30,9 @@ def artifact_names(out, prefix=None):
     candidates = []
     for name in os.listdir(out):
         full = os.path.join(out, name)
-        if not os.path.isfile(full):
+        if not safe_artifact_name(name):
+            continue
+        if os.path.islink(full) or not os.path.isfile(full):
             continue
         if not (name.endswith('.exe') or name.endswith('.tar.gz') or name.endswith('.run') or name.endswith('-linux-x64') or name.endswith('.rpm')):
             continue
@@ -67,8 +75,24 @@ def write_sums(out, prefix=None):
             for chunk in iter(lambda: artifact.read(1 << 20), b''):
                 h.update(chunk)
         lines.append('%s  %s\n' % (h.hexdigest(), name))
-    with open(os.path.join(out, 'SHA256SUMS.txt'), 'w', encoding='ascii', newline='\n') as sums:
-        sums.writelines(lines)
+    target = os.path.join(out, 'SHA256SUMS.txt')
+    if os.path.islink(target):
+        raise SystemExit('update_sums: refusing symlinked SHA256SUMS.txt')
+    fd, tmp = tempfile.mkstemp(prefix='.SHA256SUMS.', suffix='.tmp', dir=out)
+    try:
+        with os.fdopen(fd, 'w', encoding='ascii', newline='\n') as sums:
+            sums.writelines(lines)
+        try:
+            os.chmod(tmp, 0o644)
+        except OSError:
+            pass
+        os.replace(tmp, target)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
     return lines
 
 

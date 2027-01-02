@@ -5,7 +5,7 @@
 #   WINDOWS_CERT_PFX_PATH     Path to a PFX file (local alternative to the base64 secret).
 #   WINDOWS_CERT_PASSWORD     PFX password (may be empty for unprotected PFX).
 #   SIGNTOOL_PATH             Explicit path to signtool.exe.
-#   SIGNTOOL_TIMESTAMP_URL    RFC 3161 timestamp URL (default http://timestamp.digicert.com; empty disables).
+#   SIGNTOOL_TIMESTAMP_URL    RFC 3161 timestamp URL (default https://timestamp.digicert.com; empty disables).
 #
 # Usage:
 #   pwsh ./scripts/sign_windows.ps1 -DistDir dist
@@ -22,7 +22,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 if (-not $PSBoundParameters.ContainsKey('TimestampUrl') -and $null -eq $env:SIGNTOOL_TIMESTAMP_URL) {
-    $TimestampUrl = 'http://timestamp.digicert.com'
+    $TimestampUrl = 'https://timestamp.digicert.com'
 }
 
 $hasBase64 = -not [string]::IsNullOrWhiteSpace($PfxBase64)

@@ -103,6 +103,7 @@ func TestV13UpdateSnoozeRejectsInvalidVersion(t *testing.T) {
 }
 
 func TestV13DownloadChecksumsUseDownloadClient(t *testing.T) {
+	allowTestUpdateHosts(t, "127.0.0.1")
 	payload := []byte("installer-bytes")
 	sum := sha256.Sum256(payload)
 	asset := "Fawusk-9.9-setup.exe"

@@ -248,12 +248,18 @@ func updateFAW5VolumeSet(ctx context.Context, base string, req faw5UpdateRequest
 		return stats, errors.New(tr("Архив не является обычным файлом"))
 	}
 	oldParts := faw5.VolumePaths(base, count)
-	info, err := os.Stat(oldParts[0])
-	if err != nil {
-		return stats, err
-	}
-	if !info.Mode().IsRegular() {
-		return stats, errors.New(tr("Архив не является обычным файлом"))
+	var perm os.FileMode
+	for i, part := range oldParts {
+		info, err := os.Lstat(part)
+		if err != nil {
+			return stats, err
+		}
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			return stats, errors.New("FAW 5 volume part is not a regular file")
+		}
+		if i == 0 {
+			perm = info.Mode().Perm()
+		}
 	}
 	openOpts := faw5.OpenOptions{Password: []byte(faw5SettingsFrom(ctx).password)}
 	arc, err := faw5.Open(oldParts[0], openOpts)
@@ -302,7 +308,7 @@ func updateFAW5VolumeSet(ctx context.Context, base string, req faw5UpdateRequest
 	if err := beforeArchivePublish(ctx, newParts[0]); err != nil {
 		return stats, err
 	}
-	if err := publishVolumeSetUpdate(base, oldParts, newParts, info.Mode().Perm()); err != nil {
+	if err := publishVolumeSetUpdate(base, oldParts, newParts, perm); err != nil {
 		return stats, err
 	}
 	progress(100, tr("Готово: ")+faw5.VolumePaths(base, newCount)[0])

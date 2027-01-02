@@ -2,8 +2,17 @@
 (function () {
   'use strict';
 
-  var TOKEN = new URLSearchParams(location.search).get('t') || '';
-  var START_PATH = new URLSearchParams(location.search).get('p') || '';
+  var initialQuery = new URLSearchParams(location.search);
+  var initialHash = new URLSearchParams(location.hash.replace(/^#/, ''));
+  var TOKEN = initialHash.get('t') || initialQuery.get('t') || '';
+  var START_PATH = initialQuery.get('p') || initialHash.get('p') || '';
+  if (TOKEN && window.history && history.replaceState) {
+    try {
+      initialQuery.delete('t');
+      var cleanQuery = initialQuery.toString();
+      history.replaceState(null, '', location.pathname + (cleanQuery ? '?' + cleanQuery : ''));
+    } catch (e) {}
+  }
   try {
     if (TOKEN) sessionStorage.setItem('fawusk_token', TOKEN);
     else TOKEN = sessionStorage.getItem('fawusk_token') || '';

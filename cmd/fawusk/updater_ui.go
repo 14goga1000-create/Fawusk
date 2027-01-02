@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
 	"sync"
 	"time"
 )
@@ -21,6 +20,7 @@ type uiUpdateJob struct {
 	total   int64
 	errMsg  string
 	path    string
+	sha     string
 	info    updateInfo
 }
 
@@ -85,7 +85,7 @@ func (s *uiServer) runUpdateJob() {
 	j.total = info.AssetSize
 	j.mu.Unlock()
 
-	path, err := downloadUpdateInstaller(ctx, info, func(done, total int64) {
+	path, sha, err := downloadUpdateInstallerWithHash(ctx, info, func(done, total int64) {
 		pct := 0
 		if total > 0 {
 			pct = int(done * 100 / total)
@@ -105,6 +105,7 @@ func (s *uiServer) runUpdateJob() {
 	}
 	j.mu.Lock()
 	j.path = path
+	j.sha = sha
 	j.percent = 100
 	j.phase = "ready"
 	j.errMsg = ""
@@ -131,6 +132,7 @@ func (s *uiServer) apiUpdateStart(w http.ResponseWriter, r *http.Request) {
 	j.total = 0
 	j.errMsg = ""
 	j.path = ""
+	j.sha = ""
 	j.info = updateInfo{}
 	snap := j.snapshotLocked()
 	j.mu.Unlock()
@@ -157,9 +159,10 @@ func (s *uiServer) apiUpdateInstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := j.path
+	sha := j.sha
 	j.phase = "installing"
 	j.mu.Unlock()
-	if st, err := os.Stat(path); err != nil || !st.Mode().IsRegular() {
+	if err := verifyUpdateInstallerHash(path, sha); err != nil {
 		j.mu.Lock()
 		j.phase = "error"
 		j.errMsg = tr("Установщик не найден")

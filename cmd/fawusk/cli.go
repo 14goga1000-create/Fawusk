@@ -28,7 +28,8 @@ const (
 	cliExitError = 1
 	cliExitUsage = 2
 
-	cliPasswordEnv = "FAWUSK_PASSWORD"
+	cliPasswordEnv       = "FAWUSK_PASSWORD"
+	cliOutputPasswordEnv = "FAWUSK_OUTPUT_PASSWORD"
 )
 
 // cliInvoked reports whether args start with a CLI command or built-in flag.
@@ -183,6 +184,15 @@ func cliResolvePassword(p *cliParsed) (string, error) {
 		return pw, nil
 	}
 	return os.Getenv(cliPasswordEnv), nil
+}
+
+// cliResolveOutputPassword returns --output-password when given, otherwise
+// FAWUSK_OUTPUT_PASSWORD. The password is never printed or logged.
+func cliResolveOutputPassword(p *cliParsed) string {
+	if p.has("output-password") {
+		return p.value("output-password")
+	}
+	return os.Getenv(cliOutputPasswordEnv)
 }
 
 // cliArchiveError turns FAW 4/5 password errors into clear CLI messages while
@@ -1223,7 +1233,7 @@ func runCLIConvert(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return usage(err.Error())
 	}
-	outputPassword := p.value("output-password")
+	outputPassword := cliResolveOutputPassword(p)
 	if len(password) > faw4MaxPasswordLen || len(outputPassword) > faw4MaxPasswordLen {
 		return usage("password is too long")
 	}
@@ -1366,6 +1376,9 @@ Options:
   -h, --help                     Show this help
 
 The converted archive is checked by CustomAV before it is published.
+
+Password safety: --password/--output-password are visible to other processes
+and may stay in shell history; prefer FAWUSK_PASSWORD/FAWUSK_OUTPUT_PASSWORD.
 `)
 }
 

@@ -45,7 +45,10 @@ func managerStorePath() string {
 	if err == nil {
 		return filepath.Join(filepath.Dir(p), "manager.json")
 	}
-	return filepath.Join(os.TempDir(), "Fawusk-manager.json")
+	if base, err := os.UserCacheDir(); err == nil && base != "" {
+		return filepath.Join(base, "Fawusk", "manager.json")
+	}
+	return ""
 }
 
 func managerCleanPath(p string) (string, error) {
@@ -138,6 +141,9 @@ func loadArchiveManager() *archiveManager {
 func (m *archiveManager) saveLocked() error {
 	if m.storePath == "" {
 		return errors.New(tr("Не удалось сохранить список архивов"))
+	}
+	if st, err := os.Lstat(m.storePath); err == nil && (!st.Mode().IsRegular() || st.Mode()&os.ModeSymlink != 0) {
+		return errors.New("manager store path is not a regular file")
 	}
 	if err := os.MkdirAll(filepath.Dir(m.storePath), 0700); err != nil {
 		return err
