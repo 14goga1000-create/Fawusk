@@ -65,7 +65,10 @@ type Options struct {
 	Password        []byte
 	VolumeSize      uint64
 	RecoveryPercent int
+	MaxEntries      int
 }
+
+const DefaultMaxEntries = 100000
 
 // OpenOptions configures Open and OpenReaderAt.
 type OpenOptions struct {
@@ -104,6 +107,12 @@ func DefaultOptions() Options {
 }
 
 func (o *Options) normalize() error {
+	if o.MaxEntries == 0 {
+		o.MaxEntries = DefaultMaxEntries
+	}
+	if o.MaxEntries < 0 {
+		return errors.New("faw5: MaxEntries must not be negative")
+	}
 	if o.ChunkMin == 0 && o.ChunkAvg == 0 && o.ChunkMax == 0 {
 		o.ChunkMin, o.ChunkAvg, o.ChunkMax = DefaultChunkMin, DefaultChunkAvg, DefaultChunkMax
 	}

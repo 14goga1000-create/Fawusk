@@ -302,7 +302,7 @@ func verifyFAW5(ctx context.Context, p string, progress report) (files int, tota
 				size += uint64(n)
 				if size > maxSingle {
 					r.Close()
-					return 0, 0, errors.New(tr("Лимит alpha: 8 ГиБ на один файл"))
+					return 0, 0, errors.New(tr("Лимит: 8 ГиБ на один файл"))
 				}
 			}
 			if readErr == io.EOF {

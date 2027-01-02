@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -19,7 +21,7 @@ import (
 	"engine/v2/zipfast"
 )
 
-const appVersion = "1.5"
+const appVersion = "1.6"
 const maxDirectory = uint64(64) << 20
 
 type item struct {
@@ -41,8 +43,11 @@ func isLink(info os.FileInfo) bool {
 
 // Portable paths deliberately reject Windows aliases and ambiguous names.
 func safeName(name string) (string, error) {
-	if !utf8.ValidString(name) || strings.ContainsAny(name, "\\:\x00") || strings.HasPrefix(name, "/") || len(name) > 3000 {
+	if !utf8.ValidString(name) || strings.ContainsAny(name, "\\:\x00") || strings.HasPrefix(name, "/") {
 		return "", errors.New(tr("Недопустимый путь в архиве"))
+	}
+	if len(name) > 3000 {
+		return "", errors.New(tr("Слишком длинный путь в архиве (максимум 3000 байт)"))
 	}
 	trimmed := strings.TrimSuffix(name, "/")
 	if strings.Count(trimmed, "/") > 127 {
@@ -73,9 +78,10 @@ func plan(ctx context.Context, inputs []string, output string) ([]item, int64, e
 		return nil, 0, errors.New(tr("Добавьте файлы или папку"))
 	}
 	out, _ := filepath.Abs(output)
+	outLen := len(out)
 	seen := map[string]bool{}
 	roots := map[string]bool{}
-	var entries []item
+	entries := make([]item, 0, 256)
 	var total int64
 	for _, p := range inputs {
 		abs, e := filepath.Abs(p)
@@ -91,14 +97,12 @@ func plan(ctx context.Context, inputs []string, output string) ([]item, int64, e
 		if root == "." || root == string(filepath.Separator) {
 			return nil, 0, errors.New(tr("Выберите папку, а не корень диска"))
 		}
-		e = filepath.Walk(abs, func(path string, info os.FileInfo, err error) error {
-			if err != nil {
-				return err
-			}
+		var visit func(path, rel string, info os.FileInfo) error
+		visit = func(path, rel string, info os.FileInfo) error {
 			if e := check(ctx); e != nil {
 				return e
 			}
-			if strings.EqualFold(path, out) {
+			if len(path) == outLen && strings.EqualFold(path, out) {
 				return errors.New(tr("Архив нельзя создавать внутри выбранной папки или поверх исходного файла"))
 			}
 			if isLink(info) || platformUnsafe(path, info) {
@@ -106,10 +110,6 @@ func plan(ctx context.Context, inputs []string, output string) ([]item, int64, e
 			}
 			if !info.IsDir() && !info.Mode().IsRegular() {
 				return fmt.Errorf(tr("Необычный тип файла: %s"), path)
-			}
-			rel, e := filepath.Rel(abs, path)
-			if e != nil {
-				return e
 			}
 			name := root
 			if rel != "." {
@@ -125,15 +125,15 @@ func plan(ctx context.Context, inputs []string, output string) ([]item, int64, e
 			}
 			seen[key] = true
 			if len(entries) >= maxFiles {
-				return errors.New(tr("Лимит alpha: 100 000 элементов"))
+				return errors.New(tr("Лимит: 100 000 элементов"))
 			}
 			if !info.IsDir() {
 				if uint64(info.Size()) > maxSingle {
-					return errors.New(tr("Лимит alpha: 8 ГиБ на один файл"))
+					return errors.New(tr("Лимит: 8 ГиБ на один файл"))
 				}
 				total += info.Size()
 				if uint64(total) > maxTotal {
-					return errors.New(tr("Лимит alpha: 20 ГиБ исходных данных"))
+					return errors.New(tr("Лимит: 20 ГиБ исходных данных"))
 				}
 			}
 			if info.IsDir() {
@@ -141,9 +141,85 @@ func plan(ctx context.Context, inputs []string, output string) ([]item, int64, e
 			}
 			entries = append(entries, item{path, name, info})
 			return nil
-		})
+		}
+		info, e := os.Lstat(abs)
 		if e != nil {
+			if pathTooLongHint(abs) {
+				return nil, 0, fmt.Errorf(tr("Слишком длинный путь: %s: %v"), abs, e)
+			}
+			return nil, 0, fmt.Errorf("%s: %w", abs, e)
+		}
+		if e = visit(abs, ".", info); e != nil {
 			return nil, 0, e
+		}
+		if info.IsDir() {
+			if runtime.GOOS == "windows" {
+				var walkDir func(dirPath, relDir string) error
+				walkDir = func(dirPath, relDir string) error {
+					list, e := readDirBounded(dirPath, maxFiles)
+					if e != nil {
+						if pathTooLongHint(dirPath) {
+							return fmt.Errorf(tr("Слишком длинный путь: %s: %v"), dirPath, e)
+						}
+						return fmt.Errorf("%s: %w", dirPath, e)
+					}
+					infos := make([]os.FileInfo, len(list))
+					ierrs := make([]error, len(list))
+					if e := forEachDirEntry(ctx, list, nil, func(i int, d fs.DirEntry) {
+						infos[i], ierrs[i] = d.Info()
+					}); e != nil {
+						return e
+					}
+					for i, d := range list {
+						child := filepath.Join(dirPath, d.Name())
+						if ierrs[i] != nil {
+							return fmt.Errorf("%s: %w", child, ierrs[i])
+						}
+						rel := d.Name()
+						if relDir != "" {
+							rel = relDir + string(filepath.Separator) + d.Name()
+						}
+						if e := visit(child, rel, infos[i]); e != nil {
+							return e
+						}
+						if infos[i].IsDir() {
+							if e := walkDir(child, rel); e != nil {
+								return e
+							}
+						}
+					}
+					return nil
+				}
+				if e = walkDir(abs, ""); e != nil {
+					return nil, 0, e
+				}
+			} else {
+				e = filepath.Walk(abs, func(path string, info os.FileInfo, err error) error {
+					if err != nil {
+						if pathTooLongHint(path) {
+							return fmt.Errorf(tr("Слишком длинный путь: %s: %v"), path, err)
+						}
+						return fmt.Errorf("%s: %w", path, err)
+					}
+					if path == abs {
+						return nil
+					}
+					rel := "."
+					if len(path) > len(abs) && path[len(abs)] == os.PathSeparator && strings.HasPrefix(path, abs) {
+						rel = path[len(abs)+1:]
+					} else {
+						var rerr error
+						rel, rerr = filepath.Rel(abs, path)
+						if rerr != nil {
+							return rerr
+						}
+					}
+					return visit(path, rel, info)
+				})
+				if e != nil {
+					return nil, 0, e
+				}
+			}
 		}
 		if st, e := os.Stat(abs); e == nil && st.IsDir() {
 			rel, e := filepath.Rel(abs, out)

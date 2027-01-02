@@ -12,7 +12,12 @@ var kernel = syscall.NewLazyDLL("kernel32.dll")
 var moveFile = kernel.NewProc("MoveFileW")
 var moveFileEx = kernel.NewProc("MoveFileExW")
 
-func platformUnsafe(path string, _ os.FileInfo) bool {
+func platformUnsafe(path string, info os.FileInfo) bool {
+	if info != nil {
+		if d, ok := info.Sys().(*syscall.Win32FileAttributeData); ok && d != nil {
+			return d.FileAttributes&0x400 != 0
+		}
+	}
 	p, e := syscall.UTF16PtrFromString(nativePath(path))
 	if e != nil {
 		return true
@@ -76,3 +81,5 @@ func processAlive(pid int) bool {
 	state, _, _ := kernel.NewProc("WaitForSingleObject").Call(h, 0)
 	return state != 0
 }
+
+func pathTooLongHint(path string) bool { return len(path) >= 260 }

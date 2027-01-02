@@ -179,7 +179,7 @@ func planFAW4(ctx context.Context, inputs []string, output string) ([]faw4Item, 
 			}
 			if !info.IsDir() && !isSymlink {
 				if uint64(info.Size()) > maxSingle {
-					return nil, 0, errors.New(faw4Tr("Лимит alpha: 8 ГиБ на один файл"))
+					return nil, 0, errors.New(faw4Tr("Лимит: 8 ГиБ на один файл"))
 				}
 				total += info.Size()
 				if total < 0 || uint64(total) > maxTotal {

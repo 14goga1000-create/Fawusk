@@ -6,12 +6,12 @@ Fawusk — архиватор для Windows x64 и Linux x64 на собств�
 
 | Параметр | Значение |
 |---|---|
-| Статус | **Стабильный релиз v1.5** (багфикс + улучшение CLI), предыдущие: v1.4 (security), v1.3 (багфикс), v1.2 (крупное обновление) |
-| Версия приложения | Fawusk 1.5 |
+| Статус | **Стабильный релиз v1.6** (багфикс + улучшение CLI), предыдущие: v1.4 (security), v1.3 (багфикс), v1.2 (крупное обновление) |
+| Версия приложения | Fawusk 1.6 |
 | Движок | **Engine 4.5.0** |
 | Формат | **FAW 5 v5** (не менялся с 1.2) |
 | CustomAV | **v8** |
-| Последний релиз | [Fawusk 1.5](https://github.com/14goga1000-create/Fawusk/releases/tag/v1.5) — 10 ассетов: Windows installer/portable, Linux tar.gz/installer/rpm, CLI Windows/Linux, SHA256SUMS, офлайн-репозиторий РЕД ОС, обложка |
+| Последний релиз | [Fawusk 1.6](https://github.com/14goga1000-create/Fawusk/releases/tag/v1.6) — 10 ассетов: Windows installer/portable, Linux tar.gz/installer/rpm, CLI Windows/Linux, SHA256SUMS, офлайн-репозиторий РЕД ОС, обложка |
 | Платформы | Windows amd64, Linux amd64 |
 | Лицензия | MIT |
 
@@ -53,7 +53,24 @@ Fawusk — архиватор для Windows x64 и Linux x64 на собств�
 
 - Репозиторий: https://github.com/14goga1000-create/Fawusk
 - Релизы: https://github.com/14goga1000-create/Fawusk/releases
-- Последний релиз: https://github.com/14goga1000-create/Fawusk/releases/tag/v1.5
+- Последний релиз: https://github.com/14goga1000-create/Fawusk/releases/tag/v1.6
 - Карта проекта: `Map.md` в корне репозитория
 - План релиза: `docs/RELEASE_PLAN.md` в репозитории
-- Что нового в 1.5: `docs/WHAT_IS_NEW_1.5.md` в репозитории
+- Что нового в 1.5: `docs/WHAT_IS_NEW_1.6.md` в репозитории
+
+## Fawusk 1.6 — быстрая шпаргалка (актуально)
+- Релиз: [v1.6](https://github.com/14goga1000-create/Fawusk/releases/tag/v1.6) (Windows installer/portable, Linux tar.gz/installer/RPM, CLI Windows/Linux, SHA256SUMS).
+- Движок: **Engine 4.5.0** (`lawo-av/4.5.0`, `faweng 4.5.0`), формат **FAW 5 v5** заморожен; API additive.
+- Чтение чужих паролей (read-only): **ZIP** ZipCrypto и WinZip AES-128/192/256; **RAR5** AES payload + encrypted headers; **7z** AES data + encrypted headers (`-mhe=on`). Запись шифрованных ZIP/RAR/7z — нет.
+- **CustomAV v8**: многоуровневый статический движок, PE/ELF/скрипты/Office/PDF/архивы, evidence/rule_id/snippet, FP-аудит 1200 чистых файлов = 0, EICAR = 100.
+- **CLI:** лёгкий `fawusk-cli` с интерактивным режимом (`help`, `version`, `pack`, `unpack`/`extract`, `list`, `verify`/`test`, `cd`, `pwd`, `ls`, `clear`, `exit`); `update`/`convert`/recovery/тома — только в полном `fawusk`.
+- **Безопасность:** v1.4 — исправлен обход проверки checksum в RAR5 encrypted headers (`setupCryptHeader`); регресс-тест `hdrcrypt_test.go`.
+- Ограничения: `-race` в CI; RAR/7z/encrypted ZIP — только чтение; CustomAV — статический эвристический антивирус, не полноценная AV-замена.
+
+## Стабильность 1.6
+
+- Патч вылетов: слишком длинные пути и большие папки теперь дают понятные ошибки вместо падений/зависаний.
+- Лимиты: до 100 000 элементов в архиве/листинге, 3000 байт на путь в архиве, 8 ГиБ на файл, 20 ГиБ исходных данных; сверх лимита — ошибка до начала тяжёлой работы.
+- Web UI листинг читает каталог bounded-способом (не более 100 000 + 1 записей) — огромная папка не съест память.
+- Ускорение загрузки папок (RedOS VM, 10 000 файлов, 5 прогонов): чтение папки 591.9 → 94.6 мс, листинг Web UI 336.0 → 128.4 мс, сканирование для упаковки 235.3 → 81.9 мс.
+- CI job `folder-bench` (ubuntu-latest + windows-latest, 10 000 файлов) печатает ms/op в логе Actions.

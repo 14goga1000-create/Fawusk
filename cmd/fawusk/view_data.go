@@ -3,10 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
-	"io"
-	"os"
+	"io/fs"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 )
@@ -66,8 +64,15 @@ func totals(a []archiveEntry) viewTotals {
 	return t
 }
 func orderRows(a []archiveEntry, column int, descending bool) {
-	sort.SliceStable(a, func(i, j int) bool {
-		x, y := a[i], a[j]
+	if len(a) < 2 {
+		return
+	}
+	keys := make([]string, len(a))
+	for i := range a {
+		keys[i] = strings.ToLower(a[i].Name)
+	}
+	idx := sortStableIndexed(len(a), func(i, j int) bool {
+		x, y := &a[i], &a[j]
 		if x.Directory != y.Directory {
 			return x.Directory
 		}
@@ -93,34 +98,34 @@ func orderRows(a []archiveEntry, column int, descending bool) {
 			}
 		}
 		if cmp == 0 {
-			cmp = strings.Compare(strings.ToLower(x.Name), strings.ToLower(y.Name))
+			cmp = strings.Compare(keys[i], keys[j])
 		}
 		if descending {
 			return cmp > 0
 		}
 		return cmp < 0
 	})
+	res := make([]archiveEntry, len(a))
+	for i, k := range idx {
+		res[i] = a[k]
+	}
+	copy(a, res)
 }
 func readFolder(ctx context.Context, p string, progress report) ([]archiveEntry, error) {
-	f, e := os.Open(p)
+	list, e := readDirBounded(p, maxFiles)
 	if e != nil {
 		return nil, e
 	}
-	list, e := f.ReadDir(maxFiles + 1)
-	f.Close()
-	if e != nil && e != io.EOF {
-		return nil, e
-	}
-	if len(list) > maxFiles {
-		return nil, fmt.Errorf(tr("Лимит отображения — %d элементов"), maxFiles)
-	}
-	rows := make([]archiveEntry, 0, len(list))
-	for i, d := range list {
-		if e = check(ctx); e != nil {
-			return nil, e
+	rows := make([]archiveEntry, len(list))
+	var progressFn func(i, n int)
+	if progress != nil {
+		progressFn = func(i, n int) {
+			progress(i*99/max(1, n), tr("Чтение метаданных папки…"))
 		}
+	}
+	e = forEachDirEntry(ctx, list, progressFn, func(i int, d fs.DirEntry) {
 		a := archiveEntry{Name: filepath.Join(p, d.Name()), Directory: d.IsDir()}
-		if st, e := d.Info(); e == nil {
+		if st, ie := d.Info(); ie == nil {
 			a.Directory = st.IsDir()
 			a.Modified = st.ModTime().Unix()
 			a.DateKnown = !st.ModTime().IsZero()
@@ -129,10 +134,10 @@ func readFolder(ctx context.Context, p string, progress report) ([]archiveEntry,
 				a.SizeKnown = true
 			}
 		}
-		rows = append(rows, a)
-		if progress != nil && i%128 == 0 {
-			progress(i*99/max(1, len(list)), tr("Чтение метаданных папки…"))
-		}
+		rows[i] = a
+	})
+	if e != nil {
+		return nil, e
 	}
 	orderRows(rows, 0, false)
 	return rows, nil

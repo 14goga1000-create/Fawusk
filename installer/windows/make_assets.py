@@ -39,7 +39,7 @@ def draw_logo(im, x, y, size, blue=(39, 131, 222), white=(255, 255, 255), dot=(1
     d.rounded_rectangle([x, y, x + size, y + size], radius=r, fill=blue)
     u = size / 42.0
     def bar(x0, y0, x1, y1, fill):
-        d.rounded_rectangle([x + x0 * u, y + y0 * u, x + x1 * u, y + y1 * u], radius=max(1, int(1.5 * u)), fill=fill)
+        d.rounded_rectangle([x + x0 * u, y + y0 * u, x + x1 * u, y + y1 * u], radius=max(1, int(1.6 * u)), fill=fill)
     bar(9, 8, 15, 34, white)
     bar(9, 8, 32, 15, white)
     bar(9, 19, 26, 26, white)
@@ -57,7 +57,7 @@ def make_header():
     d = ImageDraw.Draw(im)
     draw_logo(im, 6, 11, 36)
     d.text((50, 9), 'Fawusk', font=bold(19), fill=(32, 44, 57))
-    d.text((51, 33), '1.5', font=reg(11), fill=(106, 118, 131))
+    d.text((51, 33), '1.6', font=reg(11), fill=(106, 118, 131))
     im.save(os.path.join(OUT, 'header.bmp'), format='BMP')
 
 
@@ -87,7 +87,7 @@ def make_welcome():
         d.text(((W - (b[2] - b[0])) / 2 - b[0], y), text, font=fnt, fill=fill)
     center('Fawusk', black(32), 144, (255, 255, 255))
     # version pill
-    label = '1.5'
+    label = '1.6'
     b = d.textbbox((0, 0), label, font=bold(14))
     tw = b[2] - b[0]
     d.rounded_rectangle([(W - tw) / 2 - 12, 184, (W + tw) / 2 + 12, 210], radius=13, fill=(255, 255, 255, 36))

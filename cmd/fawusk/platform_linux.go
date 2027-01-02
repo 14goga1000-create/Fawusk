@@ -24,3 +24,5 @@ func publishDirectory(from, to string) error {
 }
 
 func processAlive(pid int) bool { return syscall.Kill(pid, 0) != syscall.ESRCH }
+
+func pathTooLongHint(path string) bool { return len(path) > 4096 }

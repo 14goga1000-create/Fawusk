@@ -80,7 +80,7 @@ func (l extractLimits) checkDepth(name string) error {
 
 func (l extractLimits) filesError() error {
 	if l.MaxFiles == maxFiles {
-		return errors.New(tr("Лимит alpha: 100 000 элементов"))
+		return errors.New(tr("Лимит: 100 000 элементов"))
 	}
 	return errors.New(tr("Превышен заданный лимит распаковки"))
 }

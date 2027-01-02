@@ -16,7 +16,7 @@ import (
 	fmt "fawusk/cmd/fawusk-cli/litefmt"
 )
 
-const versionText = "Fawusk CLI 1.5 (Engine 4.5.0)"
+const versionText = "Fawusk CLI 1.6 (Engine 4.5.0)"
 
 const (
 	maxEntries    = 1_000_000
@@ -680,6 +680,9 @@ func collectZIPEntries(inputs []string) ([]zipEntry, error) {
 		if _, dup := seen[key]; dup {
 			return fmt.Errorf("повторяющееся имя в архиве: %s", clean)
 		}
+		if len(entries) >= 100000 {
+			return errors.New("слишком много файлов и папок в архиве: максимум 100000")
+		}
 		seen[key] = isDir
 		seenNames[key] = clean
 		entries = append(entries, zipEntry{disk: disk, name: clean, info: info, isDir: isDir})
@@ -719,7 +722,7 @@ func collectZIPEntries(inputs []string) ([]zipEntry, error) {
 		}
 		err = filepath.WalkDir(abs, func(p string, d fs.DirEntry, werr error) error {
 			if werr != nil {
-				return werr
+				return fmt.Errorf("%s: %w", p, werr)
 			}
 			if p == abs {
 				return nil
@@ -727,9 +730,15 @@ func collectZIPEntries(inputs []string) ([]zipEntry, error) {
 			if d.Type()&os.ModeSymlink != 0 {
 				return fmt.Errorf("символические ссылки не поддерживаются: %s", p)
 			}
-			rel, rerr := filepath.Rel(abs, p)
-			if rerr != nil {
-				return rerr
+			rel := p
+			if len(p) > len(abs) && p[len(abs)] == os.PathSeparator && strings.HasPrefix(p, abs) {
+				rel = p[len(abs)+1:]
+			} else {
+				var rerr error
+				rel, rerr = filepath.Rel(abs, p)
+				if rerr != nil {
+					return rerr
+				}
 			}
 			name := filepath.ToSlash(base) + "/" + filepath.ToSlash(rel)
 			info, ierr := d.Info()

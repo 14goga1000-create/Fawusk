@@ -92,12 +92,9 @@ func uiFSListing(p string) (uiListing, error) {
 	if !st.IsDir() {
 		return out, errors.New(tr("Это не папка"))
 	}
-	list, e := os.ReadDir(abs)
+	list, e := readDirBounded(abs, maxFiles)
 	if e != nil {
 		return out, e
-	}
-	if len(list) > maxFiles {
-		return out, fmt.Errorf(tr("Лимит отображения — %d элементов"), maxFiles)
 	}
 	out.Path = abs
 	if parent := filepath.Dir(abs); parent != abs {

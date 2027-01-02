@@ -35,10 +35,13 @@ func statToRec(path, name string, info fs.FileInfo, isDir bool) manifestRec {
 	}
 }
 
-func collectPacked(roots []string) ([]packItem, error) {
+func collectPacked(roots []string, maxEntries int) ([]packItem, error) {
 	items := make([]packItem, 0, 16)
 	seen := make(map[string]struct{})
 	add := func(disk string, rec manifestRec) error {
+		if maxEntries > 0 && len(items) >= maxEntries {
+			return ErrLimit
+		}
 		if err := validName(rec.name); err != nil {
 			return errors.New("faw5: invalid entry name")
 		}
@@ -191,7 +194,7 @@ func Pack(dst io.Writer, roots []string, opts Options) (Stats, error) {
 	if err := opts.normalize(); err != nil {
 		return st, err
 	}
-	items, err := collectPacked(roots)
+	items, err := collectPacked(roots, opts.MaxEntries)
 	if err != nil {
 		return st, err
 	}

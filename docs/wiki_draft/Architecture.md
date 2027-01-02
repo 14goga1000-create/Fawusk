@@ -1,3 +1,4 @@
+> **Актуально на Fawusk 1.6 / Engine 4.5.0.** Модуль `engine/v2`; версии `lawo-av/4.5.0`, `faweng 4.5.0`; формат **FAW 5 v5 заморожен**. Крипто-слой: FAW5 AES-256-GCM, PBKDF2-HMAC-SHA256 100000, HMAC-SHA256 keyed-dedup; собственные SHA-256/CRC/HMAC/PBKDF2 (golden/parity-тесты). Read-only импорт чужих архивов: **ZIP** ZipCrypto и WinZip AES-128/192/256; **RAR5** AES payload + encrypted headers (`HEAD_CRYPT`, per-header IV, CRC32 MAC); **7z** AES-256-CBC data и `-mhe=on` headers (SHA-256 KDF). CustomAV v8 — многоуровневый статический движок (PE/ELF/скрипты/Office/PDF/архивы, v8-детекторы и evidence). v1.4 security-фикс: отклонение RAR5 crypt header с отсутствующим PswCheck checksum. Упоминания v1.0 / 4.4.0 / RC1 ниже — исторические.
 # Архитектура Fawusk
 
 Fawusk — локальный архиватор для Windows x64 и Linux x64. Приложение и движок написаны на Go и не используют сторонние модули: в `go.mod` корня есть только локальная зависимость на `engine`, а у движка нет внешних `require` (`go.sum` отсутствует). Кодеки, контейнеры, парсеры и статический анализатор CustomAV реализованы внутри репозитория.
@@ -29,20 +30,20 @@ Windows GUI / CLI          Linux local web UI / CLI
 |---|---|
 | `cmd/fawusk/` | Полная программа: Windows GUI, CLI, Linux веб-сервер и веб-интерфейс, оркестрация архивов, интеграция CustomAV, настройки, обновления, PE-инспектор. Здесь же `cmd/fawusk/linuxui/` — статические файлы веб-интерфейса. |
 | `cmd/fawusk-cli/` | Отдельный лёгкий консольный CLI: только FAW 5 и ZIP, только быстрый режим. Содержит собственный `litefmt/`. |
-| `cmd/fawusk-launcher/` | Маленький launcher-стаб `Fawusk.exe`, который запускает версионированный `Fawusk-beta10.exe`. |
+| `cmd/fawusk-launcher/` | Маленький launcher-стаб `Fawusk.exe`, который запускает версионированный `Fawusk-1.6.exe`. |
 | `engine/` | Отдельный Go-модуль `engine/v2` (Engine 4.5.0): фасад `engine`, пакеты `faw5`, `archive`, `av`, `zipfast`, `facade`, внутренние кодеки и парсеры в `engine/internal/`. |
 | `internal/faw4/` | Подсистема FAW 4 v1: упаковка, чтение, шифрование, recovery, тома, блокировки, очистка временных файлов; здесь же golden-фикстуры FAW 4. |
 | `internal/l10n/` | Строки интерфейса RU/EN. |
 | `security/` | Общие типы `fawsecurity` и файл сигнатур CustomAV. |
 | `installer/` | `build_linux.py` (Linux tar.gz, `.run`, CLI, RPM), `build_rpm.py` (RPM без `rpmbuild`), `update_sums.py` (SHA256SUMS), `windows/fawusk.nsi` (NSIS). |
-| `winres/` | Ресурсы Windows: иконка, манифест, версия 4.4.0.0 / beta 10. |
+| `winres/` | Ресурсы Windows: иконка, манифест, версия 1.5.0.0 / 1.5. |
 | `docs/` | Документация форматов, CLI, безопасности, тестирования, релизов и черновик Wiki. |
 | `.github/` | CI: обязательные core-тесты Ubuntu + Windows, `-race`, Windows GUI smoke, сборка релизных артефактов. |
 | `scripts/` | Smoke-скрипты (Windows GUI smoke, Linux selftest), генератор обложек. |
 
 ## FAW 5 v5 (Engine 4.5.0, формат заморожен)
 
-FAW 5 — контейнер с блоками переменного размера (content-defined chunks) и дедупликацией внутри одного архива. Версия формата — **5**; магия — `FAWUSK\r\n`. Архивы Beta 3 читаются в Beta 10; Beta 4 добавила keyed HMAC-дедупликацию, Beta 5 — recovery и многотомность, не меняя номер версии.
+FAW 5 — контейнер с блоками переменного размера (content-defined chunks) и дедупликацией внутри одного архива. Версия формата — **5**; магия — `FAWUSK\r\n`. Архивы Beta 3 читаются в v1.0; Beta 4 добавила keyed HMAC-дедупликацию, Beta 5 — recovery и многотомность, не меняя номер версии.
 
 ### Заголовок (64 байта)
 
@@ -139,7 +140,7 @@ FAW 5 — контейнер с блоками переменного разме
 - `engine/zipfast/` — быстрый ZIP-писатель/читатель без stdlib `archive/zip` и `compress/flate`;
 - `engine/internal/` — собственные `zstd`, `lzma`, `xz`, `sevenzip`, `rar`, `deflate`, `zip`, `checksum`, `pattern`, `sysrand`, `safepath`, `fslimit` и другие.
 
-Версия Engine 4.5.0 и `lawo-av/4.4.0` заморожены в Fawusk 1.5: без новых API и изменения поведения. CI прогоняет `go vet`, тесты на Ubuntu и Windows, `-race`, Windows GUI smoke и Linux-сборку.
+Версия Engine 4.5.0 и `lawo-av/4.5.0` заморожены в Fawusk 1.6: без новых API и изменения поведения. CI прогоняет `go vet`, тесты на Ubuntu и Windows, `-race`, Windows GUI smoke и Linux-сборку.
 
 ## CustomAV v8
 

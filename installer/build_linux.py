@@ -5,9 +5,9 @@ Usage (from the repository root, works on Windows and Linux):
     python installer/build_linux.py [--binary dist/fawusk-linux-amd64] [--skip-build] [--out dist]
 
 Outputs:
-    dist/Fawusk-1.5-linux-x64.tar.gz            portable (extract and run ./fawusk)
-    dist/Fawusk-1.5-linux-x64-installer.run     self-extracting installer (sh)
-    dist/Fawusk-cli-1.5-linux-x64               lightweight console CLI (FAW 5 and ZIP, fast)
+    dist/Fawusk-1.6-linux-x64.tar.gz            portable (extract and run ./fawusk)
+    dist/Fawusk-1.6-linux-x64-installer.run     self-extracting installer (sh)
+    dist/Fawusk-cli-1.6-linux-x64               lightweight console CLI (FAW 5 and ZIP, fast)
 """
 import argparse
 import hashlib
@@ -21,14 +21,14 @@ import tarfile
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-VERSION = '1.5'
-VERSION_FULL = '1.5'
+VERSION = '1.6'
+VERSION_FULL = '1.6'
 BASE = 'Fawusk-%s-linux-x64' % VERSION
 
 README = """Fawusk %(vf)s for Linux x64 (portable)
 ========================================
 
-Fawusk is a lightweight archiver with native readers for FAW, ZIP, RAR (1.5-5.x),
+Fawusk is a lightweight archiver with native readers for FAW, ZIP, RAR (1.6-5.x),
 7z, ISO 9660 (Joliet/Rock Ridge), TAR and gzip/bzip2/xz/zstd streams, selective
 extraction and the static CustomAV scanner. It never starts WinRAR, 7-Zip or
 other external programs.
@@ -488,7 +488,7 @@ if __name__ == '__main__':
             sys.executable,
             os.path.join(ROOT, 'installer', 'update_sums.py'),
             built_out_dir,
-            'Fawusk-1.5',
+            'Fawusk-1.6',
         ],
         cwd=ROOT,
         check=True,

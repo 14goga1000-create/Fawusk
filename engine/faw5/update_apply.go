@@ -42,7 +42,7 @@ func (b *updBuilder) applyAdd(ch Change) error {
 	if err := validName(target); err != nil {
 		return err
 	}
-	items, err := collectPacked([]string{ch.Source})
+	items, err := collectPacked([]string{ch.Source}, 0)
 	if err != nil {
 		return err
 	}
