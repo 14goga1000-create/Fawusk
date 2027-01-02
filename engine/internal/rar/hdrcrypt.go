@@ -75,7 +75,10 @@ func (a *archive5) setupCryptHeader(data []byte) error {
 	kdf, _ := c.u8()
 	salt := c.take(16)
 	check := c.take(8)
-	if flags&1 != 0 && c.rem() >= 4 {
+	if flags&1 != 0 {
+		if c.rem() < 4 {
+			return fmt.Errorf("%w: short crypt checksum", ErrCorruptHeader)
+		}
 		csum := c.take(4)
 		h := sha256.Sum256(check)
 		if binary.LittleEndian.Uint32(csum) != binary.LittleEndian.Uint32(h[:4]) {
